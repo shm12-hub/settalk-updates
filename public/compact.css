@@ -1,0 +1,106 @@
+/* Size the two panels from the actual header, including window zoom. */
+body.workspace{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;grid-template-columns:minmax(0,1fr);overflow:hidden}
+body.workspace>main{height:auto;min-height:0;min-width:0;grid-template-rows:minmax(0,1fr)}
+body.workspace>header{min-width:0;max-width:100%}
+body.workspace>main>aside{min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;container-type:inline-size;container-name:chatbox;scrollbar-width:thin}
+.workspace aside>.chatHead{flex:none;gap:4px}
+.workspace #channel{min-width:0;overflow-wrap:anywhere;line-height:1.2}
+.workspace #channel img{max-width:28px;height:auto}
+.workspace :is(#log,#roomLines,#deskFeed,#roomThread,#deskPane,#roomBar,#compose,#roomSend,#streamText,#replyWatch){min-width:0;box-sizing:border-box}
+.workspace #log,.workspace #roomLines,.workspace #deskFeed{min-height:64px;flex:1 1 0;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;overscroll-behavior:contain}
+.workspace #roomThread,.workspace #deskPane{flex:1 1 0;min-height:min(238px,60dvh);overflow:auto}
+.workspace :is(#roomMeta,#roomSend,#compose,#replyWatch,.deskFoot){flex:none}
+.workspace #roomMeta{max-height:min(120px,22dvh);overflow:auto}
+.workspace #roomMeta strong{display:block;font-size:15px;white-space:normal}
+.workspace :is(#roomSend button,.bubbleRow p,.bubbleRow summary,#log article p,#log article strong,#deskFeed strong,.deskCard button,#chatTools button){overflow-wrap:anywhere;word-break:normal;white-space:normal;min-width:0;max-width:100%}
+.workspace :is(.bubbleRow p,#log article p){white-space:pre-wrap}
+.workspace :is(#roomSend button,#chatTools button){height:auto;min-height:30px}
+.workspace :is(#roomMeta small,#deskFeed strong,#roomSend button){display:block}
+.workspace #roomSend button{width:100%;border-radius:12px;background:#e5effe;color:#1954a2}
+.workspace #roomSend:empty{padding:0}
+.workspace #roomBar{overflow-x:auto;scrollbar-width:thin}
+.workspace #roomBar .roomTabs{scroll-behavior:auto;overscroll-behavior-inline:contain}
+#roomBar .roomCompact{display:none}
+.workspace .deskFoot{max-height:min(50%,225px);overflow:auto;padding-bottom:max(7px,env(safe-area-inset-bottom))}
+.workspace #deskPane textarea{width:0;flex:1 1 0;min-height:44px}
+.workspace #deskPane .deskRow{min-width:0}
+.workspace #deskPane #deskScope{flex:1 1 100px}
+.workspace #compose #picker{left:0;right:0;max-height:min(220px,36dvh)}
+.workspace #compose #msg{display:block;max-width:100%;overflow:auto}
+.workspace #toolsFold[open] #chatTools{max-height:min(140px,23dvh);overflow:auto}
+.workspace #replyRows{max-height:min(145px,18dvh)}
+@media(min-width:821px) and (max-width:1209px){
+ body.workspace:not(.wide)>main{grid-template-columns:minmax(0,1fr) clamp(328px,33vw,370px)}
+}
+@media(max-width:820px){
+ body.workspace:not(.chatting)>main>aside{display:none}
+ body.workspace:not(.chatting)>main>section{flex:1;min-height:0;height:auto}
+ body.workspace.chatting>main>section{display:none}
+ body.workspace.chatting>main>aside{display:flex;flex:1;margin:0}
+ .workspace #expand{display:none}
+}
+@container chatbox (max-width:420px){
+ .workspace #roomBar{gap:4px;margin:4px 7px;padding:3px}
+ .workspace #roomBar button{padding:5px 8px;font-size:12px}
+ .workspace #roomBar .roomTabs{display:none}
+ .workspace #roomBar .roomCompact{display:block;min-width:0;flex:1 1 0;width:0;font:inherit;font-size:13px;border:0;border-radius:9px;background:#fff;color:#20466e;height:32px;padding:0 4px}
+ .workspace #roomBar .roomCompact.selected{background:#235bb6;color:white}
+ .workspace aside>.chatHead{min-height:46px;padding:0 9px}
+ .workspace #channel{font-size:16px}
+ .workspace #compose{padding:8px;margin:4px 9px max(9px,env(safe-area-inset-bottom))}
+ .workspace #log,.workspace #roomLines{padding:0 10px 10px}
+ .workspace #deskPane{padding:5px 8px}
+ .workspace #deskPane .deskRow button{font-size:12px;padding:7px 8px}
+ .workspace #roomMeta,.workspace #roomSend{padding:6px 10px}
+ .workspace #log article{gap:6px}
+ .workspace #log article img{width:30px;height:30px}
+}
+@media(max-height:600px){
+ body.workspace>header{height:44px}
+ body.workspace>header nav button{height:34px}
+ .workspace aside>.chatHead{min-height:36px;padding:0 8px}
+ .workspace #replyWatch{padding:3px;margin:0 8px}
+ .workspace #roomBar{margin:2px 7px;padding:2px}
+ .workspace #roomBar button{min-height:29px}
+ .workspace.chatting #compose,.workspace #compose{padding:5px 8px;margin:2px 8px max(5px,env(safe-area-inset-bottom))}
+ .workspace.chatting #msg,.workspace #msg{height:32px;min-height:0}
+ .workspace #compose button{height:30px}
+ .workspace #toolsFold{margin:0}
+ .workspace #deskPane .deskFoot{max-height:none}
+ .workspace #deskPane .deskFoot textarea{height:40px}
+ .workspace #deskPane #deskOptions[open]{max-height:70px;overflow:auto}
+ .workspace #roomMeta{max-height:64px}
+}
+@media(max-width:420px){
+ .workspace header>.brand{font-size:0;gap:0}
+ .workspace header nav #openBoard{display:none}
+ .workspace header nav button{padding:0 5px}
+ #crew .crewTools{flex-wrap:wrap}
+ #crew .crewTools input{flex:1 1 100%}
+}
+#modal:has(#hireForm,#hireConnect,#hireResult){width:min(410px,95vw);max-height:90dvh;overflow:auto}
+#hireForm,#hireResult,#hireConnect{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:14px}
+#modal #hireForm label,#modal #hireResult label{margin:0;min-width:0;display:grid;gap:5px;font-size:13px;font-weight:650;color:#3d5776}
+#modal #hireForm :is(input,select),#modal #hireResult input{margin:0;display:block;width:100%;min-width:0;padding:11px;font-size:15px}
+#hireForm .hirePair{display:grid;grid-template-columns:minmax(0,1fr) minmax(86px,.65fr);gap:10px}
+#modal #hireForm p,#modal #hireResult p{margin:0;font-size:13px}
+#hireNote{font-size:14px;color:#9a301c}
+#hireNote:empty,#hirePending:empty{display:none}
+#hirePending{margin-top:18px}
+#modal :is(#hirePending,#hireResult,#hireConnect) button{white-space:normal;overflow-wrap:anywhere}
+#hireResult strong{display:block;overflow-wrap:anywhere}
+#modal #hireSubmit:disabled{opacity:.6}
+
+@media(max-height:450px){
+ .workspace #log .empty{margin:4px auto!important}
+ .workspace #log .empty:before,.workspace #log .empty h3{display:none!important}
+ .workspace #roomThread,.workspace #deskPane{min-height:0}
+ .workspace #deskPane .deskFoot{max-height:60%}
+ .workspace #deskPane #deskFeed{min-height:42px}
+ .workspace #deskHint{font-size:11px}
+ .workspace #deskPane .deskFoot:focus-within{max-height:75%}
+ .workspace #compose{position:sticky;bottom:0;z-index:2;background:#f4f8ff}
+}
+.workspace .deskCard,.workspace #deskPane .deskFoot{min-width:0}
+#modal .crewTools input{min-width:0}
+.workspace #deskPane>div.deskRow{flex:none}

@@ -1,0 +1,388 @@
+import {snapshotTo} from './snapshots.mjs'
+import {secretary} from './secretary.mjs'
+import {dialogue} from './dialogue.mjs'
+import {controller} from './project.mjs'
+import {validate} from './validation.mjs'
+import {officeLimit} from './worker/limits.js'
+import {previewRestore} from './worker/office.js'
+import {writeApproved} from './files.mjs'
+import {scanner} from './sources.mjs'
+import {deliver,recoverOffice} from './worker/office.js'
+import {bridge} from './sync.mjs'
+import {candidate} from './transfer.mjs'
+import {stable} from './stable.mjs'
+import {connect,qrData} from './devices.mjs'
+import {DatabaseSync} from 'node:sqlite'
+import http from 'node:http'
+import {createHash,randomBytes,randomUUID} from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {spawn} from 'node:child_process'
+import {route,office} from './worker/office.js'
+import pc from './pc.cjs'
+const root=import.meta.dirname, home=path.join(os.homedir(),'.settalk','personal-v3')
+const port=39178, host='127.0.0.1:'+port,base='http://'+host
+const uid='settalk-personal',key=createHash('sha256').update('office:'+uid).digest('hex')
+const devUid='settalk-development',devKey=createHash('sha256').update('office:'+devUid).digest('hex')
+const tools=path.join(home,'tools')
+process.env.PATH=[tools,path.join(root,'tools'),path.join(process.env.LOCALAPPDATA||home,'SetTalkDesktop','tools'),path.join(os.homedir(),'.local','bin'),path.join(os.homedir(),'.antigravity','bin'),path.join(process.env.LOCALAPPDATA||home,'agy','bin'),path.join(process.env.APPDATA||home,'npm'),process.env.PATH].join(path.delimiter)
+const mime={html:'text/html; charset=utf-8',js:'text/javascript',mjs:'text/javascript',css:'text/css',wasm:'application/wasm',webmanifest:'application/manifest+json',woff2:'font/woff2',svg:'image/svg+xml',png:'image/png',webp:'image/webp',jpg:'image/jpeg'}
+const random=()=>randomBytes(32).toString('hex')
+export function storage(dir,space){
+ const uid=space===devUid?devUid:'settalk-personal'
+ const key=createHash('sha256').update('office:'+uid).digest('hex')
+ fs.mkdirSync(dir,{recursive:true,mode:0o700})
+ const db=new DatabaseSync(path.join(dir,'office.sqlite'))
+ db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS offices(id TEXT PRIMARY KEY,rev INTEGER,data TEXT); CREATE TABLE IF NOT EXISTS images(id TEXT PRIMARY KEY,mime TEXT,bytes BLOB)')
+ const DB={prepare(sql){const q=db.prepare(sql);return {bind(...args){return {first:()=>q.get(...args),run:()=>({meta:q.run(...args)})}}}}}
+ const BUCKET={put:(id,bytes,opts)=>db.prepare('INSERT OR REPLACE INTO images VALUES(?,?,?)').run(id,opts.httpMetadata.contentType,bytes),get(id){const f=db.prepare('SELECT * FROM images WHERE id=?').get(id);return f&&{body:f.bytes,httpMetadata:{contentType:f.mime}}},delete(ids){for(const id of ids)db.prepare('DELETE FROM images WHERE id=?').run(id)}}
+ const current=()=>db.prepare('SELECT * FROM offices WHERE id=?').get(key)
+ function backup(){
+  const row=current();if(!row)return null
+  const data=JSON.parse(row.data)
+  delete data.clockKeys;delete data.attendance;data.invites=[]
+  for(const a of data.team){delete a.hash;delete a.received;delete a.priorLast;a.last=0}
+  return {format:'settalk-personal-v1',room:key.slice(0,10).toUpperCase(),data}
+ }
+ function transfer(){
+  const pack=backup()
+  if(pack?.data.jobs.some(j=>j.running))throw Error('진행 중인 업무를 종료하고 이전하세요.')
+  if(!pack||!pack.data.off)throw Error('이전 전에 직원들을 퇴근시켜 주세요.')
+  const receipts=db.prepare('SELECT id FROM mobile_receipts').all().map(r=>r.id)
+  const images=[]
+  let size=0
+  for(const r of db.prepare('SELECT id,mime,bytes FROM images').iterate()){
+   size+=r.bytes.length
+   if(size>65000000)throw Error('이미지가 65MB를 초과했어요. 원본을 유지하고 일반 기록 백업을 이용하세요.')
+   images.push({id:r.id,mime:r.mime,bytes:Buffer.from(r.bytes).toString('base64')})
+  }
+  const payload={...pack,format:'settalk-move-v1',receipts,images}
+  if(Buffer.byteLength(JSON.stringify(payload))>96000000)throw Error('이전 파일이 너무 커요. 원본을 유지한 채 기록만 내보내세요.')
+  return payload
+ }
+ function restore(input){
+  if(input?.format!=='settalk-move-v1'){
+   db.exec('BEGIN IMMEDIATE')
+   try{const result=load(input,false);db.exec('COMMIT');return result}
+   catch(e){db.exec('ROLLBACK');throw e}
+  }
+  if(!Array.isArray(input.images)||!Array.isArray(input.receipts))throw Error('이전 파일 형식 오류')
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   const result=load({...input,format:'settalk-personal-v1'},true)
+   for(const id of input.receipts){
+    if(typeof id!=='string'||!/^[-a-f0-9]{36}$/.test(id))throw Error('처리 기록 오류')
+    db.prepare('INSERT OR IGNORE INTO mobile_receipts VALUES(?)').run(id)
+   }
+   for(const r of input.images){
+    if(typeof r.id!=='string'||!r.id.startsWith(key+'/cards/')||!/^[-a-f0-9]{36}_[0-4]$/.test(r.id.slice(key.length+7)))throw Error('이미지 경로 오류')
+    const bytes=Buffer.from(r.bytes,'base64')
+    const mime=bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'?'image/png':bytes.subarray(0,3).toString('hex')==='ffd8ff'?'image/jpeg':''
+    if(!mime||mime!==r.mime||bytes.length>5000000)throw Error('이미지 파일 오류')
+    BUCKET.put(r.id,bytes,{httpMetadata:{contentType:mime}})
+   }
+   db.exec('COMMIT');return result
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ function load(input,move){
+  if(input?.format!=='settalk-personal-v1'||uid===devUid&&input.room!==devKey.slice(0,10).toUpperCase())throw Error('이 사무실의 백업 파일을 선택하세요.')
+  const s=structuredClone(input.data)
+  validate(s,uid===devUid)
+  const old=current(),was=old&&JSON.parse(old.data)
+  if(was&&(was.huddle?.length||was.invites?.length||was.development||was.devHistory?.length||was.team.length||was.log.length||was.jobs.length||was.cards?.length||was.notes?.length||was.pilot||was.reports?.length))throw Error('기존 기록을 보호하기 위해 빈 사무실에서만 가져올 수 있어요.')
+  s.invites=[];s.off=true;delete s.clockKeys;delete s.attendance;s.autoMinutes=0
+  for(const a of s.team){a.last=0;delete a.priorLast;delete a.received;a.hash=random()}
+  for(const p of [s.pilot,...(s.reports||[])])for(const t of p?.steps||[])if(t.cardKey&&!move){delete t.cardKey;t.imageMissing=true}
+  for(const j of s.jobs)if(j.running){j.running=false;j.phase='이전으로 중지'}
+  for(const m of s.log)if(['working','waiting'].includes(m.chat?.status))m.chat.status='failed'
+  for(const m of s.huddle||[])if(m.status==='작성 중')m.status='대기'
+  if(s.pilot?.flow)s.pilot.flow.repeat=false
+  try{previewRestore(structuredClone(s),key)}catch{throw Error('백업에서 사무실을 열 수 없어요. 원본 파일을 확인하세요.')}
+  const str=JSON.stringify(s)
+  if(Buffer.byteLength(str)>officeLimit)throw Error('백업이 너무 큽니다.')
+  db.prepare('INSERT OR REPLACE INTO offices VALUES(?,?,?)').run(key,(old?.rev||0)+1,str)
+  return {ok:true}
+ }
+ // Some older imports contained null card slots. Preserve the original database
+ // outside the rotating snapshots and repair only those empty slots.
+ function repairEmptyCards(){
+  const row=current()
+  if(!row)return
+  const data=JSON.parse(row.data)
+  if(!Array.isArray(data.cards)||!data.cards.includes(null))return
+  data.cards=data.cards.filter(x=>x!==null)
+  data.invites??=[]
+  validate(data,uid===devUid)
+  previewRestore(structuredClone(data),key)
+  const name='before-repair-'+randomUUID()+'.sqlite'
+  snapshotTo(db,path.join(dir,name))
+  const result=db.prepare('UPDATE offices SET data=?,rev=rev+1 WHERE id=? AND rev=?').run(JSON.stringify(data),key,row.rev)
+  if(!result.changes)throw Error('다른 변경이 있어 복구를 멈췄어요. 다시 시작하세요.')
+  return name
+ }
+ function usage(){
+  const used=db.prepare('SELECT length(CAST(data AS BLOB)) AS bytes FROM offices WHERE id=?').get(key)?.bytes||0
+  return {used,limit:officeLimit}
+ }
+ function snapshot(){
+  const day=new Date().toISOString().slice(0,10)
+  const to=path.join(dir,'office-'+day+'.sqlite')
+  if(!fs.existsSync(to)&&current()){
+   snapshotTo(db,to)
+   for(const f of fs.readdirSync(dir).filter(f=>/^office-\d{4}-\d\d-\d\d\.sqlite$/.test(f)).sort().slice(0,-7))fs.unlinkSync(path.join(dir,f))
+  }
+ }
+ db.exec('CREATE TABLE IF NOT EXISTS mobile_receipts(id TEXT PRIMARY KEY)')
+ const applied=id=>!!db.prepare('SELECT 1 FROM mobile_receipts WHERE id=?').get(id)
+ async function once(id,op,data){
+  if(applied(id))return
+  const wrapper={prepare(sql){return {bind(...args){
+   const stmt=DB.prepare(sql).bind(...args)
+   return {...stmt,run(){
+    db.exec('BEGIN IMMEDIATE')
+    try{
+     if(applied(id)){db.exec('ROLLBACK');return {meta:{changes:1}}}
+     const r=stmt.run()
+     if(r.meta.changes)db.prepare('INSERT INTO mobile_receipts VALUES(?)').run(id)
+     db.exec('COMMIT');return r
+    }catch(e){db.exec('ROLLBACK');throw e}
+   }}
+  }}}}
+  await office(wrapper,uid,op,data)
+ }
+ return {dir,readOffice:()=>{const r=current();return r?JSON.parse(r.data):null},DB,BUCKET,backup,transfer,restore,snapshot,repairEmptyCards,usage,applied,once,close:()=>db.close()}
+}
+function command(exe,args){
+ return new Promise((resolve,reject)=>{
+  const child=spawn(exe,args,{cwd:root,stdio:args[0]==='publish.mjs'?'inherit':'ignore',windowsHide:false})
+  child.on('error',()=>reject(Error('실행 파일이 없습니다. 설치 상태를 확인하세요.')))
+  child.on('exit',code=>code===0?resolve({ok:true}):reject(Error('설치나 로그인에 실패했어요. 설치 기록을 확인하세요.')))
+ })
+}
+async function cli(op,d){
+ const match=/^(install|login)-(codex|agy)$/.exec(op)
+ if(!match)return pc.local(op,d)
+ const [,action,k]=match
+ if(action==='install')return command(process.execPath,[path.join(root,'setup.cjs'),k])
+ const js=process.env.PATH.split(path.delimiter).filter(path.isAbsolute).map(dir=>path.join(dir,'node_modules','@openai','codex','bin','codex.js')).find(f=>fs.existsSync(f))
+ return k==='codex'&&js?command(process.execPath,[js,'login']):command(k+'.exe',['login'])
+}
+export function create(main,session,open=()=>{},dev=null){
+ const seats=(env,id)=>async()=>{
+  const s=await office(env.DB,id,'state',{})
+  return s.off?[]:s.team.filter(a=>a.config&&a.kind==='guest'&&['codex','agy'].includes(a.provider)&&s.now-a.last<=60000&&pc.activeSeats.get(a.id)?.room===s.officeCode)
+ }
+ const devDir=path.join(home,'development')
+ const projects=controller(devDir,seats(dev,devUid))
+ const mainChat=dialogue(home,seats(main,uid)),devChat=dialogue(devDir,seats(dev,devUid))
+ const desk=secretary(main,dev)
+ const server=http.createServer(async(req,res)=>{
+  const json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(v))}
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('X-Content-Type-Options','nosniff')
+  res.setHeader('X-Frame-Options','DENY')
+  res.setHeader('Referrer-Policy','no-referrer')
+  try{
+   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!==base)return json({},403)
+   if(!req.url.startsWith('/')||req.url.startsWith('//'))return json({},403)
+   const u=new URL(req.url,base),p=u.pathname
+   if(p==='/open'&&req.method==='POST'&&req.headers['x-instance']===session){open();return json({ok:true})}
+   let admin=req.headers['x-office']===session
+   if(!p.startsWith('/api/')&&!p.startsWith('/local/')){
+    const file=p==='/'?'/office.html':p,type=mime[file.split('.').pop()]
+    if(!/^\/[\w.\/-]+$/.test(file)||file.includes('..')||!type||req.method!=='GET')return json({},404)
+    const f=path.join(root,'public',file)
+    if(!fs.existsSync(f))return json({},404)
+    res.setHeader('Content-Type',type);return fs.createReadStream(f).once('error',()=>{if(res.headersSent)res.destroy();else json({},404)}).pipe(res)
+   }
+   const chunks=[];let size=0
+   for await(const b of req){size+=b.length;if(size>(p==='/api/submit-cards'?27000000:p==='/local/import'&&admin?96000000:40000))return json({},413);chunks.push(b)}
+   const body=Buffer.concat(chunks)
+   const ticket=p.startsWith('/api/')&&p!=='/api/submit-cards'&&body.length?JSON.parse(body).ticket:null
+   const isDev=typeof ticket==='string'?ticket.startsWith(devKey+'.'):admin&&req.headers['x-settalk-space']==='development'
+   if(isDev&&(!dev||req.headers['x-remote-device']))return json({error:'개발실은 노트북에서 열어 주세요.'},403)
+   const env=isDev?dev:main
+   if(p.startsWith('/local/')){
+    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
+    if(!admin||req.method!=='POST')return json({},403)
+    if(p==='/local/secretary'){
+     if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     return json(desk.command(JSON.parse(body)))
+    }
+    if(p==='/local/room-feed'){
+     if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     const titles=[main,dev].map((e,i)=>{
+      const row=e?.DB.prepare('SELECT json_extract(data,?) AS title,json_extract(data,?) AS named FROM offices LIMIT 1').bind('$.title','$.named').first()
+      return !i&&!row?.named&&row?.title==='우리 사무실'?'수익 사무실':row?.title
+     })
+     const warnings=[...backupWarnings]
+     async function readRoom(controller,label){
+      try{
+       const room=await controller({op:'feed'})
+       if(!room)return null
+       const people=room.members??room.pair,lines=room.messages??room.turns
+       if(room.id&&Array.isArray(people)&&people.length&&people.every(x=>x?.id)&&Array.isArray(lines)&&lines.every(x=>typeof x?.text==='string'))return room
+      }catch{}
+      warnings.push(label+' 기록 확인 필요')
+      return null
+     }
+     const dialogue=await readRoom(isDev?devChat:mainChat,'대화')
+     const project=isDev?await readRoom(projects,'개발'):null
+     let view=null
+     try{view=desk.command({op:'view'})}catch{warnings.push('비서실 백업 확인 필요')}
+     const feed={titles,dialogue,project,desk:view,warnings}
+     const rev=createHash('sha256').update(JSON.stringify(feed)).digest('base64url')
+     return json(JSON.parse(body.toString()||'{}').rev===rev?{unchanged:true,rev}:{...feed,rev})
+    }
+    if(p==='/local/dialogue')return !req.headers['x-remote-device']&&req.headers.origin===base?json(await (isDev?devChat:mainChat)(JSON.parse(body))):json({},403)
+    if(p==='/local/project')return isDev&&req.headers.origin===base?json(await projects(JSON.parse(body))):json({},403)
+    if(p==='/local/publish'){
+     if(env.publishing)throw Error('이미 배포 중입니다.')
+     env.publishing=true
+     try{
+      await command(process.execPath,['publish.mjs',JSON.parse(body).media===true?'images':'basic'])
+      return json(await env.sync({op:'status'}))
+     }finally{env.publishing=false}
+    }
+    if(p==='/local/sync')return json(await env.sync(JSON.parse(body)))
+    if(p==='/local/update'||p==='/local/configure-update'){
+     if(req.headers['x-remote-device'])return json({},403)
+     const off=path.join(home,'auto-off')
+     if(p==='/local/configure-update'){
+      const {mode}=JSON.parse(body)
+      if(mode==='off'){
+       fs.writeFileSync(off,'1')
+       fs.rmSync(path.join(home,'next.json'),{force:true})
+       env.update={message:'자동 업데이트 꺼짐'}
+      }else if(mode==='on'||mode==='check'){
+       if(mode==='on')fs.rmSync(off,{force:true})
+       await env.refresh()
+      }else throw Error('업데이트 설정을 확인하세요.')
+     }
+     return json({...env.update,checking:!!env.checking,enabled:!fs.existsSync(off),version:JSON.parse(fs.readFileSync(path.join(root,'package.json'))).version})
+    }
+    if(p==='/local/open-export'){
+     const exe=path.join(process.env.SystemRoot||'C:\\Windows','explorer.exe')
+     const child=spawn(exe,['https://office.example.invalid/export.html'],{stdio:'ignore',detached:true})
+     await new Promise((ok,fail)=>{child.once('spawn',ok);child.once('error',fail)})
+     child.unref();return json({ok:true})
+    }
+    if(p==='/local/candidate'||p==='/local/restore-candidate'){
+     const dir=env.downloads||path.join(os.homedir(),'Downloads')
+     if(p==='/local/candidate')return json(candidate(dir)||{})
+     const id=JSON.parse(body).id
+     if(!/^[a-f0-9]{64}$/.test(id))throw Error('백업을 다시 선택하세요.')
+     const file=candidate(dir,id)
+     if(!file)throw Error('파일이 변경됐어요. 직접 선택해 주세요.')
+     const result=env.restore(file);saveCopy(isDev?'개발 사무실':'기본 사무실',env.snapshot);return json(result)
+    }
+    if(p==='/local/devices')return json({origin:env.gateway?.server.listening?env.origin:''})
+    if(p==='/local/pair'){
+     const origin=await connect(env,home,session,true)
+     const {link}=env.gateway.pair()
+     return json({origin,link,rows:qrData(link)})
+    }
+    if(p==='/local/revoke'&&env.gateway)return json(env.gateway.revoke())
+    if(p==='/local/transfer'){
+     if((await env.sync({op:'status'})).connected)throw Error('먼저 노트북 · 모바일 동기화에서 이 노트북 연결을 해제하세요.')
+     return json(env.transfer())
+    }
+    if(p==='/local/approved'){
+     const {id}=JSON.parse(body)
+     const s=env.backup()?.data
+     const p=[s?.pilot,...(s?.reports||[])].find(x=>x&&x.id===id)
+     const folder=writeApproved(home,p,env.BUCKET,key)
+     if(!folder)throw Error(p?.archived?'기존 승인본 폴더나 검수 기록을 찾지 못했어요. 보관된 원고를 확인하세요.':'승인된 자동 프로젝트가 필요합니다.')
+     const exe=path.join(process.env.SystemRoot||'C:\\Windows','explorer.exe')
+     const child=spawn(exe,[folder],{stdio:'ignore',detached:true})
+     await new Promise((ok,fail)=>{child.once('spawn',ok);child.once('error',fail)})
+     child.unref();return json({ok:true})
+    }
+    if(p==='/local/usage')return json(env.usage())
+    if(p==='/local/export')return json(env.backup())
+    if(p==='/local/import'){const result=env.restore(JSON.parse(body));saveCopy(isDev?'개발 사무실':'기본 사무실',env.snapshot);return json(result)}
+    if(p==='/local/quit'){json({ok:true});setTimeout(()=>{main.close();dev?.close();process.exit()},250);return}
+    if(p.startsWith('/local/pc/'))return json(await cli(p.slice(10),JSON.parse(body)))
+    return json({},404)
+   }
+   if(p==='/api/desk-summary')return admin&&!isDev&&req.method==='POST'?json(desk.summary()):json({},403)
+   const headers=new Headers({'content-type':req.headers['content-type']||'','content-length':String(size),'x-settalk-action':req.headers['x-settalk-action']||''})
+   if(admin&&req.headers['x-remote-device']&&body.length&&p!=='/api/submit-cards'&&JSON.parse(body).ticket)admin=false
+   if(admin)headers.set('oai-authenticated-user-id',isDev?devUid:uid)
+   if(!admin&&p!=='/api/submit-cards'&&!JSON.parse(body.toString()||'{}').ticket)return json({error:'셋톡 실행 파일에서 열어 주세요.'},403)
+   const r=await route(new Request(u,{method:req.method,headers,body:size?body:undefined}),env)
+   res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()))
+  }catch(e){json({error:/[가-힣]/.test(e.message)?e.message:'요청을 처리하지 못했어요.'},400)}
+ })
+ const backupWarnings=new Set()
+ function saveCopy(label,fn){
+  const warning=label+' 백업 실패 · 저장 공간 확인'
+  try{fn();backupWarnings.delete(warning)}
+  catch{backupWarnings.add(warning);console.error(warning)}
+ }
+ const snap=()=>{
+  saveCopy('비서실',desk.backup)
+  saveCopy('기본 사무실',main.snapshot)
+  if(dev)saveCopy('개발 사무실',dev.snapshot)
+ }
+ const daily=setInterval(snap,3600000);daily.unref()
+ server.once('listening',snap)
+ server.once('close',()=>{clearInterval(daily);desk.close()})
+ return server
+}
+if(process.argv[1]===import.meta.filename){
+ const env=storage(home),session=random(),instance=path.join(home,'instance')
+ const open=()=>{
+  const browser=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean).flatMap(d=>['Microsoft/Edge/Application/msedge.exe','Google/Chrome/Application/chrome.exe','Naver/Naver Whale/Application/whale.exe'].map(f=>path.join(d,f))).find(f=>fs.existsSync(f))
+  if(!browser)throw Error('Edge, Chrome 또는 Whale이 필요합니다.')
+  spawn(browser,['--app='+base+'/office.html#local='+session,'--user-data-dir='+path.join(home,'window'),'--no-first-run'],{detached:true,stdio:'ignore'}).unref()
+ }
+ const dev=storage(path.join(home,'development'),devUid)
+ const srv=create(env,session,open,dev)
+ srv.once('error',async e=>{
+  if(e.code!=='EADDRINUSE')throw e
+  const r=await fetch(base+'/open',{method:'POST',headers:{'x-instance':fs.readFileSync(instance,'utf8')},redirect:'error'})
+  process.exit(r.ok?0:1)
+ })
+ srv.listen(port,'127.0.0.1',async()=>{
+  fs.writeFileSync(instance,session,{mode:0o600})
+  for(const space of [env,dev]){
+   const copy=space.repairEmptyCards()
+   if(copy)console.log('빈 카드 항목을 복구했어요. 복구 전 원본 파일 '+copy)
+  }
+  await recoverOffice(dev.DB,devUid)
+  await office(dev.DB,devUid,'state',{})
+  await recoverOffice(env.DB,uid)
+  await office(env.DB,uid,'state',{})
+  await connect(env,home,session).catch(()=>{})
+  env.refresh=async()=>{
+   if(env.checking)return
+   env.checking=true
+   try{env.update=await stable(home)}
+   catch(e){env.update={error:/[가-힣]/.test(e.message)?e.message:'업데이트 서버에 연결할 수 없습니다. 현재 버전을 유지합니다.'}}
+   finally{env.checking=false;env.update.checked=Date.now()}
+  }
+  env.sync=bridge(env,home)
+  pc.resume()
+  const scan=scanner(env,office,uid,deliver)
+  const saved=new Set()
+  const checkSources=()=>{
+   scan().catch(()=>{})
+   const s=env.backup()?.data
+   for(const p of [s?.pilot,...(s?.reports||[])])if(p?.assist&&p.approved&&!saved.has(p.id)){
+    try{if(writeApproved(home,p,env.BUCKET,key))saved.add(p.id)}
+    catch{console.error('승인본을 저장할 수 없어요. 저장 공간을 확인하세요.')}
+   }
+  }
+  checkSources();setInterval(checkSources,15000)
+
+  open()
+  if(process.env.SETTALK_TRIAL){
+   const next=path.join(home,'next.json')
+   if(fs.existsSync(next)&&JSON.parse(fs.readFileSync(next)).folder===process.env.SETTALK_TRIAL)fs.renameSync(next,path.join(home,'current.json'))
+  }
+  env.refresh()
+  setInterval(()=>env.refresh(),6*3600000)
+ })
+}
