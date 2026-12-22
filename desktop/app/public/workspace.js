@@ -23,10 +23,14 @@
  function positionTab(){
   if(!selectedTab)return
   const tab=$(selectedTab)
+  if(!tab||!tab.offsetWidth)return
   navigation.style.setProperty('--pill-x',tab.offsetLeft+'px')
   navigation.style.setProperty('--pill-y',tab.offsetTop+'px')
   navigation.style.setProperty('--pill-width',tab.offsetWidth+'px')
   navigation.style.setProperty('--pill-height',tab.offsetHeight+'px')
+  if(!navigation.hasAttribute('data-pill-ready')){
+   requestAnimationFrame(()=>navigation.setAttribute('data-pill-ready','1'))
+  }
  }
  const sizeObserver=new ResizeObserver(positionTab)
  sizeObserver.observe(navigation)
@@ -39,8 +43,8 @@
    lastWide=wide
    slide?.cancel()
    if(innerWidth>820&&officeMotion.enabled()){
-    const shift=Math.min(220,Math.max(164,innerWidth*.14))*(wide?-1:1)
-    slide=$('room').animate([{translate:shift+'px 0'},{translate:'0 0'}],{duration:390,easing:'cubic-bezier(.22,1,.32,1)'})
+    const shift=Math.min(200,Math.max(140,innerWidth*.13))*(wide?-1:1)
+    slide=$('room').animate([{transform:`translate3d(${shift}px,0,0) scale(.992)`},{transform:'translate3d(0,0,0) scale(1)'}],{duration:420,easing:officeMotion.curves.sheet})
    }
   }
   if(selectedTab===current)return
@@ -48,8 +52,15 @@
   for(const id of tabs){
    const el=$(id)
    el.classList.toggle('active',current===id)
-   if(current===id)el.setAttribute('aria-current','page')
-   else el.removeAttribute('aria-current')
+   if(current===id){
+    el.setAttribute('aria-current','page')
+    if(officeMotion.enabled()){
+     el.classList.remove('isBouncing');void el.offsetWidth;el.classList.add('isBouncing')
+    }
+   }else{
+    el.removeAttribute('aria-current')
+    el.classList.remove('isBouncing')
+   }
   }
   positionTab()
  }
@@ -91,7 +102,11 @@
   const visible=()=>items.filter(x=>!x.b.hidden)
   input.oninput=()=>{
    const q=input.value.trim().toLowerCase().replace(/\s/g,'')
-   for(const {b,key,extra} of items)b.hidden=q?!key.replace(/\s/g,'').includes(q):extra
+   let idx=0
+   for(const {b,key,extra} of items){
+    b.hidden=q?!key.replace(/\s/g,'').includes(q):extra
+    if(!b.hidden)b.style.setProperty('--i',String(Math.min(idx++,10)))
+   }
    empty.hidden=!!visible().length
   }
   input.oninput()

@@ -23,7 +23,7 @@ function show(title,content,locked=false){
  modal.showModal()
  if(swapping&&officeMotion.enabled()){
   modal.scrollTop=0
-  modal.animate?.([{opacity:.78,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:300,easing:'cubic-bezier(.22,1,.32,1)'})
+  officeMotion.animate(modal,[{opacity:.68,transform:'translate3d(0,8px,0) scale(.975)'},{opacity:1,transform:'translate3d(0,0,0) scale(1)'}],{id:'modalSwap',duration:320,easing:officeMotion.curves.sheet})
  }
 }
 function err(e){if(modal.open)$('error').textContent=e.message;else alert(e.message)}
@@ -120,8 +120,12 @@ function render(){
  if(last===stamp)return chatStatus(list,a)
  let bottom=!last||logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<70
  if(last&&!muted&&list.at(-1)?.from!==state.me&&last.split(':')[1]!==list.at(-1)?.id){let o=ac.createOscillator(),g=ac.createGain();o.connect(g).connect(ac.destination);o.frequency.value=680;g.gain.value=.06;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.2);o.start();o.stop(ac.currentTime+.21)}
+ const prevRoots=last?new Set([...logEl.querySelectorAll('[data-root]')].map(e=>e.dataset.root)):null
  last=stamp
  logEl.innerHTML=drawChat(list)||'<div class="empty"><h3>'+(a?esc(a.name)+' · 개인 채팅':'전체 채팅')+'</h3>첫 메시지를 보내세요.</div>'
+ if(prevRoots&&officeMotion.enabled()){
+  for(const el of logEl.querySelectorAll('[data-root]'))if(!prevRoots.has(el.dataset.root))el.classList.add('newBubble')
+ }
  const entries=new Map(list.map(m=>[m.id,m]))
  for(const el of logEl.querySelectorAll('[data-chat-id]'))chatDocs.render(el,entries.get(el.dataset.chatId)?.text||'',el.dataset.chatId)
  if(a?.busy&&a.kind!=='demo')logEl.innerHTML+='<p class="empty">답변 작성 중…</p>'
@@ -201,7 +205,7 @@ function add(advanced=-1){
 function settings(){
  show('설정','<label>사무실 이름<input id="rename" maxlength="20" value="'+esc(state.title)+'"></label><button id="save" class="primary full">저장</button><div id="preferences"></div><details><summary>초대 관리</summary><p>번호 '+esc(state.officeCode)+'</p><button class="option" id="stop">초대 링크 무효화 및 링크 참여자 내보내기</button></details>')
  const options=$('preferences')
- const motionLabel=put(options,'label','애니메이션 · 사무실과 화면 전환')
+ const motionLabel=put(options,'label','애니메이션 · 부드러운 모션 (iOS·macOS 스타일)')
  const selector=put(motionLabel,'select','');selector.id='motionMode'
  for(const [key,name] of [['system','시스템 설정 따르기'],['on','항상 켜기'],['off','끄기']])selector.add(new Option(name,key))
  selector.value=officeMotion.mode;selector.onchange=()=>officeMotion.set(selector.value)
@@ -905,25 +909,61 @@ let yaw=0,pitch=1.02,panX=0,panY=0,width=0,height=0,unit=1
 function resize(n){
  zoom=clamp(n,.55,Math.max(4.5,roomW/11));$('scale').textContent=Math.round(zoom*100)+'%'
 }
-let cameraTween
-function easeCamera(target){
- const start=performance.now(),from={zoom,panX,panY,pitch,yaw}
- const apply=t=>{
-  const blend=k=>from[k]+((target[k]??from[k])-from[k])*t
-  panX=blend('panX');panY=blend('panY');pitch=blend('pitch');yaw=blend('yaw');resize(blend('zoom'))
- }
- if(paused){apply(1);return}
- cameraTween={target,start,apply}
+// Physically damped camera springs + flick inertia (macOS/iOS trackpad feel).
+const springCfg={stiffness:340,damping:34,mass:1,precision:0.0005}
+const camSprings={
+ zoom:officeMotion.createSpring(1,springCfg),
+ panX:officeMotion.createSpring(0,springCfg),
+ panY:officeMotion.createSpring(0,springCfg),
+ pitch:officeMotion.createSpring(1.02,springCfg),
+ yaw:officeMotion.createSpring(0,springCfg)
 }
-function resetView(){cameraTween=null;if($('teamZoom'))$('teamZoom').value='';yaw=0;pitch=1.02;panX=panY=0;resize(1)}
+const inertia={yaw:0,pitch:0,panX:0,panY:0}
+const stopInertia=()=>{inertia.yaw=inertia.pitch=inertia.panX=inertia.panY=0}
+let cameraTween=null
+function syncSpringsFromCamera(){
+ camSprings.zoom.snap(zoom);camSprings.panX.snap(panX);camSprings.panY.snap(panY)
+ camSprings.pitch.snap(pitch);camSprings.yaw.snap(yaw)
+}
+function cameraSpringActive(){
+ return Object.values(camSprings).some(s=>!s.settled())||
+  Math.abs(inertia.yaw)>1e-4||Math.abs(inertia.pitch)>1e-4||
+  Math.abs(inertia.panX)>1e-3||Math.abs(inertia.panY)>1e-3
+}
+function easeCamera(target){
+ stopInertia()
+ const next={
+  zoom:target.zoom!==undefined?clamp(target.zoom,.55,Math.max(4.5,roomW/11)):camSprings.zoom.target,
+  panX:target.panX!==undefined?clamp(target.panX,-roomW,roomW):camSprings.panX.target,
+  panY:target.panY!==undefined?clamp(target.panY,-roomD,roomD):camSprings.panY.target,
+  pitch:target.pitch!==undefined?clamp(target.pitch,.23,1.47):camSprings.pitch.target,
+  yaw:target.yaw!==undefined?clamp(target.yaw,-1.24,1.24):camSprings.yaw.target
+ }
+ if(paused){
+  panX=camSprings.panX.snap(next.panX);panY=camSprings.panY.snap(next.panY)
+  pitch=camSprings.pitch.snap(next.pitch);yaw=camSprings.yaw.snap(next.yaw)
+  resize(camSprings.zoom.snap(next.zoom));cameraTween=null;return
+ }
+ camSprings.zoom.set(next.zoom);camSprings.panX.set(next.panX);camSprings.panY.set(next.panY)
+ camSprings.pitch.set(next.pitch);camSprings.yaw.set(next.yaw)
+ cameraTween={target:next}
+}
+function resetView(){
+ cameraTween=null;stopInertia()
+ if($('teamZoom'))$('teamZoom').value=''
+ yaw=0;pitch=1.02;panX=panY=0;resize(1);syncSpringsFromCamera()
+}
 function focusTeam(){
- cameraTween=null
  const area=teamViews.get($('teamZoom').value)
- if(!area)return resetView()
- yaw=0;pitch=1.02
- panX=-area.cx;panY=area.cz*Math.sin(pitch)
- resize(1)
- if(view())resize(Math.min(width/13,(height-40)/(area.depth*Math.sin(pitch)+3))/unit)
+ if(!area)return returnHome()
+ const targetPitch=1.02
+ const targetPanX=-area.cx,targetPanY=area.cz*Math.sin(targetPitch)
+ const baseZoom=zoom,basePanX=panX,basePanY=panY,basePitch=pitch,baseYaw=yaw
+ yaw=0;pitch=targetPitch;panX=targetPanX;panY=targetPanY;resize(1)
+ const ready=view()
+ const targetZoom=ready?clamp(Math.min(width/13,(height-40)/(area.depth*Math.sin(targetPitch)+3))/unit,.55,Math.max(4.5,roomW/11)):1
+ yaw=baseYaw;pitch=basePitch;panX=basePanX;panY=basePanY;resize(baseZoom)
+ easeCamera({zoom:targetZoom,yaw:0,pitch:targetPitch,panX:targetPanX,panY:targetPanY})
 }
 function view(){
  const w=roomEl.clientWidth,h=roomEl.clientHeight
@@ -942,16 +982,44 @@ function frame(now){
  requestAnimationFrame(frame)
  if(now-stamp0<15||!cast||document.hidden)return
  frameStep=Math.min(64,now-stamp0);stamp0=now
+ const dt=Math.min(.05,Math.max(.001,(now-(prev||now))/1000))
  if(!paused)elapsed+=Math.min(.1,(now-prev)/1000)
  prev=now
  if(cameraTween){
-  const t=paused?1:clamp((now-cameraTween.start)/360,0,1)
-  cameraTween.apply(1-(1-t)**4)
-  if(t===1)cameraTween=null
+  if(paused){
+   panX=camSprings.panX.snap(cameraTween.target.panX)
+   panY=camSprings.panY.snap(cameraTween.target.panY)
+   pitch=camSprings.pitch.snap(cameraTween.target.pitch)
+   yaw=camSprings.yaw.snap(cameraTween.target.yaw)
+   resize(camSprings.zoom.snap(cameraTween.target.zoom))
+   cameraTween=null
+  }else{
+   panX=camSprings.panX.step(dt);panY=camSprings.panY.step(dt)
+   pitch=camSprings.pitch.step(dt);yaw=camSprings.yaw.step(dt)
+   resize(camSprings.zoom.step(dt))
+   if(Object.values(camSprings).every(s=>s.settled()))cameraTween=null
+  }
+ }else if(!paused&&cameraSpringActive()){
+  const decay=Math.exp(-dt*7.5)
+  if(Math.abs(inertia.yaw)>1e-4||Math.abs(inertia.pitch)>1e-4){
+   yaw=clamp(yaw+inertia.yaw*dt,-1.24,1.24)
+   pitch=clamp(pitch+inertia.pitch*dt,.23,1.47)
+   inertia.yaw*=decay;inertia.pitch*=decay
+   if(Math.abs(inertia.yaw)<=1e-4)inertia.yaw=0
+   if(Math.abs(inertia.pitch)<=1e-4)inertia.pitch=0
+  }
+  if(Math.abs(inertia.panX)>1e-3||Math.abs(inertia.panY)>1e-3){
+   panX=clamp(panX+inertia.panX*dt,-roomW,roomW)
+   panY=clamp(panY+inertia.panY*dt,-roomD,roomD)
+   inertia.panX*=decay;inertia.panY*=decay
+   if(Math.abs(inertia.panX)<=1e-3)inertia.panX=0
+   if(Math.abs(inertia.panY)<=1e-3)inertia.panY=0
+  }
+  syncSpringsFromCamera()
  }
  if(!view())return
  for(const [id,c] of cues)if(paused||now>=c.end)cues.delete(id)
- const activeMotion=conversations.motion()||cues.size||visibleTeam.some(a=>['doing','cooperating'].includes(status(a)))
+ const activeMotion=cameraSpringActive()||conversations.motion()||cues.size||visibleTeam.some(a=>['doing','cooperating'].includes(status(a)))
  // Idle frames run at 30 fps on WebGL and 12 fps on the CPU fallback.
  const tick=paused||state.off?0:activeMotion?now:Math.floor(elapsed*(renderer.isWebGLRenderer?30:12))
  const redraw=[skyMinute,identity,layout,paused,zoom,yaw,pitch,panX,panY,width,height,tick].join('|')
@@ -991,20 +1059,30 @@ function frame(now){
 }
 requestAnimationFrame(frame)
 const pointers=new Map()
-let moved=false,origin,lastDist
-function zoomAround(n,x,y){
- cameraTween=null
- const old=zoom;resize(n)
- if(zoom===old)return
- let rect=roomEl.getBoundingClientRect()
- panX=clamp(panX+(x-rect.left-width/2)/unit*(1-zoom/old),-roomW,roomW)
- panY=clamp(panY-(y-rect.top-height/2)/unit*(1-zoom/old),-roomD,roomD)
+let moved=false,origin,lastDist,lastPtrTime=0,ptrVel={yaw:0,pitch:0,panX:0,panY:0}
+function zoomAround(n,x,y,smooth=false){
+ const clamped=clamp(n,.55,Math.max(4.5,roomW/11))
+ const baseZ=smooth&&cameraTween?camSprings.zoom.target:zoom
+ const baseX=smooth&&cameraTween?camSprings.panX.target:panX
+ const baseY=smooth&&cameraTween?camSprings.panY.target:panY
+ if(clamped===baseZ)return
+ const rect=roomEl.getBoundingClientRect()
+ const baseUnit=unit*(baseZ/zoom)
+ const nextX=clamp(baseX+(x-rect.left-width/2)/baseUnit*(1-clamped/baseZ),-roomW,roomW)
+ const nextY=clamp(baseY-(y-rect.top-height/2)/baseUnit*(1-clamped/baseZ),-roomD,roomD)
+ if(smooth&&!paused){
+  easeCamera({zoom:clamped,panX:nextX,panY:nextY})
+  return
+ }
+ cameraTween=null;stopInertia()
+ resize(clamped);panX=nextX;panY=nextY;syncSpringsFromCamera()
 }
 function distance(){let [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
-roomEl.onwheel=e=>{e.preventDefault();zoomAround(zoom*Math.exp(-clamp(e.deltaY,-240,240)*.0016),e.clientX,e.clientY)}
+roomEl.onwheel=e=>{e.preventDefault();const base=cameraTween?camSprings.zoom.target:zoom;zoomAround(base*Math.exp(-clamp(e.deltaY,-240,240)*.0019),e.clientX,e.clientY,true)}
 roomEl.oncontextmenu=e=>e.preventDefault()
 roomEl.onpointerdown=e=>{
- cameraTween=null
+ cameraTween=null;stopInertia();syncSpringsFromCamera()
+ ptrVel.yaw=ptrVel.pitch=ptrVel.panX=ptrVel.panY=0;lastPtrTime=performance.now()
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
  if(pointers.size===1){origin=[e.clientX,e.clientY];moved=false}
  else if(pointers.size===2){lastDist=distance();moved=true}
@@ -1012,6 +1090,7 @@ roomEl.onpointerdown=e=>{
 }
 roomEl.onpointermove=e=>{
  let p=pointers.get(e.pointerId);if(!p)return
+ const now=performance.now(),dt=Math.max(.008,(now-lastPtrTime)/1000);lastPtrTime=now
  let dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY
  if(Math.hypot(p.x-origin[0],p.y-origin[1])>5)moved=true
  if(!moved)return
@@ -1022,9 +1101,24 @@ roomEl.onpointermove=e=>{
  }
  if(e.shiftKey||e.buttons===2||pointers.size===2||$('pan').classList.contains('on')){
  panX=clamp(panX+dx/unit,-roomW,roomW);panY=clamp(panY-dy/unit,-roomD,roomD)
- }else{yaw=clamp(yaw-dx*.007,-1.24,1.24);pitch=clamp(pitch+dy*.006,.23,1.47)}
+ ptrVel.panX=ptrVel.panX*.55+(dx/unit/dt)*.45;ptrVel.panY=ptrVel.panY*.55+(-dy/unit/dt)*.45
+ ptrVel.yaw=ptrVel.pitch=0
+ }else{
+ yaw=clamp(yaw-dx*.007,-1.24,1.24);pitch=clamp(pitch+dy*.006,.23,1.47)
+ ptrVel.yaw=ptrVel.yaw*.55+(-dx*.007/dt)*.45;ptrVel.pitch=ptrVel.pitch*.55+(dy*.006/dt)*.45
+ ptrVel.panX=ptrVel.panY=0
+ }
+ syncSpringsFromCamera()
 }
-roomEl.onpointerup=roomEl.onpointercancel=e=>pointers.delete(e.pointerId)
+roomEl.onpointerup=roomEl.onpointercancel=e=>{
+ pointers.delete(e.pointerId)
+ if(pointers.size===0&&moved&&!paused&&performance.now()-lastPtrTime<90){
+  inertia.yaw=clamp(ptrVel.yaw,-4.2,4.2)
+  inertia.pitch=clamp(ptrVel.pitch,-3.2,3.2)
+  inertia.panX=clamp(ptrVel.panX,-roomW*2,roomW*2)
+  inertia.panY=clamp(ptrVel.panY,-roomD*2,roomD*2)
+ }
+}
 roomEl.addEventListener('click',e=>{if(moved&&e.detail){e.stopPropagation();e.preventDefault()}},true)
 function returnHome(){
  $('teamZoom').value=''
@@ -1069,7 +1163,13 @@ function playback(){
  if($('motionMode'))$('motionMode').value=officeMotion.mode
  if(paused){
   cues.clear()
-  for(const el of document.querySelectorAll('#modal,#roomBar,#roomThread,#deskPane,#log,#room'))for(const a of el.getAnimations())a.cancel()
+  stopInertia()
+  if(cameraTween){
+   panX=camSprings.panX.snap(cameraTween.target.panX);panY=camSprings.panY.snap(cameraTween.target.panY)
+   pitch=camSprings.pitch.snap(cameraTween.target.pitch);yaw=camSprings.yaw.snap(cameraTween.target.yaw)
+   resize(camSprings.zoom.snap(cameraTween.target.zoom));cameraTween=null
+  }else syncSpringsFromCamera()
+  for(const el of document.querySelectorAll('#modal,#roomBar,#roomThread,#deskPane,#log,#room,#chatSide'))for(const a of el.getAnimations())a.cancel()
  }
  drawKey=''
 }
