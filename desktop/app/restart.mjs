@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {verifyStage} from './stable.mjs'
 
-export function stageRestart(home,tag,development){
+export function stageRestart(home,tag,development,digest){
  const base=process.env.SETTALK_BASE
  if(!base||!path.isAbsolute(base)||!fs.existsSync(path.join(base,'boot.mjs')))throw Error('셋톡 자동 업데이트 바로가기로 실행해 주세요.')
  if(!fs.existsSync(path.join(home,'next.json'))||fs.existsSync(path.join(home,'auto-off')))throw Error('다운로드된 업데이트를 확인하세요.')
@@ -12,7 +12,7 @@ export function stageRestart(home,tag,development){
  if(next.source!=='official'||next.tag!==tag||!/^pkg-[a-zA-Z0-9]+$/.test(next.folder)||!verifyStage(path.join(home,'updates',next.folder,'app'),tag))throw Error('업데이트 파일을 다시 확인하세요.')
  // Wait for the supervisor to load before committing to shutdown.
  return new Promise((resolve,reject)=>{
-  const child=spawn(process.execPath,[import.meta.filename],{cwd:base,detached:process.platform!=='win32',windowsHide:true,stdio:['ignore','ignore','ignore','ipc'],env:{...process.env,SETTALK_RELAUNCH:development?'development':'main',SETTALK_TRIAL:'',SETTALK_BACKUP:''}})
+  const child=spawn(process.execPath,[import.meta.filename],{cwd:base,detached:process.platform!=='win32',windowsHide:true,stdio:['ignore','ignore','ignore','ipc'],env:{...process.env,SETTALK_RETURN:digest,SETTALK_RELAUNCH:development?'development':'main',SETTALK_TRIAL:'',SETTALK_BACKUP:''}})
   let done=false
   const fail=()=>{
    if(done)return
@@ -39,11 +39,12 @@ if(process.send&&process.env.SETTALK_RELAUNCH){
   clearTimeout(timer)
   await sleep(850)
   const launch=()=>new Promise(resolve=>{
-   const gui=path.join(cwd,'SetTalk.exe')
-   const useGui=process.platform==='win32'&&fs.existsSync(gui)
-   const app=spawn(useGui?gui:process.execPath,useGui?[process.execPath]:[path.join(cwd,'boot.mjs')],{cwd,stdio:'ignore',windowsHide:true,detached:process.platform!=='win32'})
-   app.once('error',()=>resolve(false))
-   app.once('spawn',()=>{app.unref();resolve(true)})
+   // Use the running Node executable directly. A GUI stub can exit before boot starts.
+   const app=spawn(process.execPath,[path.join(cwd,'boot.mjs')],{cwd,stdio:'ignore',windowsHide:true,detached:process.platform!=='win32'})
+   const timer=setTimeout(()=>{app.unref();resolve(true)},3000)
+   const failed=()=>{clearTimeout(timer);resolve(false)}
+   app.once('error',failed)
+   app.once('exit',code=>{clearTimeout(timer);resolve(code===0)})
   })
   if(!await launch()){await sleep(1200);await launch()}
  })

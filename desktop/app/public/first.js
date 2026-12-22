@@ -63,7 +63,7 @@ let upgrading=false
 async function applyUpdate(button,tag){
  if(upgrading)return
  upgrading=true;button.disabled=true
- const title=button.textContent
+ const original=[...button.childNodes]
  try{
   if(!tag){
    button.textContent='업데이트 확인 중…'
@@ -74,15 +74,29 @@ async function applyUpdate(button,tag){
    tag=v.tag
   }
   button.textContent='다시 시작 중…'
-  const result=await localAction('restart-update',{tag})
+  const result=await localAction('restart-update',{tag,keepWindow:true})
   if(!result?.ok||!result.relaunch)throw Error('재시작 준비를 확인하지 못했어요.')
-  // Only close once the independent launcher has acknowledged the handoff.
-  window.close()
-  setTimeout(()=>{
-   if(!document.hidden)show('셋톡을 다시 시작하고 있어요','<p>새 창이 자동으로 열립니다. 이 창이 남아 있으면 닫아 주세요.</p>',true)
-  },500)
+  show('셋톡 업데이트','<p id="relaunchStatus" role="status">셋톡을 다시 시작하고 있어요. 이 창을 열어 두세요.</p>',true)
+  const status=$('relaunchStatus')
+  const started=Date.now()
+  while(/^[a-f0-9]{64}$/.test(result.returnKey||'')&&Date.now()-started<45000){
+   await new Promise(resolve=>setTimeout(resolve,500))
+   if(Date.now()-started>10000)status.textContent='재연결을 기다리고 있어요. 별도 창이 열리면 그 창을 사용하세요.'
+   try{
+    const response=await fetch('/resume-window',{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(2500),headers:{'X-SetTalk-Return':result.returnKey}})
+    if(!response.ok)continue
+    const {session}=await response.json()
+    if(!/^[a-f0-9]{64}$/.test(session||''))continue
+    sessionStorage.personal=session
+    status.textContent='연결됐어요. 사무실을 다시 엽니다.'
+    location.reload()
+    return
+   }catch{}
+  }
+  status.textContent='이 창에 다시 연결하지 못했어요. 새 창이 없으면 바탕화면의 ‘셋톡 자동 업데이트’를 한 번 실행하세요.'
+  put(modal,'button','이 창 닫기','option').onclick=()=>window.close()
  }catch(e){
-  upgrading=false;button.disabled=false;button.textContent=title
+  upgrading=false;button.disabled=false;button.replaceChildren(...original)
   if(modal.open)err(e);else alert(e.message)
  }
 }

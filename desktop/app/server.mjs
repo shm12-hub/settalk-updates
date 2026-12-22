@@ -314,12 +314,13 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      if(restarting||profiles.busy()||occupied||desk.working()||pc.busy()||flags.some(Boolean))throw Error('실행 중인 업무나 동기화가 끝난 뒤 다시 시도하세요.')
      appBrowser()
      restarting=true
-     try{await stageRestart(home,main.update.tag,isDev)}catch(e){restarting=false;throw e}
+     const returnKey=JSON.parse(body).keepWindow===true?random():''
+     try{await stageRestart(home,main.update.tag,isDev,returnKey?createHash('sha256').update(returnKey).digest('hex'):'')}catch(e){restarting=false;throw e}
      desk.freeze()
      main.sync?.close?.()
      profiles.close()
      setTimeout(()=>{server.close();main.close();dev?.close();process.exit(0)},450)
-     return json({ok:true,relaunch:true})
+     return json({ok:true,relaunch:true,returnKey:returnKey||undefined})
     }
     if(p==='/local/update'||p==='/local/configure-update'){
      if(req.headers['x-remote-device'])return json({},403)
@@ -487,7 +488,7 @@ if(process.argv[1]===import.meta.filename){
   upgradeShortcut(home).then(status=>{windowState.launcher=status}).catch(()=>{windowState.launcher='failed'})
   windowState.until=Date.now()+60000
   windowState.ready=true
-  // Only the 4.5.1 client requests a live window handoff.
+  // Older clients close their window. New clients reconnect in place.
   const launchWindow=()=>open(relaunch?relaunch==='development':null)
   if(!windowState.digest)launchWindow()
   if(process.env.SETTALK_TRIAL||windowState.digest||relaunch){
