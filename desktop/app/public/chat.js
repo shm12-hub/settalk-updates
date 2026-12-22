@@ -92,7 +92,9 @@ function intakeMode(){
  if(!b)return
  b.hidden=!!dm||!team.some(a=>a.kind==='guest'&&['agy','codex'].includes(a.provider)&&a.chatVersion===1)
  const auto=b.dataset.mode!=='chat'
- b.textContent=auto?'자동 접수 켜짐':'자동 접수 꺼짐'
+ b.textContent=auto?'AI 업무 지시':'일반 메시지'
+ b.title=auto?'일반 메시지로 전환':'자동 접수 켜기'
+ b.setAttribute('aria-label',b.textContent+' · '+b.title)
  const send=$('send'),on=!b.hidden&&auto
  send.classList.toggle('aiSend',on)
  send.title=on?'AI 업무로 전송':'전송'
@@ -106,7 +108,8 @@ async function sendChat(e){
  const raw=msg.value.trim(),to=dm
  let text
  try{text=typeof chatDocs==='undefined'?raw:chatDocs.read(msg)}catch(error){return err(error)}
- const clearSent=()=>{if(dm===to&&msg.value.trim()===raw){msg.value='';if(typeof chatDocs!=='undefined')chatDocs.clear(msg)}}
+ const attachment=chatDocs.attachment(msg)
+ const clearSent=()=>chatDocs.sent(msg,to,raw,attachment)
  if(!text||$('send').disabled)return
  if(!to&&raw===text&&briefCommand(text)){msg.value='';return}
  const mode=$('intakeMode')
@@ -212,7 +215,7 @@ function initChat(){
  if(isDesktopPC){
   const b=document.createElement('button')
   b.type='button';b.id='intakeMode';b.hidden=true
-  $('chatTools').prepend(b)
+  msg.before(b)
   const key='settalk.intake.'+Number(devMode)
   try{b.dataset.mode=localStorage.getItem(key)||'auto'}catch{}
   b.onclick=()=>{

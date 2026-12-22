@@ -83,7 +83,31 @@ const chatDocs=(()=>{
   if(text.length>a.limit)throw Error('첨부 포함 '+a.limit+'자 이내로 줄여 주세요.')
   return text
  }
- return {bind,read,clear,render,preview}
+ const drafts=new Map()
+ function switchDraft(area,from,to){
+  if(from===to)return
+  const a=attachments.get(area)
+  if(area.value||a)drafts.set(from,{text:area.value,a,title:a?.label.textContent,open:a?.label.onclick})
+  else drafts.delete(from)
+  clear(area)
+  const draft=drafts.get(to)
+  drafts.delete(to)
+  area.value=draft?.text||''
+  if(draft?.a){
+   const {a,title,open}=draft
+   a.label.textContent=title;a.label.onclick=open;a.tray.hidden=false
+   attachments.set(area,a);area.required=false
+  }
+ }
+ function sent(area,to,raw,attachment){
+  if(dm===to){
+   if(area.value.trim()===raw&&attachments.get(area)===attachment){area.value='';clear(area)}
+  }else{
+   const draft=drafts.get(to)
+   if(draft?.text.trim()===raw&&draft.a===attachment)drafts.delete(to)
+  }
+ }
+ return {bind,read,clear,render,preview,switchDraft,sent,attachment:area=>attachments.get(area)}
 })()
 const conversations=(()=>{
  let pinKey='',pins=[]
@@ -226,6 +250,7 @@ const conversations=(()=>{
   return {x:v.x,z:v.z,angle,walking:t<1,voice:target?.speaker&&t>=1&&!paused,seat:target?.spot==='라운지'?.3:0}
  }
  const dest={}
+ const searches=['','']
  function enter(id){
   const index=k=>rooms.findIndex(r=>r.id===k)
   const direction=index(id)>=index(active)?1:-1
@@ -344,12 +369,14 @@ const conversations=(()=>{
   back.title=staffView?'직원 목록':'채팅방 목록'
   back.onclick=()=>enter('inbox')
   $('channel').textContent=inbox?'채팅':room?'대화방':desk?'비서실':dm?byId(dm):'전체 채팅'
+  window.syncNavigation?.()
   if(dm){lastKey='';return}
   const key=JSON.stringify([active,staffView,[...unread],state.log?.at(-1)?.id,team.map(a=>[a.id,a.name,a.kind,a.pic,a.photoRevision]),extra.desk?.jobs.map(j=>[j.status,j.rev]),rooms.map(r=>[r.id,r.title,r.lines.length,r.time,r.status,r.open.map(m=>m.status),r.lines.at(-1)?.text?.slice(-50)])])
   if(key===lastKey)return
   lastKey=key
   if(inbox){
-   const y=bar.scrollTop
+   const y=bar.scrollTop,focused=document.activeElement?.id==='roomSearch'
+   const caret=focused?document.activeElement.selectionStart:0
    bar.replaceChildren()
    const switcher=put(bar,'div','','inboxSwitch')
    for(const [staff,title] of [[false,'채팅방'],[true,'직원']]){
@@ -357,6 +384,28 @@ const conversations=(()=>{
     b.setAttribute('aria-pressed',String(staffView===staff))
     if(staff&&unread.size)b.classList.add('hasUnread')
     b.onclick=()=>{if(staff===staffView)return;staffView=staff;bar.scrollTop=0;paint()}
+   }
+   const search=put(bar,'input','','roomSearch');search.type='search';search.id='roomSearch'
+   search.placeholder=staffView?'직원 이름 검색':'채팅방 이름 검색'
+   search.setAttribute('aria-label',search.placeholder);search.value=searches[Number(staffView)]
+   function setupSearch(){
+    const empty=put(bar,'p','검색 결과가 없어요.','searchEmpty')
+    const list=Array.from(bar.querySelectorAll('.talkItem'))
+    function filter(){
+     const key=search.value.trim().toLocaleLowerCase()
+     searches[Number(staffView)]=search.value
+     for(const row of list)row.hidden=!row.querySelector('strong').textContent.toLocaleLowerCase().includes(key)
+     empty.hidden=!key||list.some(row=>!row.hidden)
+    }
+    search.oninput=filter
+    search.onkeydown=e=>{
+     if(e.isComposing)return
+     if(e.key==='Enter')list.find(row=>!row.hidden)?.click()
+     if(e.key==='Escape'){search.value='';filter()}
+    }
+    filter()
+    if(focused){search.focus({preventScroll:true});search.setSelectionRange(caret,caret)}
+    bar.scrollTop=y
    }
    const row=(title,last,on,mark,attention=false)=>{
     const b=put(bar,'button','','talkItem')
@@ -376,7 +425,7 @@ const conversations=(()=>{
     recent.sort((a,b)=>(b.last?.time||0)-(a.last?.time||0)||a.a.name.localeCompare(b.a.name,'ko'))
     for(const {a,last} of recent)row(a.name,last,()=>openChat(a.id),a,unread.has(a.id))
     if(!people.length)put(bar,'p','개인 대화가 가능한 직원이 없어요.','empty')
-    bar.scrollTop=y
+    setupSearch()
     return
    }
    put(bar,'button','＋ 새 채팅방','newChat').onclick=newRoom
@@ -388,7 +437,7 @@ const conversations=(()=>{
    for(const r of [...rooms].sort((a,b)=>b.time-a.time))items.push({id:r.id,title:r.title,last:r.lines.at(-1),mark:r.group?'그룹':'업무',alert:r.open.length>0})
    const rank=id=>pins.includes(id)?pins.indexOf(id):pins.length
    for(const r of items.sort((a,b)=>rank(a.id)-rank(b.id)))row(r.title,r.last,()=>enter(r.id),pins.includes(r.id)?'고정':r.mark,r.alert)
-   bar.scrollTop=y
+   setupSearch()
    return
   }
   const pending=$('roomSend').firstChild

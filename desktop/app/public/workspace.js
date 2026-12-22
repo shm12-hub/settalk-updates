@@ -1,0 +1,90 @@
+// Keep the same commands reachable with keyboard, pointer and touch.
+;(()=>{
+ try{localStorage.lastOffice=String(Number(devMode))}catch{}
+ Object.assign(paths,{
+  board:'M4 5h16v14H4z M9 5v14m6-14v14 M6 9h1m4 3h2m4-3h1',
+  desk:'M4 7h16v13H4z M9 7V4h6v3 M4 12q8 4 16 0 M12 12v3',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+  update:'M20 9a8 8 0 1 0 0 6M20 4v5h-5',report:'M3 5h18v14H3z M3 6l9 7 9-7'
+ })
+ const tabs=['home','chatTab','people','openBoard','deskNav']
+ for(const [id,k,title] of [['chatTab','chat','채팅'],['openBoard','board','업무'],['deskNav','desk','비서실']])$(id).innerHTML=icon(k)+title
+ const desk=()=>{if(state)conversations.enter('secretary')}
+ $('deskNav').onclick=desk
+ $('officeMenu').innerHTML=icon('more')+'<span>더보기</span>'
+ $('officeMenu').setAttribute('aria-label','더보기')
+ const launch=put(document.querySelector('header'),'button','','findCommand')
+ launch.innerHTML=icon('search')+'<span>빠른 실행</span><kbd>Ctrl K</kbd>'
+ launch.title='빠른 실행 (Ctrl+K)';launch.setAttribute('aria-label','빠른 실행')
+ $('toggleChat').before(launch)
+ window.syncNavigation=()=>{
+  const side=innerWidth>820?!document.body.classList.contains('wide'):document.body.classList.contains('chatting')
+  const current=side?($('deskPane')&&!$('deskPane').hidden&&$('workPanel').hidden?'deskNav':'chatTab'):'home'
+  for(const id of tabs){
+   const el=$(id)
+   el.classList.toggle('active',current===id)
+   if(current===id)el.setAttribute('aria-current','page')
+   else el.removeAttribute('aria-current')
+  }
+ }
+ new MutationObserver(window.syncNavigation).observe(document.body,{attributes:true,attributeFilter:['class']})
+ window.syncNavigation()
+ function menu(focus=false){
+  if(!state)return
+  show(focus?'빠른 실행':'더보기','<div id="actionBox"><input type="search" aria-label="기능 또는 직원 검색" placeholder="기능 또는 직원 검색"><div id="menuList"></div></div>')
+  const box=$('menuList'),input=box.previousElementSibling,items=[]
+  const item=(name,k,fn,tags='',extra=false)=>{
+   const b=put(box,'button','')
+   b.innerHTML=icon(k)
+   put(b,'span',name)
+   b.onclick=fn
+   items.push({b,key:(name+tags).toLowerCase(),extra})
+   return b
+  }
+  const go=fn=>()=>{modal.close();fn()}
+  item('직원 관리','users',directory,' 조직원 부서 배치')
+  if(admin())item('직원 추가','plus',()=>hireStaff(),' AI 연결 초대')
+  item('비서실','desk',go(desk),' 업무 지시 반복')
+  if(isDesktopPC)item('개별 자동화','clock',go(async()=>{
+   desk()
+   try{const data=await localAction('secretary',{op:'view'});if(!modal.open&&!$('deskPane').hidden)secretaryUI.individual(data)}
+   catch(e){err(e)}
+  }),' 오케스트레이션 예약',true)
+  item('업무 보드','board',()=>openBoard(),' 결재')
+  if($('companyBtn')&&!$('companyBtn').hidden)item('출퇴근 · 회사 관리','clock',go(()=>$('companyBtn').click()),' 출근 퇴근')
+  item('업무 보고함','report',go(()=>$('reportTab').click()))
+  if(!admin())item($('sound').title,'sound',go(()=>$('sound').click()))
+  if(admin()||isDesktopPC)item('설정','settings',admin()?settings:personalPanel,' 알림 사무실 이름')
+  if(isDesktopPC)item(devMode?'PC 설정':'기기 연결 · 백업','link',personalPanel,' 백업 연결 동기화 사진 종료',true)
+  if(isDesktopPC){const update=item('업데이트 및 재시작','update',()=>applyUpdate(update),' 버전')}
+  item('전체 채팅','chat',go(()=>conversations.enter('')),' 팀 대화',true)
+  item('새 채팅방','plus',go(()=>conversations.newRoom()),' 그룹',true)
+  item('사무실','office',go(()=>$('home').click()),'',true)
+  for(const a of team.filter(a=>a.kind==='guest'))item(a.name+' · 개인 채팅','chat',go(()=>openChat(a.id)),a.role,true)
+  const empty=put($('actionBox'),'p','검색 결과가 없어요.','searchEmpty')
+  const visible=()=>items.filter(x=>!x.b.hidden)
+  input.oninput=()=>{
+   const q=input.value.trim().toLowerCase().replace(/\s/g,'')
+   for(const {b,key,extra} of items)b.hidden=q?!key.replace(/\s/g,'').includes(q):extra
+   empty.hidden=!!visible().length
+  }
+  input.oninput()
+  $('actionBox').onkeydown=e=>{
+   if(e.isComposing)return
+   const list=visible(),index=list.findIndex(x=>x.b===e.target)
+   if(e.target===input&&e.key==='Enter'&&input.value.trim()&&list.length===1){e.preventDefault();list[0]?.b.click()}
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault()
+    const next=list[index+(e.key==='ArrowDown'?1:-1)]
+    if(next)next.b.focus();else input.focus()
+   }
+  }
+  if(focus)input.focus()
+ }
+ $('officeMenu').onclick=()=>menu()
+ launch.onclick=()=>menu(true)
+ document.addEventListener('keydown',e=>{
+  if(!modal.open&&!e.isComposing&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();menu(true)}
+ })
+})()

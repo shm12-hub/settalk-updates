@@ -237,6 +237,7 @@ const secretaryUI=(()=>{
   const head=el(pane,'div','','deskRow')
   el(head,'strong','비서실').id='deskHead'
   button(head,'업무 목록',list)
+  if(isDesktopPC)button(head,'개별 자동화',()=>individual(),'deskDirect').title='개별 오케스트레이션'
   button(head,'관리',()=>{
    show('비서실 관리','<div id="deskManage"></div>')
    const box=$('deskManage')
@@ -385,7 +386,7 @@ const secretaryUI=(()=>{
   const expanded=new Set(same?[...feed.querySelectorAll('details[open]')].map(d=>d.dataset.item):[])
   selected=j?.id||'';last=stamp
   const chief=data.people[Number(devMode)].staff.find(a=>a.id===(data.chiefs?.[Number(devMode)]||data.chief))
-  $('deskHead').textContent=chief?'비서실 · '+chief.name:'비서실'
+  $('deskHead').textContent=chief?'실장 · '+chief.name:'업무 지시'
   data.people.forEach((p,i)=>$('deskScope').options[i].text=p.name)
   feed.replaceChildren()
   if(j)draw(feed,j)
@@ -393,5 +394,5 @@ const secretaryUI=(()=>{
   for(const s of feed.querySelectorAll('details'))if(expanded.has(s.dataset.item))s.open=true
   feed.scrollTop=pos
  }
- return {paint,select(id){selected=id;last=''}}
+ return {paint,individual,select(id){selected=id;last=''}}
 })()

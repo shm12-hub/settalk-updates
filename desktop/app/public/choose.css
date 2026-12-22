@@ -1,1 +1,18 @@
-@font-face{font-family:P;src:url('/media/Pretendard.woff2')}*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100dvh;background:radial-gradient(ellipse at 12% 8%,#dfedff,transparent 60%),#f6f8fc;color:#162c48;font:16px P,system-ui}main{width:min(92%,510px);text-align:center;padding:32px 12px}h1{font-size:clamp(22px,4vw,30px);margin:20px 0 32px;letter-spacing:-.05em}#choices{display:grid;gap:12px}button{font:600 18px P,system-ui;color:inherit;background:#fff;border:1px solid #e5ecf7;border-radius:20px;display:flex;gap:15px;align-items:center;padding:18px 22px;cursor:pointer;text-align:left;overflow-wrap:anywhere;box-shadow:0 6px 20px #23446909}button:before{content:'01';padding:12px;color:#216ad6;background:#ebf3ff;border-radius:14px;font-size:15px}button:nth-child(2):before{content:'02';background:#e5f7ef;color:#127758}button:after{content:'›';margin-left:auto;font-size:24px;color:#687d96}button:hover,button:focus-visible{border-color:#8dbafa;box-shadow:0 9px 25px #23446917}p{color:#62758d;font-size:14px}@media(prefers-reduced-motion:no-preference){button{transition:.22s ease}button:hover{transform:translateY(-2px)}}
+@font-face{font-family:P;src:url('/media/Pretendard.woff2');font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;display:grid;place-items:center;min-height:100dvh;background:radial-gradient(ellipse at 9% 0%,#d3e6ff,transparent 56%),radial-gradient(ellipse at 100% 90%,#d0eee7,transparent 53%),#f2f6fd;color:#162c48;font:16px P,system-ui}
+main{width:min(90%,660px);padding:32px 0}
+.logo{display:flex;align-items:center;gap:9px;font-size:23px;font-weight:830;letter-spacing:-1px}
+h1{font-size:clamp(25px,4vw,34px);margin:26px 0;letter-spacing:-.05em}
+#choices{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr))}
+button{position:relative;display:flex;flex-direction:column;align-items:start;gap:12px;padding:24px;text-align:left;border:1px solid white;border-radius:24px;background:#ffffffd9;color:inherit;cursor:pointer;font:720 21px P,system-ui;letter-spacing:-.04em;box-shadow:0 8px 26px #2648720e;overflow-wrap:anywhere;--tint:#e5efff;--accent:#2161c9}
+button:nth-child(2){--tint:#daf5ef;--accent:#107467}
+button svg{width:56px;height:56px;background:var(--tint);color:var(--accent);padding:12px;border-radius:18px;margin-bottom:10px}
+button strong{max-width:100%}
+button small{font-size:14px;font-weight:600;color:var(--accent);letter-spacing:-.02em}
+button em{position:absolute;top:24px;right:22px;font-size:12px;font-style:normal;color:var(--accent);background:var(--tint);padding:5px 9px;border-radius:100px}
+button:after{content:'→';position:absolute;bottom:21px;right:24px;color:var(--accent)}
+button:hover,button:focus-visible{border-color:var(--accent);outline:none;box-shadow:0 10px 28px #2344691a}
+p{font-size:14px;color:#52647b;margin-bottom:0}p:empty{display:none}
+@media(max-width:540px),(max-height:480px){#choices{grid-template-columns:1fr;gap:12px}button{display:grid;align-items:center;grid-template-columns:48px 1fr;gap:5px 14px;padding:16px 44px 16px 16px;border-radius:19px;font-size:18px}button svg{width:48px;height:48px;grid-row:span 2;margin:0}button em{position:static;grid-column:2;grid-row:1;padding:0;background:none}button em+strong{grid-row:2}button:has(em) small{display:none}button:after{right:16px;bottom:calc(50% - 10px)}main{padding:16px 0}h1{margin:16px 0}}
+@media(prefers-reduced-motion:no-preference){button{transition:.2s ease}button:hover{transform:translateY(-3px)}}

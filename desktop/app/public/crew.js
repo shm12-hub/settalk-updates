@@ -142,7 +142,9 @@ function staffHub(focusId){
   if(boss){child.level.value=boss.level.value;note.textContent='팀장과 같은 부서에 배치했어요. 부서를 따로 바꿀 수도 있어요.'}
   if(e.target!==search)sync()
  }
- search.oninput=()=>{const q=search.value.trim().toLowerCase();for(const x of rows)x.card.hidden=!(x.head.textContent+' '+x.sub.textContent).toLowerCase().includes(q)}
+ const noMatch=put(box,'p','검색 결과가 없어요.','searchEmpty');noMatch.hidden=true
+ search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
+ search.oninput=()=>{const q=search.value.trim().toLowerCase();for(const x of rows)x.card.hidden=!(x.head.textContent+' '+x.sub.textContent).toLowerCase().includes(q);noMatch.hidden=!rows.length||rows.some(x=>!x.card.hidden)}
  $('suggestArea').onclick=()=>{
   let n=0
   const proposed=new Map(rows.map(x=>[x.a.id,suggestArea(x.a,x.rank.value,x.role.value)]))
@@ -151,7 +153,10 @@ function staffHub(focusId){
   sync();if(n)setDirty();note.textContent=n?n+'명 배치 변경 · 저장하면 적용돼요.':'현재 배치가 추천과 같아요.'
   search.value='';search.oninput()
  }
- if(!rows.length){put(box,'p','직원을 추가하면 여기에 표시돼요.');form.querySelector('.crewFoot').hidden=true}
+ const confirmLeave=()=>!dirty||confirm('변경 사항을 저장하지 않고 닫을까요?')
+ $('close').onclick=()=>{if(confirmLeave())modal.close()}
+ modal.oncancel=e=>{if(!confirmLeave())e.preventDefault()}
+ if(!rows.length){put(box,'p','첫 직원을 등록해 보세요. 위의 ＋ 직원에서 AI 모델이나 초대 링크를 선택할 수 있어요.','searchEmpty');form.querySelector('.crewFoot').hidden=true}
  form.onsubmit=async e=>{
   e.preventDefault()
   const save=form.querySelector('.primary')

@@ -32,8 +32,7 @@ function chatStatus(list,person){
  $('chatTools').hidden=!!person
  updateEngine();updateSubscriptions()
  fillReports()
- $('chatTab').classList.toggle('active',innerWidth<=820&&document.body.classList.contains('chatting'))
- $('home').classList.toggle('active',innerWidth>820||!document.body.classList.contains('chatting'))
+ window.syncNavigation?.()
 }
 const connected=a=>a.kind==='guest'&&state.now-a.last<=60000
 function connection(a){
@@ -69,14 +68,14 @@ function automatic(a){
  $('backOrg').onclick=directory
 }
 function openChat(id=''){
- chatDocs.clear(msg);conversations.reset()
+ conversations.reset()
  const person=team.find(a=>a.id===id)
  if(person?.kind==='remote'){
   if(state.job?.running&&state.job.members.some(a=>a.id===id))return cloudBoard()
   chooseApp(person.provider==='cloud'?1:5);return
  }
  exitTask()
- unread.delete(id);dm=id;last='';layout='';picker.hidden=true;msg.value='';document.body.classList.remove('wide');document.body.classList.add('chatting');modal.close();render();msg.focus()
+ chatDocs.switchDraft(msg,dm,id);unread.delete(id);dm=id;last='';layout='';picker.hidden=true;document.body.classList.remove('wide');document.body.classList.add('chatting');modal.close();render();msg.focus()
 }
 function render(){
  syncTask();flagNewChat();window.syncHuddle?.()
@@ -94,11 +93,14 @@ function render(){
  if(sender){$('incoming').textContent=sender.name+' · 새 개인 메시지';$('incoming').onclick=()=>openChat(sender.id)}
  $('demoInvite').hidden=true
  const a=current()
- if(dm&&!a)dm=''
+ if(dm&&!a){chatDocs.clear(msg);msg.value='';chatDocs.switchDraft(msg,dm,'');dm=''}
  officePicker()
  $('add').hidden=!admin();$('settings').hidden=!admin()
  $('profile').textContent=admin()?'나':team.find(b=>b.id===state.me)?.name.slice(0,2)
- $('count').textContent='등록 '+team.length+'명 · 접속 '+team.filter(connected).length+'명'
+ const registered=team.filter(a=>a.kind==='guest').length
+ $('count').textContent=state.off?'퇴근 중':registered?'접속 '+team.filter(connected).length+' / '+registered+'명':''
+ $('count').classList.toggle('hasOnline',!state.off&&team.some(connected))
+ $('quickHire').hidden=!admin()
  $('channel').innerHTML=(a?face(a):icon('chat'))+esc(a?.name||'팀 채팅')
  $('back').hidden=!dm&&innerWidth>820
  $('members').innerHTML=icon('users')+(visibleTeam.length-1)
@@ -119,7 +121,7 @@ function render(){
  let bottom=!last||logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<70
  if(last&&!muted&&list.at(-1)?.from!==state.me&&last.split(':')[1]!==list.at(-1)?.id){let o=ac.createOscillator(),g=ac.createGain();o.connect(g).connect(ac.destination);o.frequency.value=680;g.gain.value=.06;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.2);o.start();o.stop(ac.currentTime+.21)}
  last=stamp
- logEl.innerHTML=drawChat(list)||'<div class="empty"><h3>팀 채팅</h3>첫 메시지를 보내세요.</div>'
+ logEl.innerHTML=drawChat(list)||'<div class="empty"><h3>'+(a?esc(a.name)+' · 개인 채팅':'전체 채팅')+'</h3>첫 메시지를 보내세요.</div>'
  const entries=new Map(list.map(m=>[m.id,m]))
  for(const el of logEl.querySelectorAll('[data-chat-id]'))chatDocs.render(el,entries.get(el.dataset.chatId)?.text||'',el.dataset.chatId)
  if(a?.busy&&a.kind!=='demo')logEl.innerHTML+='<p class="empty">답변 작성 중…</p>'
@@ -208,12 +210,14 @@ function settings(){
 $('count').insertAdjacentHTML('afterend','<small id="notice" hidden></small>')
 
 button('home','office','사무실',()=>{exitTask();document.body.classList.remove('chatting');if(innerWidth>820)wideOffice(true);render();resetView()},true)
-button('people','users','조직원',directory,true)
+button('people','users','직원',directory,true)
 button('settings','settings','설정',settings)
 function sound(){button('sound',muted?'mute':'sound',muted?'알림음 켜기':'알림음 끄기',()=>{ac??=new AudioContext();muted=!muted;sound()})}
 sound()
 $('profile').onclick=()=>admin()?settings():directory()
 button('add','plus','AI 연결',add,true)
+const quickHire=put(document.querySelector('.toolbar'),'button','＋ 직원 추가')
+quickHire.id='quickHire';quickHire.hidden=true;quickHire.onclick=()=>hireStaff()
 $('launchers').onclick=add
 button('members','users','참여자',directory)
 button('back','back','돌아가기',()=>{if(dm)openChat();else $('home').click()})
@@ -1049,22 +1053,6 @@ function handoff(now){
 }
 
 $("openBoard").onclick=()=>openBoard();start()
-$('officeMenu').onclick=()=>{
- show('더보기','<div id="menuList"></div>')
- const box=$('menuList')
- if(innerWidth<=420)put(box,'button','업무 보드').onclick=()=>openBoard()
- const item=(label,fn)=>{put(box,'button',label).onclick=fn}
- item('직원 관리',directory)
- if(!admin())item($('sound').title,()=>{modal.close();$('sound').click()})
-
- if($('companyBtn')&&!$('companyBtn').hidden)item('출퇴근 · 회사 관리',()=>{modal.close();$('companyBtn').click()})
- if(admin()||isDesktopPC)item('설정',admin()?settings:personalPanel)
- if(isDesktopPC){
-  const update=put(box,'button','업데이트 및 재시작')
-  update.onclick=()=>applyUpdate(update)
- }
-}
-
 // The Windows shell can insert its own company panel after page load.
 modal.addEventListener('click',e=>{
  const b=e.target.closest('#companyBody button')

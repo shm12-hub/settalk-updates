@@ -27,7 +27,8 @@ function levelsView(){
   bar.firstChild.title='개발 업무와 직원 간 대화'
  }
  const n=state.cards.filter(c=>c.stage==='approve').length
- $('openBoard').textContent=n?'업무 · 결재 '+n:'업무'
+ $('openBoard').dataset.total=n||''
+ $('openBoard').title=n?'결재 대기 '+n+'건':'업무 보드'
  if(modal.open&&$('columns')&&$('columns').dataset.rev!==String(state.rev))showColumns()
 }
 function moveFloor(){staffHub()}

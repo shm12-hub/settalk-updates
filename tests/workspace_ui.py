@@ -1,0 +1,68 @@
+"""Optional browser smoke test. Run from the repo root with Python Playwright and port 39178 free."""
+import os
+import secrets
+import subprocess
+import tempfile
+from playwright.sync_api import sync_playwright
+
+server = """
+import {create,storage} from './desktop/app/server.mjs'
+import path from 'node:path'
+const dir=process.env.HOME
+const dev=storage(path.join(dir,'development'),'settalk-development')
+create(storage(dir),process.env.UI_TOKEN,()=>{},dev).listen(39178,'127.0.0.1',()=>console.log('ready'))
+"""
+with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
+    token = secrets.token_hex(32)
+    proc = subprocess.Popen(['node','--input-type=module','-e',server], stdout=subprocess.PIPE,
+                            env=dict(os.environ, HOME=home, USERPROFILE=home, UI_TOKEN=token))
+    try:
+        assert proc.stdout.readline().strip() == b'ready'
+        browser = driver.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=['--disable-gpu','--disable-webgl'])
+        page = browser.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script("localStorage.personalStarted='yes'")
+        page.goto('http://127.0.0.1:39178/choose.html#local='+token)
+        page.locator('#choices button').last.click()
+        page.wait_for_selector('.zoneLabel')
+        assert 'space=development' in page.url
+        page.evaluate("""async()=>{for(const name of ['첫직원','둘직원'])await api('register-staff',
+          {provider:'browser',name,role:'개발',level:2,rank:'직원',expectedOffice:state.officeCode});await refresh()}""")
+        page.click('#chatTab')
+        page.fill('#roomSearch','비서')
+        assert page.locator('.talkItem:visible').count()==1
+        page.press('#roomSearch','Enter')
+        page.click('.deskDirect')
+        page.wait_for_selector('#individualBox')
+        page.click('#close')
+
+        def jump(name):
+            page.keyboard.press('Control+k')
+            page.fill('#actionBox input',name)
+            page.press('#actionBox input','Enter')
+            page.wait_for_selector('#msg:visible')
+        jump('첫직원')
+        page.fill('#msg','첫 번째 초안')
+        page.once('dialog',lambda dialog: dialog.accept())
+        page.locator('#compose input[type=file]').set_input_files(dict(name='sample.txt',mimeType='text/plain',buffer=b'test'))
+        page.wait_for_selector('#compose .docTray:visible')
+        jump('둘직원')
+        assert not page.input_value('#msg') and not page.locator('#compose .docTray').is_visible()
+        jump('첫직원')
+        assert page.input_value('#msg')=='첫 번째 초안' and page.locator('#compose .docTray').is_visible()
+        for width in (1280, 1024, 821, 768, 390, 320):
+            page.set_viewport_size(dict(width=width,height=680))
+            page.click('#home')
+            assert page.evaluate("""()=>['home','chatTab','people','openBoard','deskNav'].every(id=>{
+              const r=document.getElementById(id).getBoundingClientRect()
+              return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight
+            })"""),width
+        page.click('#deskNav')
+        page.wait_for_selector('#deskPane')
+        assert not errors, errors
+        print('PASS development navigation, staff search, private draft and attachment isolation, six viewport widths')
+        browser.close()
+    finally:
+        proc.terminate()
+        proc.wait()
