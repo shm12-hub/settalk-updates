@@ -1,0 +1,476 @@
+/* SetTalk iOS & macOS-inspired Fluid Motion System */
+:root{
+ --ease-fluid:cubic-bezier(0.22,1,0.36,1);
+ --ease-sheet:cubic-bezier(0.32,0.72,0,1);
+ --ease-snappy:cubic-bezier(0.2,0,0,1);
+ --ease-spring:cubic-bezier(0.18,0.96,0.28,1.08);
+ --ease-spring-soft:cubic-bezier(0.22,1.14,0.36,1);
+ --ease-pop:cubic-bezier(0.22,1.18,0.36,1);
+ --ease-exit:cubic-bezier(0.4,0,1,1);
+ --dur-press:95ms;
+ --dur-fast:180ms;
+ --dur-base:290ms;
+ --dur-sheet:400ms;
+ --dur-slow:480ms;
+ --st-shadow-lift:0 10px 28px rgba(24,52,96,.12),0 2px 6px rgba(24,52,96,.05);
+}
+
+/* Use true physically-derived damped spring curves when supported */
+@supports (transition-timing-function: linear(0, 1)) {
+ :root{
+  --ease-spring:linear(
+   0,0.009,0.035 2.1%,0.141,0.281 6.7%,0.723 12.9%,0.938 16.7%,
+   1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,
+   1.129 32.8%,1.051 39.6%,1.017 43.1%,0.991,0.977 51%,0.974 53.8%,
+   0.975 57.1%,0.997 69.8%,1.003 76.9%,1
+  );
+  --ease-spring-soft:linear(
+   0,0.012,0.048 2.4%,0.191,0.371 7.8%,0.734 15.2%,0.902 20.4%,
+   0.996 26.2%,1.036 31.8%,1.045 36.8%,1.038 42.6%,1.012 56.2%,
+   0.999 70.6%,1
+  );
+  --ease-pop:linear(
+   0,0.016,0.066 2.8%,0.258,0.491 8.5%,0.892 15.8%,1.058 21.6%,
+   1.102 25.8%,1.089 30.8%,1.038 39.2%,1.003 48.6%,0.993 58.2%,
+   0.999 76.5%,1
+  );
+ }
+}
+
+/* Smooth scrolling & native overscroll feel */
+html[data-motion=on] :is(#log,#roomLines,#deskFeed,#roomBar,#activity,#modal,#finalText){
+ scroll-behavior:smooth;
+ -webkit-overflow-scrolling:touch;
+}
+:is(#log,#roomLines,#deskFeed,#roomBar,#activity,#modal){
+ overscroll-behavior:contain;
+}
+
+/* Shared Apple keyframes */
+@keyframes stSpringIn{
+ from{opacity:0;transform:translate3d(0,10px,0) scale(.97)}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes stMenuItemIn{
+ from{opacity:0;transform:translate3d(0,10px,0) scale(.95)}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes stBubbleInLeft{
+ from{opacity:0;transform:translate3d(-10px,8px,0) scale(.94)}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes stBubbleInRight{
+ from{opacity:0;transform:translate3d(10px,8px,0) scale(.94)}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes stPopoverIn{
+ from{opacity:0;transform:translate3d(0,8px,0) scale(.9)}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes stIconBounce{
+ 0%{transform:scale(.86)}
+ 48%{transform:scale(1.13)}
+ 100%{transform:scale(1)}
+}
+@keyframes stPulseDot{
+ 0%,100%{box-shadow:0 0 0 0 rgba(22,173,129,.42)}
+ 50%{box-shadow:0 0 0 5px rgba(22,173,129,0)}
+}
+@keyframes stPulseAmber{
+ 0%,100%{box-shadow:0 0 0 0 rgba(235,135,85,.45)}
+ 50%{box-shadow:0 0 0 5px rgba(235,135,85,0)}
+}
+@keyframes stPulseBlue{
+ 0%,100%{box-shadow:0 0 0 0 rgba(56,120,232,.42)}
+ 50%{box-shadow:0 0 0 5px rgba(56,120,232,0)}
+}
+@keyframes stSlideSideIn{
+ from{opacity:0;transform:translate3d(28px,0,0) scale(.985)}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes stSlideUpSheet{
+ from{opacity:.2;transform:translate3d(0,100%,0)}
+ to{opacity:1;transform:translate3d(0,0,0)}
+}
+@keyframes stFadeScale{
+ from{opacity:0;transform:translate3d(0,6px,0) scale(.985)}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+@keyframes stChoiceIn{
+ from{opacity:0;transform:translate3d(0,14px,0) scale(.96)}
+ to{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+
+/* Global tactile press & fluid interactive feedback */
+html[data-motion=on] .workspace :is(button:not(.seat,.zoneLabel),a.launchAI,a.handoff,.option){
+ transition:
+  background-color var(--dur-fast) var(--ease-fluid),
+  color var(--dur-fast) var(--ease-fluid),
+  border-color var(--dur-fast) var(--ease-fluid),
+  box-shadow var(--dur-base) var(--ease-fluid),
+  filter var(--dur-fast) var(--ease-fluid),
+  transform var(--dur-base) var(--ease-spring-soft),
+  scale var(--dur-base) var(--ease-spring-soft);
+}
+html[data-motion=on] .workspace :is(button:not(.seat,.zoneLabel),a.launchAI,a.handoff,.option):active{
+ scale:.96;
+ transition-duration:var(--dur-press);
+ transition-timing-function:var(--ease-snappy);
+}
+html[data-motion=on] .workspace button.primary:active{
+ scale:.955;
+ filter:brightness(.95);
+}
+
+/* Subtle hover lift only on pointer-capable devices */
+@media (hover:hover) and (pointer:fine){
+ html[data-motion=on] .workspace #menuList button:hover,
+ html[data-motion=on] .workspace .directApps a:hover,
+ html[data-motion=on] .workspace .serviceRow:has(button:hover){
+  transform:translate3d(0,-2px,0);
+  box-shadow:var(--st-shadow-lift);
+ }
+ html[data-motion=on] .workspace #menuList button:active,
+ html[data-motion=on] .workspace .directApps a:active{
+  transform:translate3d(0,0,0) scale(.965);
+ }
+ html[data-motion=on] .workspace .crewCard>summary:hover{
+  background:rgba(235,244,255,.72);
+ }
+}
+
+/* Top/Bottom navigation sliding pill — macOS/iOS fluidity */
+html[data-motion=on] body.workspace>header nav::before{
+ border-radius:13px;
+ box-shadow:inset 0 1px 1px rgba(255,255,255,.92),0 2px 10px rgba(25,92,206,.12);
+ transition:none;
+}
+html[data-motion=on] body.workspace>header nav[data-pill-ready]::before{
+ transition:
+  transform var(--dur-sheet) var(--ease-spring-soft),
+  width var(--dur-sheet) var(--ease-spring-soft),
+  height var(--dur-base) var(--ease-fluid),
+  opacity var(--dur-fast) var(--ease-fluid);
+}
+html[data-motion=on] body.workspace>header nav button.active svg{
+ animation:stIconBounce 360ms var(--ease-pop);
+}
+html[data-motion=on] body.workspace>header nav button.isBouncing svg{
+ animation:stIconBounce 380ms var(--ease-pop);
+}
+
+/* iOS UISegmentedControl sliding pill for inboxSwitch */
+#chatSide #roomBar .inboxSwitch{
+ position:sticky;
+ top:0;
+ z-index:1;
+ isolation:isolate;
+}
+#chatSide #roomBar .inboxSwitch::before{
+ content:'';
+ position:absolute;
+ top:0;
+ left:0;
+ z-index:0;
+ pointer-events:none;
+ width:var(--seg-w,0);
+ height:var(--seg-h,0);
+ transform:translate3d(var(--seg-x,0),var(--seg-y,0),0);
+ border-radius:10px;
+ background:#fff;
+ box-shadow:0 1px 3px rgba(25,55,80,.1),0 4px 12px rgba(25,55,80,.06),inset 0 1px 0 rgba(255,255,255,.95);
+ opacity:0;
+}
+#chatSide #roomBar .inboxSwitch[data-seg-ready]::before{
+ opacity:1;
+}
+#chatSide #roomBar .inboxSwitch button{
+ position:relative;
+ z-index:1;
+ background:transparent!important;
+ box-shadow:none!important;
+}
+#chatSide #roomBar .inboxSwitch button[aria-pressed=true]{
+ background:transparent!important;
+ box-shadow:none!important;
+ color:#154d97;
+ font-weight:700;
+}
+html[data-motion=on] #chatSide #roomBar .inboxSwitch[data-seg-ready]::before{
+ transition:
+  transform 360ms var(--ease-spring-soft),
+  width 320ms var(--ease-spring-soft),
+  height 240ms var(--ease-fluid),
+  opacity 180ms var(--ease-fluid);
+}
+html[data-motion=on] #chatSide #roomBar .inboxSwitch button{
+ transition:color 220ms var(--ease-fluid),scale 240ms var(--ease-spring-soft);
+}
+html[data-motion=on] #chatSide #roomBar .inboxSwitch button:active{
+ scale:.96;
+}
+
+/* Modal / Sheet — iOS & macOS presentation with blur fade */
+html[data-motion=on] .workspace #modal{
+ opacity:0;
+ transform:translate3d(0,18px,0) scale(.945);
+ transition:
+  opacity 190ms var(--ease-exit),
+  transform 210ms var(--ease-exit),
+  display 220ms allow-discrete,
+  overlay 220ms allow-discrete;
+ scale:1;
+ translate:0 0;
+ will-change:transform,opacity;
+}
+html[data-motion=on] .workspace #modal[open]{
+ opacity:1;
+ transform:translate3d(0,0,0) scale(1);
+ transition:
+  opacity 240ms var(--ease-fluid),
+  transform var(--dur-sheet) var(--ease-spring-soft),
+  display var(--dur-sheet) allow-discrete,
+  overlay var(--dur-sheet) allow-discrete;
+}
+html[data-motion=on] .workspace #modal::backdrop{
+ opacity:0;
+ -webkit-backdrop-filter:blur(0px);
+ backdrop-filter:blur(0px);
+ transition:
+  opacity 220ms var(--ease-fluid),
+  backdrop-filter 260ms var(--ease-fluid),
+  -webkit-backdrop-filter 260ms var(--ease-fluid),
+  display 260ms allow-discrete,
+  overlay 260ms allow-discrete;
+}
+html[data-motion=on] .workspace #modal[open]::backdrop{
+ opacity:1;
+ -webkit-backdrop-filter:blur(10px) saturate(130%);
+ backdrop-filter:blur(10px) saturate(130%);
+}
+@starting-style{
+ html[data-motion=on] .workspace #modal[open]{
+  opacity:0;
+  transform:translate3d(0,22px,0) scale(.94);
+ }
+ html[data-motion=on] .workspace #modal[open]::backdrop{
+  opacity:0;
+  -webkit-backdrop-filter:blur(0px);
+  backdrop-filter:blur(0px);
+ }
+}
+
+/* Mobile bottom-sheet slide feel */
+@media (max-width:600px){
+ html[data-motion=on] .workspace #modal{
+  transform:translate3d(0,44px,0) scale(.985);
+  border-radius:26px;
+ }
+ html[data-motion=on] .workspace #modal[open]{
+  transform:translate3d(0,0,0) scale(1);
+ }
+ @starting-style{
+  html[data-motion=on] .workspace #modal[open]{
+   opacity:0;
+   transform:translate3d(0,56px,0) scale(.985);
+  }
+ }
+}
+
+/* Staggered quick-action / More menu tiles */
+html[data-motion=on] .workspace #menuList button{
+ animation:stMenuItemIn 320ms var(--ease-spring-soft) backwards;
+ animation-delay:calc(var(--i,0) * 26ms);
+}
+
+/* Sidebar — macOS Finder/Safari slide-in & out */
+@media (min-width:821px){
+ html[data-motion=on] .workspace:not(.wide) #chatSide{
+  animation:stSlideSideIn 420ms var(--ease-sheet);
+  transform-origin:right center;
+ }
+}
+@media (max-width:820px){
+ html[data-motion=on] body.chatting aside{
+  animation:stFadeScale 340ms var(--ease-sheet);
+ }
+}
+
+/* Chat bubbles — iMessage-style entrance */
+html[data-motion=on] #log article.newBubble,
+html[data-motion=on] #roomLines .bubbleRow.newBubble{
+ transform-origin:left bottom;
+ animation:stBubbleInLeft 340ms var(--ease-spring-soft) backwards;
+}
+html[data-motion=on] #log article.mine.newBubble,
+html[data-motion=on] #roomLines .bubbleRow.self.newBubble{
+ transform-origin:right bottom;
+ animation:stBubbleInRight 340ms var(--ease-spring-soft) backwards;
+}
+
+/* Staggered inbox list items */
+html[data-motion=on] #chatSide #roomBar .talkItem{
+ transition:
+  background-color 200ms var(--ease-fluid),
+  transform 280ms var(--ease-spring-soft),
+  scale 260ms var(--ease-spring-soft);
+}
+html[data-motion=on] #chatSide #roomBar.listAnimate .talkItem{
+ animation:stFadeScale 300ms var(--ease-fluid) backwards;
+ animation-delay:calc(min(var(--i,0),10) * 22ms);
+}
+html[data-motion=on] #chatSide #roomBar .talkItem:active{
+ scale:.972;
+ transition-duration:var(--dur-press);
+}
+
+/* Popovers & context menus (iOS spring pop from anchor corner) */
+html[data-motion=on] #picker:not([hidden]){
+ transform-origin:bottom left;
+ animation:stPopoverIn 260ms var(--ease-spring-soft) backwards;
+}
+html[data-motion=on] #toolsFold[open] #chatTools{
+ transform-origin:bottom left;
+ animation:stPopoverIn 260ms var(--ease-spring-soft) backwards;
+}
+html[data-motion=on] #chatSide #toolsFold summary{
+ transition:background-color var(--dur-fast) var(--ease-fluid),transform 300ms var(--ease-spring-soft);
+}
+html[data-motion=on] #chatSide #toolsFold[open] summary{
+ transform:rotate(45deg);
+}
+
+/* Smooth accordion disclosure (<details>) */
+@supports (interpolate-size: allow-discrete){
+ html[data-motion=on] :is(.crewCard,.hFold,#deskOptions,#replyWatch,.chatLong){
+  interpolate-size:allow-discrete;
+ }
+ html[data-motion=on] :is(.crewCard,.hFold,#deskOptions,#replyWatch,.chatLong)::details-content{
+  opacity:0;
+  block-size:0;
+  overflow:clip;
+  transition:
+   content-visibility 300ms allow-discrete,
+   opacity 240ms var(--ease-fluid),
+   block-size 340ms var(--ease-sheet);
+ }
+ html[data-motion=on] :is(.crewCard,.hFold,#deskOptions,#replyWatch,.chatLong)[open]::details-content{
+  opacity:1;
+  block-size:auto;
+ }
+}
+html[data-motion=on] .crewCard>summary::after,
+html[data-motion=on] #hRoom details.hFold>summary::after{
+ transition:transform 280ms var(--ease-spring-soft);
+}
+html[data-motion=on] #modal details[open]>:not(summary){
+ animation:stSpringIn 280ms var(--ease-fluid);
+}
+
+/* Desk / Office cards & compose focus ring */
+html[data-motion=on] .workspace #compose{
+ transition:background-color var(--dur-fast) var(--ease-fluid),box-shadow 260ms var(--ease-fluid),border-color var(--dur-fast) var(--ease-fluid);
+}
+html[data-motion=on] .workspace #deskPane .deskCard{
+ transition:transform 260ms var(--ease-spring-soft),box-shadow 260ms var(--ease-fluid);
+}
+html[data-motion=on] .workspace #deskPane .deskCard:first-child{
+ animation:stSpringIn 320ms var(--ease-fluid);
+}
+
+/* Office canvas & nameplates — silky spring emphasis */
+html[data-motion=on] .workspace .map{
+ animation:stFadeScale 460ms var(--ease-sheet);
+}
+html[data-motion=on] #seats .seat span{
+ transition:
+  transform 280ms var(--ease-spring-soft),
+  box-shadow 260ms var(--ease-fluid),
+  background-color 220ms var(--ease-fluid),
+  border-color 220ms var(--ease-fluid),
+  outline-color 200ms var(--ease-fluid);
+}
+html[data-motion=on] #seats .seat:hover span{
+ box-shadow:0 8px 20px rgba(24,52,96,.2),0 2px 5px rgba(24,52,96,.12);
+}
+html[data-motion=on] #seats .seat:active span{
+ transform:translateY(-44%) scale(.95);
+ transition-duration:var(--dur-press);
+}
+html[data-motion=on] #zones .zoneLabel{
+ transition:transform 260ms var(--ease-spring-soft),filter 200ms var(--ease-fluid),box-shadow 240ms var(--ease-fluid);
+}
+html[data-motion=on] #zones .zoneLabel:hover{
+ transform:scale(1.04);
+}
+html[data-motion=on] #zones .zoneLabel:active{
+ transform:scale(.96);
+}
+
+/* Live status breathing indicators */
+html[data-motion=on] #seats .seat .signal.doing,
+html[data-motion=on] .personState .signal.doing,
+html[data-motion=on] .workspace #count.hasOnline::before{
+ animation:stPulseDot 2.2s var(--ease-fluid) infinite;
+}
+html[data-motion=on] #seats .seat .signal.calling,
+html[data-motion=on] .personState .signal.calling{
+ animation:stPulseAmber 1.8s var(--ease-fluid) infinite;
+}
+html[data-motion=on] #seats .seat .signal.cooperating,
+html[data-motion=on] .personState .signal.cooperating{
+ animation:stPulseBlue 2s var(--ease-fluid) infinite;
+}
+html[data-motion=on] #chatSide .inboxSwitch .hasUnread::after{
+ animation:stPulseAmber 2.2s var(--ease-fluid) infinite;
+}
+
+/* Floating toolbar (#tools3) & zoom controls */
+html[data-motion=on] #tools3,
+html[data-motion=on] .workspace .zoom{
+ transition:box-shadow 260ms var(--ease-fluid),transform 280ms var(--ease-spring-soft),background-color 220ms var(--ease-fluid);
+}
+html[data-motion=on] #tools3:hover,
+html[data-motion=on] .workspace .zoom:hover{
+ box-shadow:0 8px 26px rgba(24,52,96,.14);
+}
+
+/* Choose office screen (/choose.html) */
+html[data-motion=on] #choices button{
+ transition:
+  transform 340ms var(--ease-spring-soft),
+  box-shadow 300ms var(--ease-fluid),
+  border-color 220ms var(--ease-fluid),
+  background-color 220ms var(--ease-fluid);
+ animation:stChoiceIn 460ms var(--ease-spring-soft) backwards;
+}
+html[data-motion=on] #choices button:nth-child(2){animation-delay:75ms}
+html[data-motion=on] #choices button:nth-child(3){animation-delay:140ms}
+html[data-motion=on] #choices button:hover{
+ transform:translate3d(0,-5px,0) scale(1.012);
+ box-shadow:0 18px 42px rgba(25,60,115,.16);
+}
+html[data-motion=on] #choices button:active{
+ transform:translate3d(0,-1px,0) scale(.972);
+ transition-duration:var(--dur-press);
+}
+
+/* Respect explicit off mode and OS reduced-motion strictly */
+html[data-motion=off] *,
+html[data-motion=off] *::before,
+html[data-motion=off] *::after,
+html[data-motion=off] #modal::backdrop{
+ animation:none!important;
+ transition:none!important;
+ scroll-behavior:auto!important;
+}
+@media (prefers-reduced-motion:reduce){
+ html:not([data-motion=on]) *,
+ html:not([data-motion=on]) *::before,
+ html:not([data-motion=on]) *::after,
+ html:not([data-motion=on]) #modal::backdrop{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+ }
+}

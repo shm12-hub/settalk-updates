@@ -2,3 +2,13 @@
 img{display:block;width:100%;margin:10px 0;border-radius:12px}
 .card.focus{background:#fff9eb;border:1px solid #efd8aa}.focus h2{color:#8d480d}
 @media(min-width:760px){main{max-width:950px}#view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}#view .card{margin:0}.focus{grid-column:1/-1}}
+:root{--ease-fluid:cubic-bezier(.22,1,.36,1);--ease-spring:cubic-bezier(.22,1.14,.36,1)}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes mCardIn{from{opacity:0;transform:translate3d(0,12px,0) scale(.97)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+ @keyframes mToastIn{from{opacity:0;transform:translate3d(-50%,16px,0) scale(.94)}to{opacity:1;transform:translate3d(-50%,0,0) scale(1)}}
+ button{transition:background-color .2s var(--ease-fluid),color .2s var(--ease-fluid),box-shadow .24s var(--ease-fluid),transform .28s var(--ease-spring)}
+ button:active{transform:scale(.958);transition-duration:90ms}
+ .card{animation:mCardIn .36s var(--ease-spring) backwards;transition:transform .28s var(--ease-spring),box-shadow .24s var(--ease-fluid)}
+ #note:not(:empty){animation:mToastIn .32s var(--ease-spring) backwards}
+ nav button{transition:background-color .24s var(--ease-fluid),color .2s var(--ease-fluid),transform .26s var(--ease-spring)}
+}

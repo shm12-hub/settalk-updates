@@ -263,8 +263,7 @@ const conversations=(()=>{
   paint()
   if(officeMotion.enabled()){
    const panel=$(id==='inbox'?'roomBar':id==='secretary'?'deskPane':id?'roomThread':'log')
-   for(const a of panel?.getAnimations?.()||[])if(a.id==='roomTransition')a.cancel()
-   panel?.animate?.([{opacity:.46,translate:direction*22+'px 0'},{opacity:1,translate:'0 0'}],{id:'roomTransition',duration:360,easing:'cubic-bezier(.22,1,.32,1)'})
+   officeMotion.animate(panel,[{opacity:.38,transform:`translate3d(${direction*24}px,0,0) scale(.985)`},{opacity:1,transform:'translate3d(0,0,0) scale(1)'}],{id:'roomTransition',duration:380,easing:officeMotion.curves.sheet})
   }
  }
  function newRoom(){
@@ -378,6 +377,14 @@ const conversations=(()=>{
   if(inbox){
    const y=bar.scrollTop,focused=document.activeElement?.id==='roomSearch'
    const caret=focused?document.activeElement.selectionStart:0
+   const prevSwitch=bar.querySelector('.inboxSwitch')
+   const prevSegX=prevSwitch?.style.getPropertyValue('--seg-x')
+   const prevSegY=prevSwitch?.style.getPropertyValue('--seg-y')
+   const prevSegW=prevSwitch?.style.getPropertyValue('--seg-w')
+   const prevSegH=prevSwitch?.style.getPropertyValue('--seg-h')
+   const prevListView=bar.dataset.view
+   const listViewChanged=prevListView!==undefined&&prevListView!==String(staffView)
+   bar.dataset.view=String(staffView)
    bar.replaceChildren()
    const switcher=put(bar,'div','','inboxSwitch')
    for(const [staff,title] of [[false,'채팅방'],[true,'직원']]){
@@ -386,6 +393,19 @@ const conversations=(()=>{
     if(staff&&unread.size)b.classList.add('hasUnread')
     b.onclick=()=>{if(staff===staffView)return;staffView=staff;bar.scrollTop=0;paint()}
    }
+   // Keep iOS segmented control sliding smoothly across re-renders.
+   if(prevSegW){
+    switcher.style.setProperty('--seg-x',prevSegX)
+    switcher.style.setProperty('--seg-y',prevSegY)
+    switcher.style.setProperty('--seg-w',prevSegW)
+    switcher.style.setProperty('--seg-h',prevSegH)
+    switcher.setAttribute('data-seg-ready','1')
+    requestAnimationFrame(()=>officeMotion.pill(switcher,'[aria-pressed="true"]', {prefix:'seg',readyAttr:'data-seg-ready'}))
+   }else{
+    officeMotion.pill(switcher,'[aria-pressed="true"]',{prefix:'seg',readyAttr:'data-seg-ready'})
+   }
+   bar.classList.toggle('listAnimate',listViewChanged)
+   let rowIdx=0
    const search=put(bar,'input','','roomSearch');search.type='search';search.id='roomSearch'
    search.placeholder=staffView?'직원 이름 검색':'채팅방 이름 검색'
    search.setAttribute('aria-label',search.placeholder);search.value=searches[Number(staffView)]
@@ -410,6 +430,7 @@ const conversations=(()=>{
    }
    const row=(title,last,on,mark,attention=false)=>{
     const b=put(bar,'button','','talkItem')
+    b.style.setProperty('--i',String(rowIdx++))
     if(typeof mark==='object'){
      const image=put(b,'img','','talkFace')
      image.src=staffImage(mark);image.alt=''
