@@ -1,0 +1,171 @@
+name: Verify & Publish Stable Update
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'stable.json'
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '현재 stable.json과 같은 버전이어도 다시 서명하여 배포'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify source & tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check version consistency
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const root = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+            const app = JSON.parse(fs.readFileSync('desktop/app/package.json', 'utf8')).version;
+            if (!/^\d+\.\d+\.\d+$/.test(app)) throw new Error('Invalid desktop/app version: ' + app);
+            if (root !== app) throw new Error('Version mismatch: package.json=' + root + ' desktop/app/package.json=' + app);
+            console.log('Version OK:', app);
+          "
+
+      - name: Syntax check desktop public scripts
+        run: |
+          for f in desktop/app/public/*.js; do
+            node --check "$f"
+          done
+
+      - name: Run desktop test suite
+        run: npm test
+
+  publish-stable:
+    name: Sign & publish stable.json
+    needs: verify
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-stable
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check signing secret and version
+        id: meta
+        env:
+          HAS_KEY: ${{ secrets.SETTALK_RELEASE_KEY != '' }}
+          FORCE: ${{ inputs.force == true }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::warning::SETTALK_RELEASE_KEY 시크릿이 아직 등록되지 않아 stable.json 서명을 건너뜁니다. Settings > Secrets and variables > Actions에 .settalk-signing/release.pem 내용을 등록해 주세요."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          node -e "
+            const fs = require('node:fs');
+            const zlib = require('node:zlib');
+            const target = JSON.parse(fs.readFileSync('desktop/app/package.json', 'utf8')).version;
+            const targetTag = 'v' + target;
+            let currentTag = 'v0.0.0';
+            if (fs.existsSync('stable.json')) {
+              const env = JSON.parse(fs.readFileSync('stable.json', 'utf8'));
+              const payload = JSON.parse(zlib.gunzipSync(Buffer.from(env.payload, 'base64')).toString('utf8'));
+              currentTag = payload.tag || currentTag;
+            }
+            const cmp = targetTag.localeCompare(currentTag, 'en', { numeric: true });
+            const force = process.env.FORCE === 'true';
+            const shouldPublish = force || cmp > 0;
+            console.log({ currentTag, targetTag, cmp, force, shouldPublish });
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,
+              'version=' + target + '\n' +
+              'tag=' + targetTag + '\n' +
+              'skip=' + (shouldPublish ? 'false' : 'true') + '\n'
+            );
+          "
+
+      - name: Restore signing key and build signed stable.json
+        if: steps.meta.outputs.skip == 'false'
+        env:
+          SETTALK_RELEASE_KEY: ${{ secrets.SETTALK_RELEASE_KEY }}
+        run: |
+          npm run setup
+          umask 077
+          mkdir -p .settalk-signing
+          printf '%s\n' "$SETTALK_RELEASE_KEY" | tr -d '\r' > .settalk-signing/release.pem
+          node build-tools/make-stable.mjs desktop/app
+
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -rf .settalk-signing
+
+      - name: Verify generated stable.json against official public key
+        if: steps.meta.outputs.skip == 'false'
+        env:
+          EXPECTED_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const zlib = require('node:zlib');
+            const crypto = require('node:crypto');
+            const pub = fs.readFileSync('desktop/app/official.pem');
+            const env = JSON.parse(fs.readFileSync('stable.json', 'utf8'));
+            const bytes = Buffer.from(env.payload, 'base64');
+            if (!crypto.verify(null, bytes, pub, Buffer.from(env.signature, 'base64'))) {
+              throw new Error('Signature verification failed');
+            }
+            const data = JSON.parse(zlib.gunzipSync(bytes).toString('utf8'));
+            if (data.tag !== process.env.EXPECTED_TAG) {
+              throw new Error('Unexpected tag in stable.json: ' + data.tag);
+            }
+            for (const required of ['public/office.html','public/device/ort-wasm-simd-threaded.jsep.wasm','server.mjs','package.json','official.pem','stable.mjs']) {
+              if (!data.files[required]) throw new Error('Missing required file in stable.json: ' + required);
+            }
+            console.log('Verified signed stable.json for', data.tag, 'files:', Object.keys(data.files).length);
+          "
+
+      - name: Commit and push stable.json
+        if: steps.meta.outputs.skip == 'false'
+        run: |
+          if git diff --quiet stable.json; then
+            echo "stable.json is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stable.json
+          git commit -m "chore(release): publish signed stable.json for ${{ steps.meta.outputs.tag }} [skip ci]"
+          git push origin HEAD:main
+
+      - name: Create GitHub Release tag (if missing)
+        if: steps.meta.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists."
+          else
+            gh release create "$TAG" --title "셋톡 $VERSION" --generate-notes --target main || echo "::warning::Release creation skipped."
+          fi
