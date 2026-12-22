@@ -21,9 +21,9 @@ function show(title,content,locked=false){
  modal.oncancel=e=>{if(locked)e.preventDefault()}
  if(!locked)$('close').onclick=()=>modal.close()
  modal.showModal()
- if(swapping&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ if(swapping&&officeMotion.enabled()){
   modal.scrollTop=0
-  modal.animate?.([{opacity:.78,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:190,easing:'cubic-bezier(.22,1,.36,1)'})
+  modal.animate?.([{opacity:.78,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:300,easing:'cubic-bezier(.22,1,.32,1)'})
  }
 }
 function err(e){if(modal.open)$('error').textContent=e.message;else alert(e.message)}
@@ -201,6 +201,10 @@ function add(advanced=-1){
 function settings(){
  show('설정','<label>사무실 이름<input id="rename" maxlength="20" value="'+esc(state.title)+'"></label><button id="save" class="primary full">저장</button><div id="preferences"></div><details><summary>초대 관리</summary><p>번호 '+esc(state.officeCode)+'</p><button class="option" id="stop">초대 링크 무효화 및 링크 참여자 내보내기</button></details>')
  const options=$('preferences')
+ const motionLabel=put(options,'label','애니메이션 · 사무실과 화면 전환')
+ const selector=put(motionLabel,'select','');selector.id='motionMode'
+ for(const [key,name] of [['system','시스템 설정 따르기'],['on','항상 켜기'],['off','끄기']])selector.add(new Option(name,key))
+ selector.value=officeMotion.mode;selector.onchange=()=>officeMotion.set(selector.value)
  const soundOption=put(options,'button',$('sound').title,'option')
  soundOption.onclick=()=>{$('sound').click();soundOption.textContent=$('sound').title}
  if(isDesktopPC)put(options,'button',devMode?'PC 설정 · 백업':'기기 연결 · 백업','option').onclick=personalPanel
@@ -738,7 +742,7 @@ function createOffice(list){
  for(const a of [-1,1])flora(base,a<0?L+.88:edge-.88,0,back+1.15,1.21)
 }
 
-let furnishing,furniture,people=[],cast,actors,identity='',elapsed=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
+let furnishing,furniture,people=[],cast,actors,identity='',elapsed=0,paused=!officeMotion.enabled()
 function employee(n,i){
  let root=group(cast),body=group(root),face=group(body,0,2.12,0),f=skin[n],h=hair[n],s=shirt[n],arms=[],legs=[]
  let shadow=shade(root,0,0,1.9,1.2,.061,.45)
@@ -862,36 +866,58 @@ function pose(a,time){
  }
  const trip=conversations.move(id,x-.28*Math.sin(rest),z-.28*Math.cos(rest),rest,homes[i][3],elapsed*1000,paused,hall,roomW)
  if(trip){X=trip.x;Z=trip.z;angle=trip.angle;walk=trip.walking;at=!walk;stand=walk?1:0;meet=true}
- const stride=Math.sin((trip?time*.001:t)*9.7),talk=trip?trip.voice:sender&&(!meet||at)
+ const stride=Math.sin((trip?elapsed:t)*9.7),talk=trip?trip.voice:sender&&(!meet||at)
  const gesture=c&&!meet?ease(Math.min(t,2.6-t)/.35):0
  if(people[other])angle+=gesture*dir*.35
  let delta=Math.atan2(Math.sin(angle-a.heading),Math.cos(angle-a.heading))
- a.heading=meet&&stand>0?a.heading+delta*(1-Math.pow(.73,frameStep/32)):angle
+ a.heading=paused&&meet?a.heading:meet&&stand>0?a.heading+delta*(1-Math.pow(.73,frameStep/32)):angle
  a.root.position.set(X,0,Z);a.body.rotation.y=a.heading
  a.body.position.y=(trip&&at?trip.seat:0)-.176*(1-stand)+(walk?.08*Math.abs(stride):0)
- a.face.rotation.x=talk?.12*Math.sin(t*7)*(meet?1:gesture):0
+ a.face.rotation.x=talk?.12*Math.sin((trip?elapsed:t)*7)*(meet?1:gesture):0
  a.face.rotation.y=at?.12*dir:people[other]?gesture*dir*.2:0
  for(let j=0;j<2;j++){
   const sign=j?1:-1
   a.legs[j].rotation.x=walk?sign*.59*stride:-(1-stand)*1.13
   a.arms[j].rotation.x=walk?-sign*.69*stride:-(1-stand)*1.28
-  if(!c&&['doing','cooperating'].includes(status(visibleTeam[i])))a.arms[j].rotation.x+=Math.sin(time*.012+j*3)*.09
+  if(!paused&&!c&&['doing','cooperating'].includes(status(visibleTeam[i])))a.arms[j].rotation.x+=Math.sin(elapsed*12+j*3)*.12
   a.arms[j].rotation.z=sign*.1
   if(talk&&j===side){
    const amount=meet?1:gesture
-   a.arms[j].rotation.x+=amount*((meet?-1.48:-.4)+.23*Math.sin(t*7))
+   a.arms[j].rotation.x+=amount*((meet?-1.48:-.4)+.23*Math.sin((trip?elapsed:t)*7))
    a.arms[j].rotation.z+=amount*sign*.38
   }
  }
+ // Small independent posture changes, without moving the nameplate or the chair.
  a.point.set(X,2.98+a.body.position.y,Z)
+ if(!c&&!trip&&!paused&&!state.off&&status(visibleTeam[i])!=='off'){
+  const cycle=elapsed+i*2.39
+  const breath=Math.sin(cycle*1.82)
+  const glance=Math.sin(cycle*.96)**5
+  a.body.position.y+=.035*breath
+  a.face.rotation.x=.055*breath+.04
+  a.face.rotation.y=.31*glance
+  a.arms[0].rotation.x+=.05*breath
+  a.arms[1].rotation.x-=.045*breath
+ }
  a.talk=!!talk;a.at=at
 }
 let yaw=0,pitch=1.02,panX=0,panY=0,width=0,height=0,unit=1
 function resize(n){
  zoom=clamp(n,.55,Math.max(4.5,roomW/11));$('scale').textContent=Math.round(zoom*100)+'%'
 }
-function resetView(){if($('teamZoom'))$('teamZoom').value='';yaw=0;pitch=1.02;panX=panY=0;resize(1)}
+let cameraTween
+function easeCamera(target){
+ const start=performance.now(),from={zoom,panX,panY,pitch,yaw}
+ const apply=t=>{
+  const blend=k=>from[k]+((target[k]??from[k])-from[k])*t
+  panX=blend('panX');panY=blend('panY');pitch=blend('pitch');yaw=blend('yaw');resize(blend('zoom'))
+ }
+ if(paused){apply(1);return}
+ cameraTween={target,start,apply}
+}
+function resetView(){cameraTween=null;if($('teamZoom'))$('teamZoom').value='';yaw=0;pitch=1.02;panX=panY=0;resize(1)}
 function focusTeam(){
+ cameraTween=null
  const area=teamViews.get($('teamZoom').value)
  if(!area)return resetView()
  yaw=0;pitch=1.02
@@ -918,9 +944,17 @@ function frame(now){
  frameStep=Math.min(64,now-stamp0);stamp0=now
  if(!paused)elapsed+=Math.min(.1,(now-prev)/1000)
  prev=now
+ if(cameraTween){
+  const t=paused?1:clamp((now-cameraTween.start)/360,0,1)
+  cameraTween.apply(1-(1-t)**4)
+  if(t===1)cameraTween=null
+ }
  if(!view())return
  for(const [id,c] of cues)if(paused||now>=c.end)cues.delete(id)
- const redraw=[skyMinute,identity,layout,paused,zoom,yaw,pitch,panX,panY,width,height,(!paused&&conversations.motion())||cues.size||visibleTeam.some(a=>['doing','cooperating'].includes(status(a)))?now:0].join('|')
+ const activeMotion=conversations.motion()||cues.size||visibleTeam.some(a=>['doing','cooperating'].includes(status(a)))
+ // Idle frames run at 30 fps on WebGL and 12 fps on the CPU fallback.
+ const tick=paused||state.off?0:activeMotion?now:Math.floor(elapsed*(renderer.isWebGLRenderer?30:12))
+ const redraw=[skyMinute,identity,layout,paused,zoom,yaw,pitch,panX,panY,width,height,tick].join('|')
  if(redraw===drawKey&&$('seats').firstElementChild?.style.transform!=='' )return
  drawKey=redraw
  for(const sign of signs){
@@ -959,6 +993,7 @@ requestAnimationFrame(frame)
 const pointers=new Map()
 let moved=false,origin,lastDist
 function zoomAround(n,x,y){
+ cameraTween=null
  const old=zoom;resize(n)
  if(zoom===old)return
  let rect=roomEl.getBoundingClientRect()
@@ -969,6 +1004,7 @@ function distance(){let [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.
 roomEl.onwheel=e=>{e.preventDefault();zoomAround(zoom*Math.exp(-clamp(e.deltaY,-240,240)*.0016),e.clientX,e.clientY)}
 roomEl.oncontextmenu=e=>e.preventDefault()
 roomEl.onpointerdown=e=>{
+ cameraTween=null
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
  if(pointers.size===1){origin=[e.clientX,e.clientY];moved=false}
  else if(pointers.size===2){lastDist=distance();moved=true}
@@ -990,8 +1026,13 @@ roomEl.onpointermove=e=>{
 }
 roomEl.onpointerup=roomEl.onpointercancel=e=>pointers.delete(e.pointerId)
 roomEl.addEventListener('click',e=>{if(moved&&e.detail){e.stopPropagation();e.preventDefault()}},true)
-$('scale').onclick=resetView;$('scale').title='처음 시점으로 복원'
-$('plus').onclick=()=>resize(zoom+.15);$('minus').onclick=()=>resize(zoom-.15)
+function returnHome(){
+ $('teamZoom').value=''
+ easeCamera({zoom:1,yaw:0,pitch:1.02,panX:0,panY:0})
+}
+$('scale').onclick=returnHome;$('scale').title='처음 시점으로 복원'
+const zoomBy=step=>easeCamera({zoom:clamp((cameraTween?.target.zoom??zoom)+step,.55,Math.max(4.5,roomW/11))})
+$('plus').onclick=()=>zoomBy(.15);$('minus').onclick=()=>zoomBy(-.15)
 const largeScreen=matchMedia('(min-width:821px)')
 function wideOffice(on){document.body.classList.toggle('wide',on);localStorage.setItem('settalk-office-width',on?'wide':'split');resetView()}
 const wideWanted=()=>largeScreen.matches&&localStorage.getItem('settalk-office-width')!=='split'
@@ -1020,11 +1061,23 @@ let newest=null
 function flagNewChat(){const m=state.log.at(-1);if(!m)return;if(newest&&newest!==m.id&&m.from!==state.me&&document.body.classList.contains('wide'))toggle.lastChild.hidden=false;if(!document.body.classList.contains('wide'))toggle.lastChild.hidden=true;newest=m.id}
 roomEl.insertAdjacentHTML('afterend','<div id="tools3"><select id="teamZoom" aria-label="팀별 확대" hidden></select><button id="pause"></button><button id="pan"></button><button id="reset"></button><button id="help3">?</button></div>')
 $('teamZoom').onchange=focusTeam
-function playback(){button('pause',paused?'play':'pause',paused?'움직임 재생':'움직임 일시정지',()=>{paused=!paused;playback()})}
+function playback(){
+ paused=!officeMotion.enabled()
+ button('pause',paused?'play':'pause',paused?'애니메이션 재생':'애니메이션 일시정지',()=>officeMotion.set(paused?'on':'off'))
+ $('pause').setAttribute('aria-label',$('pause').title)
+ $('pause').classList.toggle('motionStopped',paused)
+ if($('motionMode'))$('motionMode').value=officeMotion.mode
+ if(paused){
+  cues.clear()
+  for(const el of document.querySelectorAll('#modal,#roomBar,#roomThread,#deskPane,#log,#room'))for(const a of el.getAnimations())a.cancel()
+ }
+ drawKey=''
+}
+document.documentElement.addEventListener('settalkmotion',playback)
 Object.assign(paths,{pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8Z',move:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',reset:'M4 10a8 8 0 1 1 1 7M4 4v6h6'})
 playback()
 button('pan','move','화면 이동 모드',()=>{$('pan').classList.toggle('on');roomEl.classList.toggle('pan')})
-button('reset','reset','처음 시점으로 복원',resetView)
+button('reset','reset','처음 시점으로 복원',returnHome)
 $('help3').title='3D 조작법'
 $('help3').onclick=()=>show('3D 사무실 둘러보기','<p>직원 명찰을 팀장 명찰이나 팀 카펫에 놓으면 직속 배정됩니다. 부서 이름에 놓으면 부서로 이동합니다. 빈 공간을 드래그해 시점을 돌리고 휠 또는 두 손가락으로 확대·축소하세요.</p><p>화살표 버튼을 켜고 드래그하거나 두 손가락으로 화면을 이동하세요. 배율을 누르면 처음 위치로 돌아옵니다.</p><p>조직원을 누르면 개인 대화가 열립니다. 협업 중에는 명찰에 담당자의 상태가 표시되고 점선이 초안과 검토 의견의 전달 방향을 보여줍니다. 일시정지는 화면 동작만 멈춥니다. 업무를 멈추려면 협업 중단을 누르세요.</p>')
 

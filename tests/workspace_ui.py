@@ -27,6 +27,26 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#choices button').last.click()
         page.wait_for_selector('.zoneLabel')
         assert 'space=development' in page.url
+        page.emulate_media(reduced_motion='reduce')
+        page.wait_for_selector('html[data-motion=off]',state='attached')
+        assert page.evaluate("paused&&getComputedStyle($('officeMenu')).transitionDuration==='0s'")
+        page.click('#pause')
+        assert page.evaluate("!paused&&getComputedStyle($('officeMenu')).transitionDuration!=='0s'")
+        page.reload()
+        page.wait_for_selector('.zoneLabel')
+        assert page.evaluate("!paused&&officeMotion.mode==='on'")
+        assert page.evaluate('''async()=>{
+          const old=drawKey,y=people[0].face.rotation.y
+          await new Promise(resolve=>setTimeout(resolve,1000))
+          return old!==drawKey&&y!==people[0].face.rotation.y
+        }''')
+        page.click('#plus')
+        page.wait_for_timeout(800)
+        assert page.evaluate('Math.abs(zoom-1.15)<.001')
+        page.click('#reset')
+        page.wait_for_timeout(800)
+        assert page.evaluate("zoom===1&&getComputedStyle(document.querySelector('nav'),'::before').transitionDuration!=='0s'")
+        print('PASS animation enable, system preference, reload, idle motion, zoom and reset')
         page.evaluate("""async()=>{for(const name of ['첫직원','둘직원'])await api('register-staff',
           {provider:'browser',name,role:'개발',level:2,rank:'직원',expectedOffice:state.officeCode});await refresh()}""")
         page.click('#chatTab')

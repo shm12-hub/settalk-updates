@@ -261,9 +261,10 @@ const conversations=(()=>{
    if(draft)$('msg').value=draft
   }
   paint()
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  if(officeMotion.enabled()){
    const panel=$(id==='inbox'?'roomBar':id==='secretary'?'deskPane':id?'roomThread':'log')
-   panel?.animate?.([{opacity:.46,translate:direction*16+'px 0'},{opacity:1,translate:'0 0'}],{duration:290,easing:'cubic-bezier(.2,.82,.25,1)'})
+   for(const a of panel?.getAnimations?.()||[])if(a.id==='roomTransition')a.cancel()
+   panel?.animate?.([{opacity:.46,translate:direction*22+'px 0'},{opacity:1,translate:'0 0'}],{id:'roomTransition',duration:360,easing:'cubic-bezier(.22,1,.32,1)'})
   }
  }
  function newRoom(){

@@ -128,7 +128,7 @@ dialog label{color:#465569;font-weight:650;font-size:14px}
  #seats.compact .seat span{font-size:9px;padding:2px 4px}
  #modal .serviceRow>div{gap:8px}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){html:not([data-motion=on]) *{transition:none!important}}
 
 
 #zones .amenity{background:#53687d;pointer-events:none}

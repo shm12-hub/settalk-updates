@@ -18,15 +18,40 @@
  launch.innerHTML=icon('search')+'<span>빠른 실행</span><kbd>Ctrl K</kbd>'
  launch.title='빠른 실행 (Ctrl+K)';launch.setAttribute('aria-label','빠른 실행')
  $('toggleChat').before(launch)
+ const navigation=$('home').parentElement
+ let selectedTab='',lastWide=document.body.classList.contains('wide'),slide
+ function positionTab(){
+  if(!selectedTab)return
+  const tab=$(selectedTab)
+  navigation.style.setProperty('--pill-x',tab.offsetLeft+'px')
+  navigation.style.setProperty('--pill-y',tab.offsetTop+'px')
+  navigation.style.setProperty('--pill-width',tab.offsetWidth+'px')
+  navigation.style.setProperty('--pill-height',tab.offsetHeight+'px')
+ }
+ const sizeObserver=new ResizeObserver(positionTab)
+ sizeObserver.observe(navigation)
+ for(const id of tabs)sizeObserver.observe($(id))
  window.syncNavigation=()=>{
   const side=innerWidth>820?!document.body.classList.contains('wide'):document.body.classList.contains('chatting')
   const current=side?($('deskPane')&&!$('deskPane').hidden&&$('workPanel').hidden?'deskNav':'chatTab'):'home'
+  const wide=document.body.classList.contains('wide')
+  if(lastWide!==wide){
+   lastWide=wide
+   slide?.cancel()
+   if(innerWidth>820&&officeMotion.enabled()){
+    const shift=Math.min(220,Math.max(164,innerWidth*.14))*(wide?-1:1)
+    slide=$('room').animate([{translate:shift+'px 0'},{translate:'0 0'}],{duration:390,easing:'cubic-bezier(.22,1,.32,1)'})
+   }
+  }
+  if(selectedTab===current)return
+  selectedTab=current
   for(const id of tabs){
    const el=$(id)
    el.classList.toggle('active',current===id)
    if(current===id)el.setAttribute('aria-current','page')
    else el.removeAttribute('aria-current')
   }
+  positionTab()
  }
  new MutationObserver(window.syncNavigation).observe(document.body,{attributes:true,attributeFilter:['class']})
  window.syncNavigation()

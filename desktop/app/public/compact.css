@@ -140,8 +140,8 @@ body.workspace>main>aside{min-height:0;min-width:0;overflow-x:hidden;overflow-y:
 #officeTime{white-space:pre-line;text-align:center;letter-spacing:0}
 @media(max-width:1100px){#officeTime{font-size:11px;padding:4px 6px}.workspace .toolbar #count{display:none}}
 @media(max-width:480px){.workspace header #reportTab{padding:4px}.workspace .toolbar{flex-wrap:wrap;height:auto}.workspace #title{max-width:48%}}
-@media(min-width:821px) and (prefers-reduced-motion:no-preference){.workspace:not(.wide) #chatSide{animation:showSide .25s cubic-bezier(.2,.8,.2,1)}}
-@keyframes showSide{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:translateX(0)}}
+@media(min-width:821px){.workspace:not(.wide) #chatSide{animation:showSide .39s cubic-bezier(.22,1,.32,1)}}
+@keyframes showSide{from{opacity:0;transform:translateX(34px)}to{opacity:1;transform:translateX(0)}}
 #chatSide #roomSend:has(.groupReply){display:block;padding:6px}
 #chatSide .groupReply{display:block;width:100%;padding:8px 11px;background:#f3f7fc;border-radius:16px}
 #chatSide .groupReply textarea{display:block;margin:0;width:100%;max-width:100%;background:transparent;border:none;resize:vertical;min-height:42px;padding:5px;font:inherit}
