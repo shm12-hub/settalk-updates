@@ -1,0 +1,52 @@
+#levels,#boardBar{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:thin;flex:none;padding:3px 0 6px}
+#levels button,#floorActions,#boardBar button{flex:none;font-size:12px;display:flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid #dfdfeb;border-radius:10px;background:#fff;white-space:nowrap}
+#levels button[aria-pressed=true],#boardBar .sel,#boardBar .primary{background:var(--tint,#6449dd);color:white;border-color:transparent}
+#levels em{font-style:normal;opacity:.77;font-size:11px}
+#levels .moveFloor{margin-left:auto;color:#6553ce}
+#floorActions{color:#5940bf;background:#f0ecff;border:0}
+#floorHint{position:absolute;top:5%;left:50%;transform:translateX(-50%);font-size:12px;text-align:center;background:white;border-radius:12px;box-shadow:0 4px 16px #28245014;padding:8px 12px;pointer-events:none}
+#floorHint:empty{display:none}
+#levels button:focus-visible,.tile:focus-visible{outline:2px solid #3721b0}
+#modal:has(#board){width:min(1120px,96vw);max-width:96vw}
+#boardBar{flex-wrap:wrap;margin:14px 0}
+#boardBar select{width:auto;max-width:100%;margin:0 auto 0 0;padding:9px}
+#columns.list{display:flex;gap:10px;overflow-x:auto;padding-bottom:12px}
+.lane{background:#f3f3fa;border-radius:14px;padding:14px 10px;min-width:162px;min-height:245px;flex:1}
+.lane>b{font-size:14px;padding:0 5px}
+.lane:nth-child(2){background:#eaf5ff}.lane:nth-child(3){background:#f3edff}.lane:nth-child(4){background:#fff4df}.lane:nth-child(5){background:#e7f7f1}
+#columns .tile,.briefLine,.memo{display:block;width:100%;margin-top:10px;border-radius:10px;padding:13px;background:white;text-align:left;box-shadow:0 2px 6px #1310480c;line-height:1.5;overflow-wrap:anywhere;white-space:normal}
+#columns .tile strong{display:block;white-space:pre-wrap;margin:7px 0;font-size:14px}
+#columns .tile:hover,.briefLine:hover{outline:1px solid #9187de}
+#columns .tile small:first-child{color:#6553ce}
+.lane>small{margin:20px 6px}
+#cardDetail p,.memo p{white-space:pre-wrap;overflow-wrap:anywhere}
+#cardDetail button{margin:5px 5px 5px 0}
+#cardDetail textarea,#createCard textarea{display:block;width:100%;border:1px solid #dad9e8;border-radius:10px;padding:11px;margin:8px 0;font:inherit}
+#createCard .urgent input{display:inline-block;width:auto}
+#cardDetail select,#moves select,#createCard select{width:100%;padding:9px;border:1px solid #dad9e8;border-radius:10px;background:white;color:inherit;font:inherit}
+@media(max-width:1120px){#levels button{font-size:11px;padding:7px 6px;gap:3px}.toolbar #count{display:none}}
+@media(max-width:640px){#levels{padding-bottom:2px}#levels button{font-size:11px}#levels em{display:none}#floorActions{padding:6px;font-size:11px}.toolbar{padding:8px 0}.toolbar h1{max-width:26vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lane{min-width:176px}}
+
+#modal:has(#staffForm){width:min(630px,94vw)}
+#staffForm select,#inviteFloor,#jobLead{width:100%;border:1px solid #dfdeeb;padding:10px;border-radius:10px;background:white;color:inherit;font:inherit}
+#moves{margin:16px 0}.staffRow{display:grid;grid-template-columns:1fr 1.2fr 1.55fr;gap:8px;align-items:center;border-bottom:1px solid #edeaf6;padding:9px 0}
+#staffForm .staffRow>*{margin:0;min-width:0;font-size:14px}
+.staffRow strong{gap:6px;overflow-wrap:anywhere;white-space:normal}
+.staffRow img{width:32px;height:32px}
+@media(max-width:540px){.staffRow{grid-template-columns:1fr 1fr}.staffRow input{grid-column:1/-1}}
+
+#once{padding:12px 0;font-size:14px}#once summary{cursor:pointer;color:#5844b7}#onceRoles label[hidden],#jobLeadBox[hidden]{display:none!important} #staffForm .staffRow input{width:100%}
+
+#zones{position:absolute;inset:0;pointer-events:none}
+#zones .zoneLabel{pointer-events:auto;position:absolute;left:0;top:0;padding:4px 11px;line-height:1.1;border-radius:7px;font-size:clamp(10px,1.45cqw,14px);white-space:nowrap;color:#fff;font-weight:700;box-shadow:0 2px 3px #20204233;border:1px solid #ffffff55}
+#levels{justify-content:flex-end;gap:6px;padding:0 0 4px}
+#levels .moveFloor{margin-left:0}
+#levels button{padding:6px 10px}
+#seats.compact .seat small{display:none}
+#seats.compact .seat span{font-size:10px;padding:3px 6px}
+@media(max-width:540px){#zones .zoneLabel{padding:2px 5px;font-size:9px}#seats.compact .seat span{font-size:9px;padding:2px 4px}#levels button{font-size:10px;padding:4px 8px}}
+
+#zones .zoneLabel{box-shadow:0 2px 5px #1e122939;letter-spacing:.02em}
+#seats.compact .seat span{max-width:74px;overflow:hidden;text-overflow:ellipsis}
+#seats.compact .seat.talk span{overflow:visible}
+@media(min-width:1210px){.toolbar{gap:8px}.toolbar #levels{padding:0;flex-shrink:0}.toolbar #levels button,.toolbar #floorActions{height:38px;font-size:13px}.toolbar h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.toolbar #count{display:none}}

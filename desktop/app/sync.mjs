@@ -1,0 +1,173 @@
+import {sessionStore} from './session-store.mjs'
+import {checkPoll,SyncConflict,syncDelay} from './sync-policy.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import {office} from './worker/office.js'
+import {login,client} from './mobile/net.mjs'
+import {randomUUID,createHash} from 'node:crypto'
+const uid='settalk-personal'
+function output(t){return {name:t.name,status:t.status,issue:t.issue,output:t.output,slides:t.slides}}
+function reviewable(p){
+ return !!(p?.version&&!p.steps[3]?.imageMissing&&!p.archived&&!p.approved&&p.steps.length===6&&p.steps.every(t=>t.status==='완료')&&p.steps[4].passed&&p.steps[5].passed)
+}
+export function project(s){
+ const p=s.pilot&&!s.pilot.archived?s.pilot:null
+ const messages=s.huddle.messages
+ const alerts=[]
+ if(p){
+  if(p.steps[3]?.imageMissing&&!p.approved)alerts.push({title:'이전 카드 이미지 누락',detail:'이전 사무실의 이미지를 확인한 후 PC에서 승인하세요.'})
+  for(const t of p.steps){
+   const m=messages.find(x=>x.id===t.request)
+   if(t.status==='확인 필요'||/접속 대기/.test(t.status))alerts.push({title:t.name+' · '+(m?.recipient||'담당자 확인'),detail:t.issue||m?.issue||t.status})
+  }
+  for(const j of Object.values(p.flow||{}))if(j?.status==='확인 필요')alerts.push({title:j.name||'조사',detail:j.issue||'조사 결과 확인 필요'})
+ }
+ for(const m of messages.slice(-15))if(m.status==='실패'&&!m.project&&m.issue)alerts.push({title:m.recipient+' · 요청 실패',detail:m.issue})
+ const sections={
+ staff:{title:s.title,off:s.off,team:s.team.filter(a=>a.kind==='guest').map(a=>({id:a.id,name:a.name,role:a.role,parent:s.org[a.id]?.parent,rank:s.org[a.id]?.rank,online:Date.now()-a.last<60000,lastReplyAt:a.lastReplyAt}))},
+ talk:s.log.slice(-35).map(m=>({name:m.name,text:m.text?.slice(0,900),time:m.time})),
+ room:s.huddle.messages.slice(-30).map(m=>({topic:m.prep||(m.fork?'위임':m.parent?'질문':m.phase),by:m.by,to:m.recipient,status:m.status,issue:m.issue,handoff:m.covered?m.covered+' · '+(m.handoff||'연결 대기')+' → '+m.recipient:'',text:m.body?.slice(0,450),reply:m.reply?.slice(0,700),time:m.time})),
+ work:{alerts,ready:!!s.pipelineDefaults?.teams?.length,pilot:p&&{assist:p.assist,sourceCount:p.evidence?.rows.length,summary:messages.findLast(m=>m.project===p.id&&m.prep==='경영실 취합'&&m.reply)?.reply.slice(0,500),id:p.id,title:p.title,steps:p.steps.map(output),version:reviewable(p)?p.version:undefined,approved:p.approved,posted:p.posted,waiting:Object.values(p.flow||{}).filter(x=>x?.status&&x?.id&&x.status!=='완료').map(j=>[j.name,j.issue||j.status])}}
+ }
+ return sections
+}
+export function command(s,q){
+ const b=q.body
+ if(!b||typeof b!=='object'||Array.isArray(b))throw Error('요청 형식을 확인하세요.')
+ if(q.kind==='ask'&&typeof b.to==='string'&&typeof b.text==='string')return ['room-ask',{to:b.to,text:b.text}]
+ if(q.kind==='approve'&&reviewable(s.pilot)&&b.id&&b.version&&b.version===s.pilot?.version&&s.pilot.id===b.id)return ['company',{op:'approve',id:b.id,version:b.version}]
+ if(q.kind==='start'){
+  const d=s.pipelineDefaults
+  if(!d?.teams?.length)throw Error('PC에서 팀 배정을 먼저 저장하세요.')
+  return ['company',{...d,op:'start',mode:'auto',selection:'auto',teams:d.teams.map(t=>t.crew),ids:d.teams.map(t=>t.id),urls:['','',''],title:'소재 조사 중',focus:String(b.focus||'IT').slice(0,70)}]
+ }
+ throw Error('승인 대상이나 요청이 바뀌었습니다.')
+}
+export async function tick(env,db,device,cache){
+ let state=await office(env.DB,uid,'state',{})
+ if(!state.team.length&&!state.log.length&&!state.pilot)throw Error('먼저 노트북에서 사무실을 가져오거나 직원을 추가하세요.')
+ const start=Date.now(),mono=performance.now()
+ const q=await db('rpc/st_poll',{device_id:device})
+ const fresh=()=>checkPoll(q,Math.max(Date.now()-start,performance.now()-mono))
+ fresh()
+ if(q.id&&!state.off){
+  let result
+  try{
+   if(!env.applied(q.id)){
+    const [op,data]=command(state,q)
+    fresh();await env.once(q.id,op,data)
+   }
+   result=q.kind==='ask'?'업무함 전달':q.kind==='start'?'프로젝트 시작':'승인 완료'
+  }catch(e){if(!/[가-힣]/.test(e.message))throw e;result='확인 필요 · '+e.message.slice(0,150)}
+  fresh();await db('st_commands?id=eq.'+q.id+'&finished=is.null',{result,finished:new Date().toISOString()},'PATCH')
+  state=await office(env.DB,uid,'state',{})
+ }
+ const sections=project(state)
+ const card=state.pilot?.steps[3]?.cardKey
+ if(env.deploy?.media&&sections.work.pilot&&/^[a-f0-9-]{36}$/.test(card)){
+  const destination=env.deploy.url+'/'+card
+  if(cache.destination!==destination){cache.destination=destination;cache.uploaded=new Set()}
+  const room=createHash('sha256').update('office:'+uid).digest('hex')
+  for(let i=0;i<5;i++){
+   const id=card+'_'+i
+   if(cache.uploaded.has(id))continue
+   const img=env.BUCKET.get(room+'/cards/'+id)
+   if(img)try{fresh();await db.image(env.deploy.url+'/cards/'+id,img.body);cache.uploaded.add(id)}catch{break}
+   break
+  }
+  if([0,1,2,3,4].every(i=>cache.uploaded.has(card+'_'+i)))sections.work.pilot.card=card
+ }
+ const preview=sections.work.pilot
+ if(preview?.version&&card&&!preview.card){
+  delete preview.version
+  sections.work.alerts.push({title:'인스타 이미지 확인 필요',detail:env.deploy?.media?'이미지 5장이 동기화되면 승인할 수 있어요.':'노트북에서 이미지를 확인하고 승인하세요.'})
+ }
+ sections.pulse={minute:Math.floor(Date.now()/60000)}
+ const rows=[],hashes={}
+ for(const [slot,payload] of Object.entries(sections)){
+  const hash=createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+  if(cache[slot]!==hash){rows.push({slot,payload});hashes[slot]=hash}
+ }
+ if(rows.length){
+  fresh();await db('st_sections?on_conflict=owner_id,slot',rows,'POST',{Prefer:'resolution=merge-duplicates,return=minimal'})
+  Object.assign(cache,hashes)
+ }
+}
+export function bridge(env,home,{makeClient=client,signIn=login,store=sessionStore(home)}={}){
+ const flag=path.join(home,'sync-paused')
+ let paused=fs.existsSync(flag),failures=0,next=0
+ const pauseMessage='다른 PC 연결 감지 · 원본 PC를 확인하고 재개하세요.'
+ let needsClear=false
+ let auth,db,lock=false,cache={},status='연결 전'
+ function deployed(){
+  try{
+   const d=JSON.parse(fs.readFileSync(path.join(home,'mobile-deploy.json')))
+   if(/^https:\/\/settalk-mobile-yfjztasb\.[a-z0-9-]+\.workers\.dev$/.test(d.url))return d
+  }catch{}
+ }
+ function save(s){
+  const data={...s,device:auth?.device||randomUUID()}
+  store.write(data);auth=data
+ }
+ function open(s){auth=s;db=makeClient(s,save);cache={};next=0;failures=0}
+ async function sync(){
+  if(!db||lock||paused||performance.now()<next)return
+  lock=true
+  try{
+   env.deploy=deployed()
+   await tick(env,db,auth.device,cache)
+   if(failures)env.health?.record('connected')
+   failures=0;status='연결됨 · '+new Date().toLocaleTimeString('ko-KR')
+  }catch(e){
+   cache={}
+   if(e instanceof SyncConflict){
+    paused=true;env.health?.record('conflict');status=pauseMessage
+    try{fs.writeFileSync(flag,'1',{flush:true})}catch{status+=' · 상태 저장 실패'}
+   }else{
+    failures++;env.health?.record('sync')
+    status=/[가-힣]/.test(e.message)?e.message:'연결을 다시 시도하고 있어요.'
+   }
+  }finally{next=performance.now()+syncDelay(failures);lock=false}
+ }
+ try{
+  const saved=store.read()
+  if(saved){open(saved);if(paused)status=pauseMessage;else sync()}
+ }catch{
+  needsClear=true
+  status='저장된 인증 정보 보호 또는 읽기 실패 · 기존 파일을 유지하고 동기화를 중지했어요. 연결 해제 후 다시 로그인하세요.'
+ }
+ const timer=setInterval(sync,5000);timer.unref()
+ const act=async({op,email,password})=>{
+  if(op==='login'||op==='signup'){
+   if(lock||db||needsClear)throw Error('기존 동기화 연결을 먼저 확인하세요.')
+   lock=true
+   try{
+    const s=await signIn(email,password,op==='signup')
+    if(!s)return {status:'메일에서 가입을 확인한 뒤 여기서 로그인하세요.'}
+    save(s);open(auth)
+   }finally{lock=false}
+   await sync()
+  }else if(op==='resume'){
+   if(!paused||lock||!db)throw Error('동기화 상태를 확인하세요.')
+   fs.rmSync(flag,{force:true})
+   paused=false;next=0;cache={};env.health?.record('resume');await sync()
+  }else if(op==='off'){
+   if(lock)throw Error('동기화 후 다시 시도하세요.')
+   lock=true
+   try{
+    const previous=db
+    store.clear()
+    db=null;auth=null;cache={};paused=false;needsClear=false
+    status='이 PC에서 연결 해제됨 · 서버 세션 종료 미확인'
+    fs.rmSync(flag,{force:true})
+    if(previous?.logout){
+     try{await previous.logout();status='이 PC 연결 해제 및 서버 세션 종료됨'}catch{}
+    }
+   }finally{lock=false}
+  }
+  return {status,connected:!!db,needsClear,paused,url:deployed()?.url}
+ }
+ act.busy=()=>lock
+ act.close=()=>clearInterval(timer)
+ return act
+}

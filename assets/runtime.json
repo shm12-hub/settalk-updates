@@ -1,0 +1,10 @@
+{
+  "file": "ort-wasm-simd-threaded.jsep.wasm",
+  "sha256": "c46655e8a94afc45338d4cb2b840475f88e5012d524509916e505079c00bfa39",
+  "compressedSha256": "60025ed5317859ad9b4ea70098449fdcda9f8e1771c031b8956b7eac4ec4cfcb",
+  "destinations": [
+    "desktop/app/public/device",
+    "web/public/device",
+    "build-tools/baseline-4.0.3/public/device"
+  ]
+}

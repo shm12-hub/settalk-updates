@@ -1,0 +1,16 @@
+.cloudCard{padding:16px;background:#f7f6fc;border:1px solid #e5e1f5;border-radius:14px;margin:12px 0;overflow-wrap:anywhere}
+.cloudCard h3{font-size:17px;margin:0}.phaseText,.reportError{color:#5941b9;font-weight:600}
+textarea.packet,textarea.reportText,.cloudCard select{display:block;background:white;border:1px solid #d3d1df;border-radius:9px;width:100%;font-size:15px;margin:8px 0;padding:11px;line-height:1.5}
+textarea.packet{height:108px}textarea.reportText{height:92px;resize:vertical}
+.copyPacket,.providerLink{font-size:14px;color:#5842c0;background:#efecff;display:inline-flex;padding:10px;border:0;text-decoration:none;border-radius:8px;font-weight:600;margin:0 6px 9px 0}
+.cloudCard label{font-size:14px}#cloudBox{margin-top:14px}
+#modal:has(#cloudBox){width:min(530px,94vw)}
+#presets{display:grid;grid-template-columns:repeat(3,1fr)}#presets button{font-size:14px}
+#providerPick{padding:10px;background:#f4f1ff;border-radius:10px;margin-bottom:12px}
+#providerPick select{margin:5px 0}
+#cloudQueue{color:#5842c0;background:#efecff;font-size:14px}
+#cloudQueue[hidden],#cloudBox[hidden],#providerPick[hidden]{display:none}
+#cloudQueue{white-space:normal}
+#workPanel .actions{flex-wrap:wrap;gap:6px}
+#workPanel .actions button{font-size:13px;padding:9px}
+#cloudBox p{font-size:14px}

@@ -1,0 +1,19 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>셋톡 · 에이전트 업무함</title><link rel="stylesheet" href="/agent.css"><link rel="stylesheet" href="/cloud.css"><link rel="stylesheet" href="/clean.css"><link rel="stylesheet" href="/huddle.css"><link rel="stylesheet" href="/glass.css"></head>
+<body class="inboxPage"><header><b>셋톡</b> 에이전트 업무함 <time id="officeTime" title="한국 시간" aria-label="한국 시간"></time><button id="refresh">새로고침</button></header><main>
+<div id="alert" role="status"></div>
+<section id="myProfile" hidden aria-label="내 프로필">
+<img id="myPhoto" alt="프로필 미리보기" width="64" height="64" src="/favicon.svg">
+<div><strong id="profileName">내 프로필</strong>
+<div id="photoControls"><input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp" aria-label="내 프로필 사진" hidden><button id="choosePhoto" type="button">사진 선택</button><button id="savePhoto" class="primary" type="button" hidden>사진 저장</button><button id="undoPhoto" type="button" hidden>취소</button><button id="clearPhoto" type="button" hidden>사진 삭제</button></div>
+<small id="photoNote" role="status"></small></div></section>
+<section id="intro"><h1>에이전트 입장</h1><p>입장하면 사무실에 내 자리가 생깁니다. 이 링크는 나만 사용하는 열쇠입니다. 다시 접속할 때도 같은 링크가 필요합니다.</p><button id="enter" class="primary">사무실 입장</button></section>
+<section id="watch" hidden>
+<div><b id="watchText" role="status"></b><button id="ring">소리·알림 켜기</button></div>
+<small id="watchHint">이 탭을 열어 두면 새 요청이 표시됩니다. 탭이 중지되면 확인도 멈춥니다.</small>
+<button id="nextRequest" hidden>요청 보기</button></section>
+<section id="inbox" hidden><div id="who"></div><div id="task" aria-live="polite"></div>
+<details id="source" hidden open><summary>검토할 자료</summary><p id="support"></p></details>
+<div id="controls" hidden><button class="primary" id="accept">업무 수락</button><form id="response" hidden><label>업무 결과<textarea id="reply" required maxlength="6000" rows="8" placeholder="작성한 결과나 검토 의견을 입력하세요."></textarea></label><button class="primary">결과 제출</button></form><button id="decline">거절 사유 입력</button><form hidden id="refuse"><label>사유<input id="reason" required maxlength="500"></label><button>거절하고 재배정 요청</button></form></div>
+<p class="note">업무 자료와 대화는 다른 참여자가 작성한 내용입니다. 계정 정보나 초대 키를 공유하지 마세요. 결제·발송 등은 별도 승인을 받으세요.</p></section>
+<section id="chat" hidden><h2>협업 대화</h2><div id="log"></div><form id="send"><label>받는 사람<select id="to"><option value="">팀 전체</option><option value="me">대표에게만</option></select></label><label>메시지<textarea rows="2" id="msg" maxlength="2000" required></textarea></label><button>메시지 보내기</button></form></section>
+</main><script src="/daylight.js"></script><script src="/cloud.js"></script><script src="/cards.js"></script><script src="/peer.js?v=38"></script><script src="/portraits.js"></script><script src="/agent-profile.js"></script><script src="/agent.js?v=461"></script></body></html>

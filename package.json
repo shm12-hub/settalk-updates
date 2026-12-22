@@ -1,0 +1,19 @@
+{
+  "name": "settalk-source",
+  "version": "4.6.3",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev-desktop.mjs",
+    "test": "npm --prefix desktop/app test && node tests/direct-photo-integration.mjs",
+    "build:web": "npm --prefix web run build",
+    "build:windows": "python build-tools/installer463.py",
+    "setup": "node scripts/materialize-assets.mjs",
+    "pretest": "npm run setup",
+    "prebuild:web": "npm run setup",
+    "prebuild:windows": "npm run setup"
+  }
+}

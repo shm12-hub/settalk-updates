@@ -1,0 +1,115 @@
+import {client,login} from './net.mjs'
+const $=id=>document.getElementById(id),view=$('view'),form=$('ask'),who=form.querySelector('select'),msg=form.querySelector('textarea')
+let api,tab=0,busy=false,timer,commands=[],cache={},stamps={},signature='',notice
+function say(t){clearTimeout(notice);$('note').textContent=t;notice=setTimeout(()=>$('note').textContent='',6000)}
+function save(s){localStorage.setItem('settalkAuth',JSON.stringify(s))}
+function enter(s){if(!s?.refresh||!s.access||!s.owner||!Number.isFinite(s.expires))throw Error('다시 로그인해 주세요.');save(s);api=client(s,save);$('login').hidden=true;$('exit').hidden=$('main').hidden=false;refresh()}
+$('login').onsubmit=async e=>{e.preventDefault();try{const [a,b]=e.target.elements;enter(await login(a.value,b.value));b.value=''}catch(x){say(x.message)}}
+$('exit').onclick=()=>{localStorage.removeItem('settalkAuth');location.reload()}
+function el(parent,tag,text,cls){const n=document.createElement(tag);n.textContent=text||'';if(cls)n.className=cls;parent.append(n);return n}
+function card(title){const n=el(view,'article','','card');el(n,'h2',title);return n}
+function row(box,title,detail){const d=el(box,'details');el(d,'summary',title);el(d,'pre',detail||'아직 답변이 없어요.')}
+const date=v=>new Date(v).toLocaleString('ko-KR',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
+const inflight=new Set()
+function queued(kind,version){
+ return commands.some(q=>q.kind===kind&&!q.result&&(kind==='start'||q.body?.version===version))
+}
+async function send(kind,body,btn){
+ if(btn.disabled||inflight.has(kind)||kind!=='ask'&&queued(kind,body.version))return
+ btn.disabled=true
+ inflight.add(kind)
+ let token
+ try{
+ const bytes=new TextEncoder().encode(JSON.stringify({owner:localStorage.settalkAuth&&JSON.parse(localStorage.settalkAuth).owner,kind,body}))
+ token='request-'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('-')
+ const id=sessionStorage.getItem(token)||crypto.randomUUID()
+ sessionStorage.setItem(token,id)
+  await api('st_commands',{id,kind,body},'POST',{Prefer:'return=minimal'})
+  sessionStorage.removeItem(token);say('요청을 저장했어요. 노트북이 연결되면 전달됩니다.')
+  if(kind==='ask'&&msg.value.trim()===body.text&&who.value===body.to)msg.value=''
+  if(kind!=='ask'){commands.unshift({kind,body,created:new Date().toISOString()});paint()}
+  await refresh()
+ }catch(e){if(e.status===409){sessionStorage.removeItem(token);say('이미 접수된 요청입니다.');await refresh()}else say(e.message)}
+ finally{inflight.delete(kind);btn.disabled=false}
+}
+form.onsubmit=e=>{e.preventDefault();if(msg.value.trim())send('ask',{text:msg.value.trim(),to:who.value},form.querySelector('button'))}
+const tabs=[...document.querySelectorAll('nav button')]
+tabs.forEach((b,i)=>b.onclick=()=>{tab=i;paint()})
+function paint(){
+ const {staff,room=[],talk=[],work={}}=cache,p=work.pilot
+ tabs.forEach((b,i)=>b.classList.toggle('on',i===tab))
+ view.replaceChildren()
+ if(!staff)return
+ if(tab===1){
+  for(const r of room.slice().reverse()){const n=card(r.by+' → '+r.to);el(n,'small',date(r.time)+' · '+(r.topic?r.topic+' · ':'')+r.status);if(r.handoff)el(n,'p',r.handoff);if(r.issue)el(n,'strong',r.issue);el(n,'p',r.text);if(r.reply)el(n,'pre',r.reply)}
+  const box=card('팀 채팅');for(const r of talk.slice().reverse())row(box,r.name+' · '+date(r.time),r.text)
+ }else if(tab===2){
+  const map=new Map(staff.team.map(a=>[a.id,a.name]))
+  for(const a of staff.team){const n=card(a.name+' · '+(a.rank||a.role));el(n,'small',a.online?'최근 접속':'접속 대기');el(n,'p',[a.role,map.get(a.parent)&&'직속 상사 '+map.get(a.parent),a.lastReplyAt&&'마지막 답장 '+date(a.lastReplyAt)].filter(Boolean).join(' · '))}
+ }else{
+  const alerts=work.alerts||[]
+  const failures=commands.filter(q=>q.result?.startsWith('확인 필요')).slice(0,2)
+  if(alerts.length||failures.length||p?.version&&!p.approved){
+   const focus=card('먼저 확인할 일');focus.classList.add('focus')
+   for(const a of alerts){el(focus,'strong',a.title);el(focus,'p',a.detail)}
+   for(const f of failures)el(focus,'p',date(f.created)+' · '+f.result)
+   if(p?.version&&!p.approved)el(focus,'strong',queued('approve',p.version)?'승인 요청 전달 대기':'검수 완료 · 아래 원고를 확인하고 승인하세요.')
+  }
+  if(p){
+   const n=card(p.title);for(const j of p.waiting)if(!alerts.some(a=>a.detail===j[1]))el(n,'p',j.join(' · '))
+   if(p.assist)el(n,'small',(p.sourceCount!==undefined?'공개 자료 '+p.sourceCount+'건 · ':'')+'추가 배정 '+p.assist.used+'/'+p.assist.limit+' · 질문과 위임 '+p.assist.questions+'/6')
+   if(p.summary)row(n,'경영실 조사 요약',p.summary)
+   for(const s of p.steps){
+    row(n,s.name+' · '+s.status,[s.issue,s.output].filter(Boolean).join('\n'))
+    if(s.slides?.length)row(n,'인스타 카드 문구',s.slides.map(v=>v.number+'장 '+v.title+'\n'+v.copy).join('\n\n'))
+   }
+   if(p.card){
+    const load=el(n,'button','인스타 이미지 5장 보기')
+    load.onclick=async()=>{
+     load.disabled=true
+     try{for(let i=0;i<5;i++){
+      const blob=await api.image('/cards/'+p.card+'_'+i)
+      const img=el(n,'img');img.alt='카드 '+(i+1);img.src=URL.createObjectURL(blob);img.onload=()=>URL.revokeObjectURL(img.src)
+     }}catch(e){say(e.message);load.disabled=false}
+    }
+   }
+   if(p.version&&!p.approved&&!queued('approve',p.version)){const b=el(n,'button','검수한 원고 승인','primary');b.onclick=()=>{if(confirm('이 버전의 원고를 승인할까요? 자동 게시되지 않습니다.'))send('approve',{id:p.id,version:p.version},b)}}
+   if(p.approved)el(n,'strong',p.posted?'게시 완료':'승인 완료')
+  }else if(queued('start')){card('소재 조사 요청 전달 대기')}else if(work.ready){
+   const n=card('새 프로젝트'),b=el(n,'button','IT 소재 자동 조사 시작','primary')
+   b.onclick=()=>{if(confirm('저장된 팀으로 조사와 초안 작성을 시작할까요?'))send('start',{focus:'IT'},b)}
+  }else el(card('자동 조사 준비'),'p','노트북 협업실에서 팀 배정을 먼저 저장하세요.')
+  const box=card('보낸 요청')
+  if(!commands.length)el(box,'p','아직 보낸 요청이 없어요.')
+  for(const q of commands)row(box,(q.result||'노트북 전달 대기')+' · '+date(q.created),q.body?.text||({approve:'원고 승인',start:'소재 조사'})[q.kind])
+ }
+}
+async function refresh(){
+ if(busy||!api)return
+ clearTimeout(timer);busy=true
+ try{
+  const meta=await api('st_sections?select=slot,stamp')
+  const changed=meta.filter(x=>x.stamp!==stamps[x.slot]&&x.slot!=='pulse')
+  if(changed.length){
+   const rows=await api('st_sections?slot=in.('+changed.map(x=>x.slot).join(',')+')&select=slot,stamp,payload')
+   for(const r of rows){cache[r.slot]=r.payload;stamps[r.slot]=r.stamp}
+  }
+  const pulse=meta.find(x=>x.slot==='pulse')?.stamp
+  $('status').textContent=!pulse?'노트북에서 동기화를 켜 주세요.':(Date.now()-Date.parse(pulse)>120000?'노트북 연결 대기':cache.staff?.off?'퇴근 중':'노트북 연결됨')+' · 마지막 동기화 '+date(pulse)
+  const prev=who.value
+  if(cache.staff&&changed.some(x=>x.slot==='staff')){
+   $('title').textContent=cache.staff.title
+   who.replaceChildren(new Option('업무를 맡길 직원 선택',''))
+   for(const a of cache.staff.team)who.add(new Option(a.name+' · '+a.role,a.id))
+   who.value=prev
+  }
+  form.hidden=!cache.staff?.team.length
+  const info=await api('st_commands?select=id,finished&order=created.desc&limit=16')
+  const sig=JSON.stringify(info),updated=signature!==sig
+  if(updated){commands=await api('st_commands?select=body,result,created,kind&order=created.desc&limit=16');signature=sig}
+  if(updated||changed.some(x=>tab===0?x.slot==='work':tab===1?['room','talk'].includes(x.slot):x.slot==='staff'))paint()
+ }catch(e){$('status').textContent='동기화 중단 · '+e.message;if(e.expired||[401,403].includes(e.status))$('exit').click()}
+ finally{busy=false;timer=setTimeout(refresh,document.hidden?90000:15000)}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
+try{if(localStorage.settalkAuth)enter(JSON.parse(localStorage.settalkAuth))}catch{localStorage.removeItem('settalkAuth');say('다시 로그인해 주세요.')}

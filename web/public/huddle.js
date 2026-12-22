@@ -1,0 +1,425 @@
+(()=>{
+ const steps=['조사 카드','네이버 블로그','구글 블로그','인스타 카드뉴스','통합 검수','총괄 보고']
+ const channels=[null,'네이버 블로그','구글 블로그','인스타그램']
+ function showOwners(body,ids){
+  const groups=new Map()
+  for(const i of [1,2,3]){
+   const id=ids[i],key=id||''
+   if(!groups.has(key))groups.set(key,[])
+   groups.get(key).push(i===3?'인스타그램':steps[i])
+  }
+  const list=put(body,'div','','channelOwners')
+  for(const [key,labels] of groups){
+   const row=put(list,'div','')
+   put(row,'strong',key?name(key):'담당자 미지정')
+   put(row,'span',labels.join(' · '))
+  }
+  return list
+ }
+ const partners=['쿠팡 파트너스','토스쇼핑','네이버 쇼핑 커넥트']
+ const members=()=>team.filter(a=>a.kind==='guest')
+ const cli=a=>['codex','agy'].includes(a.provider)
+ const name=id=>members().find(a=>a.id===id)?.name||'재배정 필요'
+ const active=()=>state.pilot&&!state.pilot.archived
+ function action(el,label,fn,primary=false){
+  const b=put(el,'button',label,primary?'primary':'')
+  b.type='button'
+  b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){err(e)}finally{b.disabled=false}}
+  return b
+ }
+ function choose(el,title,all,id){
+  const f=put(put(el,'label',title),'select','')
+  f.add(new Option('선택',''))
+  for(const a of all)f.add(new Option(a.name+(cli(a)?(connected(a)?'':' · 접속 대기'):' · '+(replyPeriod(a)||30)+'분'),a.id))
+  f.value=id||''
+  return f
+ }
+ function input(el,title,limit,multi=false){
+  const f=put(put(el,'label',title),multi?'textarea':'input','')
+  f.maxLength=limit
+  return f
+ }
+ async function submit(op,d){
+  await api(op,{...d,expectedOffice:state.officeCode})
+  await refresh()
+ }
+ function recommend(i){
+  const roster=members(),local=roster.filter(cli),external=roster.filter(a=>!cli(a))
+  const named=(list,re)=>list.find(a=>re.test(a.initialName||a.name))
+  const lead=i===4?named(local,/Gneon(?!.*검토)/i)||local.find(a=>state.org?.[a.id]?.rank==='총괄이사'):external.find(a=>channels[i]&&a.channel===channels[i])||named(external,[/병민|pickle|피클/i,/버드|bird/i,/제미나이|gemini/i,/박춘수|뮤즈|muse/i,/검수/,/dot|닷/i][i])
+  const pick=(provider,re,review=false)=>{
+   const pool=local.filter(a=>a.provider===provider&&a.id!==lead?.id)
+   return pool.sort((a,b)=>score(b)-score(a))[0]
+   function score(a){return 10*Number(connected(a))+5*Number(!!lead&&state.org?.[a.id]?.parent===lead.id)+4*Number(re.test(a.name))+2*Number(review===/검토/.test(a.name))}
+  }
+  const codex=[0,1,4,5].includes(i)
+  const w=i===4?pick('codex',/검토/,true):codex?pick('codex',i===0?/테라/:/^GPT-SOL$/i):pick('agy',/^Gemini$/i)
+  const r=pick(codex?'agy':'codex',/검토/,true)
+  return {id:lead?.id,crew:{writer:w?.id,reviewer:r?.id}}
+ }
+ function assign(el,i,plan){
+  const row=put(el,'div','','hGrid'),local=members().filter(cli)
+  const lead=choose(row,'책임자',i<4?members().filter(a=>!cli(a)):members(),plan.id)
+  const w=choose(row,'초안',local,plan.crew?.writer)
+  const r=choose(row,'교차 검토',local,plan.crew?.reviewer)
+  return ()=>{
+   const pair=[w.value,r.value].map(id=>local.find(a=>a.id===id))
+   if(!lead.value||!pair[0]||!pair[1]||pair[0].provider===pair[1].provider||[w.value,r.value].includes(lead.value))throw Error(steps[i]+'에서 책임자와 서로 다른 구독의 작성자·검토자를 구분하세요.')
+   return {person:lead.value,writer:w.value,reviewer:r.value}
+  }
+ }
+ function fold(parent,label){
+  const box=put(parent,'details','','hFold')
+  put(box,'summary',label)
+  return box
+ }
+ function setup(body){
+  const saved=state.pipelineDefaults||{}
+  put(body,'h3',(saved.focus||'IT')+' 수익 파이프라인')
+  const owners=put(body,'div','')
+  const start=action(body,'소재부터 팀에 맡기기',launch,true)
+  const hint=put(body,'small','')
+  const direct=fold(body,'소재 직접 지정')
+  const title=input(direct,'소재',60)
+  title.placeholder='예) 20만 원대 무선청소기 비교'
+  title.className='topic'
+  const src=input(direct,'조사 자료 (없으면 조사팀이 수집)',650,true)
+  const options=fold(body,'자동화 설정')
+  const focus=input(options,'운영 분야',70);focus.value=saved.focus||'IT'
+  const chooseTopic=put(put(options,'label','소재 선택'),'select','')
+  chooseTopic.add(new Option('조사팀 1순위로 바로 제작','auto'))
+  chooseTopic.add(new Option('후보를 보고 직접 선택','pick'))
+  chooseTopic.value=saved.mode||'auto'
+  const accounts=fold(options,'채널 정보와 공통 지침')
+  put(accounts,'p','담당자가 이미 사용하는 계정을 적어 주세요. 비밀번호는 입력하지 마세요. 로그인은 직원의 실행 환경에서 유지해야 합니다.')
+  const account=input(accounts,'인스타그램 아이디',31);account.value=saved.account||''
+  const handles={}
+  for(const [key,label] of Object.entries({naver:'네이버 블로그',google:'구글 블로그'})){
+   handles[key]=input(accounts,label+' 주소 또는 이름',160);handles[key].value=saved.handles?.[key]||''
+  }
+  const guide=input(accounts,'추가 편집 지침',600,true);guide.value=saved.guide||''
+  const coverage=put(options,'label','','hCover')
+  const cover=put(coverage,'input','');cover.type='checkbox';cover.checked=!!saved.cover
+  put(coverage,'span','PC 미접속 시 외부 책임자에게 업무와 자료 전달')
+  const roster=fold(options,'직원별 역할과 배정')
+  const plans=steps.map((label,i)=>{
+   const box=put(roster,'section','','hStep')
+   put(box,'h4',label)
+   put(box,'p',state.workRules[i])
+   const plan=saved.teams?.[i]
+   return assign(box,i,plan&&[plan.id,plan.crew.writer,plan.crew.reviewer].every(id=>members().some(a=>a.id===id))?plan:recommend(i))
+  })
+  function updateOwners(){
+   owners.replaceChildren()
+   showOwners(owners,Array.from(roster.querySelectorAll('.hStep'),row=>row.querySelector('select').value))
+  }
+  roster.addEventListener('change',updateOwners)
+  updateOwners()
+  const roles=fold(roster,'개인별 담당 업무')
+  for(const a of state.huddle.staff){put(roles,'h4',a.name);put(roles,'p',a.mandate)}
+  put(options,'small','시작할 때 설정을 저장해 다음 프로젝트에 적용합니다.')
+  function sync(){
+   start.textContent=title.value.trim()?'이 소재로 제작 시작':chooseTopic.value==='pick'?'소재 후보 받기':'소재부터 팀에 맡기기'
+   hint.textContent='기본 제작 18회 + 조사·수정 별도 · 최종 승인 후 직접 게시'
+   if(title.value.trim())direct.append(start,hint)
+   else{body.insertBefore(start,direct);body.insertBefore(hint,direct)}
+  }
+  title.oninput=chooseTopic.onchange=sync
+  direct.ontoggle=()=>{if(!direct.open&&title.value.trim()){body.insertBefore(start,direct);body.insertBefore(hint,direct);start.textContent=title.value.trim().slice(0,16)+' · 제작 시작'}else sync()}
+  sync()
+  async function launch(){
+   if(src.value.trim()&&!title.value.trim()){direct.open=true;title.focus();throw Error('자료를 사용할 소재를 입력하세요.')}
+   let teams
+   try{teams=plans.map(read=>read())}catch(e){options.open=roster.open=true;roster.scrollIntoView({block:'nearest'});throw e}
+   const mode=title.value.trim()?'direct':chooseTopic.value
+   await submit('company',{op:'start',teams,cover:cover.checked,ids:teams.map(t=>t.person),mode,selection:chooseTopic.value,focus:focus.value,account:account.value,handles:Object.fromEntries(Object.entries(handles).map(([key,node])=>[key,node.value])),guide:guide.value,title:title.value.trim()||'소재 조사 중',source:src.value,urls:['','','']})
+   open()
+  }
+ }
+ function operations(body,p){
+  const f=p.flow
+  const waiting=(f.ideas&&!f.selected)||(f.research&&f.research.status!=='완료')
+  const picking=f.options&&!f.selected
+  const jobs=Object.entries(f).filter(([,v])=>v?.id&&v?.status)
+  const names={ideas:'소재 발굴',research:'출처 조사',instagram:'인스타 운영',metrics:'인스타 성과',summary:'경영실 결산'}
+  const label=k=>names[k]||(k.startsWith('after')?'게시 성과':'채널 운영')
+  if(picking){
+   put(body,'strong','제작할 소재를 선택하세요.')
+   f.options.forEach((v,choice)=>{
+    const item=put(body,'div','','hStep')
+    put(item,'h4',v.title);put(item,'p',v.reason)
+    const link=put(item,'a','근거 확인');link.href=v.url;link.target='_blank';link.rel='noopener noreferrer'
+    action(item,'이 소재로 제작',async()=>{await submit('company',{op:'pick',id:p.id,request:f.ideas.id,choice});open()},true)
+   })
+  }else if(waiting){
+   const j=f.research||f.ideas
+   put(body,'strong',j.name+' · '+(f.selected?'출처 조사':f.ideas?'소재 발굴':'출처 조사')+' · '+j.status,'hNext')
+   put(body,'p','외부 직원이 업무함을 확인하면 이어집니다. 이 창을 닫아도 요청은 남아요.')
+  }
+  const panel=fold(body,p.posted?'채널별 성과와 경영실 결산':'직원별 운영 현황')
+  for(const [kind,j] of jobs){
+   const title=j.channels?.map(k=>({naver:'네이버',google:'구글'})[k]).join('·')
+   const detail=fold(j.issue?body:panel,j.name+' · '+(title||'')+' '+label(kind)+' · '+j.status)
+   if(j.issue){detail.open=true;put(detail,'p',j.issue)}
+   if(j.status==='업무함 대기'){
+    const person=members().find(a=>a.id===j.to)
+    put(detail,'p','요청 후 '+Math.max(0,Math.floor((state.now-j.time)/60000))+'분'+(person&&replyPeriod(person)?' · 업무함 확인 주기 '+replyPeriod(person)+'분':''))
+   }
+   if(j.text)put(detail,'pre',j.text)
+   if(kind==='research'&&p.source)put(detail,'pre',p.source)
+   if(kind==='ideas'&&f.selected)put(detail,'p',f.selected.title+' · '+f.selected.reason)
+   if(['업무함 대기','확인 필요'].includes(j.status)&&!p.approved){
+    const who=choose(detail,'조사 담당',members().filter(a=>!cli(a)),j.to)
+    action(detail,'다시 요청',async()=>{await submit('company',{op:'rerun',id:p.id,kind,person:who.value,request:j.id});open()})
+    if(kind==='research'){
+     const manual=fold(detail,'조사 자료 직접 보완')
+     const source=input(manual,'조사일(YYYY.MM.DD) · 수치 · https 원문 주소',5000,true)
+     action(manual,'이 자료로 이어서 제작',async()=>{await submit('company',{op:'supply',id:p.id,kind,request:j.id,source:source.value});open()})
+    }
+    if(kind==='instagram'||j.channels)action(detail,'채널 사전 조사 생략',async()=>{await submit('company',{op:'omit',id:p.id,kind,request:j.id});open()})
+   }
+  }
+
+  if(waiting)action(panel,'프로젝트 중지',async()=>{if(confirm('대기 중인 요청을 취소하고 보관할까요?')){await submit('company',{op:'archive',id:p.id,cancel:true});open()}})
+  return waiting
+ }
+
+ function artwork(box,t,p){
+  if(!t.cardKey&&!t.slides)return
+  const gallery=put(box,'div','','cardGallery')
+  for(let i=0;i<5;i++){
+   const frame=put(gallery,'div','')
+   const a=put(frame,'a','')
+   a.download='IT-'+(i+1)+(t.cardKey?'':'.png')
+   const img=put(a,'img','')
+   img.alt='인스타 카드 '+(i+1)
+   if(t.cardKey)img.src=a.href='/api/card?key='+t.cardKey+'_'+i
+   else{
+    const draw=()=>{if(img.isConnected)img.src=a.href=cardPNG(t.slides[i],i,p)}
+    if(document.fonts)document.fonts.ready.then(draw);else draw()
+   }
+   put(a,'span',(i+1)+'장 저장')
+  }
+ }
+ function cardPNG(slide,i,p){
+  const c=document.createElement('canvas');c.width=1080;c.height=1350
+  const g=c.getContext('2d'),dark=i===0||i===4,ink=dark?'#ffffff':'#132446',accent=dark?'#80f2d0':'#1c53d0'
+  g.fillStyle=dark?'#10234c':'#f2f6ff';g.fillRect(0,0,1080,1350)
+  function write(text,y,size,color,maxLines){
+   let lines=[]
+   for(;size>20;size-=2){
+    g.font='700 '+size+'px Pretendard, sans-serif'
+    lines=['']
+    for(const ch of text){
+     if(g.measureText(lines.at(-1)+ch).width>900)lines.push('')
+     lines[lines.length-1]+=ch
+    }
+    if(lines.length<=maxLines&&!(lines.length>1&&lines.at(-1).trim().length<4&&size>32))break
+   }
+   g.fillStyle=color
+   lines.forEach((v,n)=>g.fillText(v.trim(),85,y+n*size*1.28))
+  }
+  const ad=p.urls.some(Boolean)?'제휴 링크 포함 · 구매 시 수수료를 받을 수 있습니다':''
+  write(ad,60,30,ink,1)
+  write(['구매 가이드','핵심 사양','가격 비교','사용 전 확인','추천 대상'][i]+'     /     0'+(i+1)+'     05',150,36,accent,1)
+  g.save();g.translate(540,416);g.rotate(-.3+i*.22)
+  for(let k=0;k<5;k++){
+   g.strokeStyle=accent;g.lineWidth=8;g.globalAlpha=.25+.15*k
+   g.beginPath();g.ellipse(0,0,315-25*k,84+15*k,k*.3,0,2*Math.PI);g.stroke()
+  }
+  g.restore()
+  write(slide.title,758,78,ink,2)
+  write(slide.copy,990,48,ink,5)
+  write((p.flow.account?'@'+p.flow.account+'    ·    ':'')+'AI 활용 카드뉴스',1290,29,accent,1)
+  return c.toDataURL('image/png')
+ }
+ function project(body){
+  if(!active()){
+   setup(body)
+   if(state.reports?.length){
+    const archive=fold(body,'지난 프로젝트')
+    for(const report of state.reports){
+     const item=put(archive,'details','')
+     put(item,'summary',report.title+' · '+(report.posted?'게시 완료':'중지'))
+     if(report.amounts)put(item,'p','수익 합계 '+report.amounts.reduce((a,b)=>a+b,0).toLocaleString()+'원')
+     if(report.flow?.summary?.text)put(item,'pre',report.flow.summary.text)
+     for(const t of report.steps)if(t.text){put(item,'h4',t.name);put(item,'pre',t.output||t.text);if(t===report.steps[3])artwork(item,t,report)}
+    }
+   }
+   return
+  }
+  const p=state.pilot
+  put(body,'h3',p.title)
+  put(body,'p',(p.posted?'게시까지 총 ':'시작 후 ')+Math.max(0,Math.ceil(((p.posted||state.now)-p.started)/60000))+'분 · '+p.steps.filter(t=>t.status==='완료').length+' / 6 완료')
+  showOwners(body,p.steps.map(t=>t.id))
+  if(p.flow&&operations(body,p))return
+  const pending=p.steps.filter(t=>t.status==='확인 필요')
+  if(p.steps[0].crew){
+   const ready=p.steps.every(t=>t.status==='완료')
+   const working=p.steps.filter(t=>t.status!=='완료'&&t.status!=='대기')
+   const next=p.posted?(p.flow?.summary?.text?'경영실 결산 완료':p.flow?'게시 완료 · 성과 확인 중':'게시 완료'):p.approved?'승인 완료 · 세 채널에 직접 게시해 주세요.':pending.length?'확인 필요 · '+pending.map(t=>t.name).join(', '):ready?'원고를 확인하고 승인해 주세요.':working.length===1?working[0].name+' · '+working[0].status:working.length+'개 작업 진행 중'
+   put(body,'strong',next,'hNext')
+   const progress=put(body,'progress','');progress.max=p.steps.length;progress.value=p.steps.filter(t=>t.status==='완료').length;progress.setAttribute('aria-label','완료 단계')
+   const results=fold(body,ready?'원고와 검수 결과':'단계별 진행 상황')
+   const manage=fold(body,'프로젝트 관리')
+   put(manage,'p','대체 배정 '+(p.backups?.length?'켜짐':'꺼짐'))
+   for(const r of (p.returns||[]).slice(-4))put(manage,'p',r.by+' 반려 · '+steps[r.index]+' · '+r.why)
+   for(const [i,url] of p.urls.entries())if(url)put(results,'pre',partners[i]+' · '+url)
+   if(!p.approved&&ready){
+    if(p.flow){
+     const links=fold(body,'제휴 링크 추가 · 변경')
+     const fields=partners.map((name,i)=>{const el=input(links,name,300);el.value=p.urls[i];return el})
+     put(links,'p','실제 발급받은 링크만 입력하세요. 세 채널의 고지와 링크가 바뀌며 검수와 보고를 다시 요청합니다.')
+     action(links,'반영 후 재검수',async()=>{await submit('company',{op:'links',id:p.id,version:p.version,urls:fields.map(el=>el.value.trim())});open()})
+     results.before(links)
+    }
+    put(results,'p','출처, 가격 기준일, 제휴 고지와 AI 표시를 확인하세요. 승인은 게시와 별개입니다.')
+    action(results,'최종 승인',async()=>{
+     if(!confirm('세 채널의 최종 원고를 확인하고 승인할까요?'))return
+     await submit('company',{op:'approve',id:p.id,version:p.version});open()
+    },true)
+   }
+   let url,repeat
+   if(p.flow&&p.approved&&!p.posted){
+    const after=fold(body,'게시 후 자동화')
+    url=input(after,'인스타 게시물 URL (선택)',300)
+    const line=put(after,'label','','hCover')
+    repeat=put(line,'input','');repeat.type='checkbox'
+    put(line,'span','결산 완료 후 다음 프로젝트 1건 자동 시작')
+    put(after,'small','현재 프로젝트를 보관하고 같은 팀이 새 소재를 조사합니다. 구독 사용량이 추가됩니다. 다음 글도 최종 승인이 필요합니다.')
+   }
+   if(p.flow?.repeat)action(body,'다음 프로젝트 자동 시작 취소',async()=>{await submit('company',{op:'stop-repeat',id:p.id});open()})
+   if(p.flow?.repeatError)put(body,'p',p.flow.repeatError)
+   if(p.approved&&!p.posted)action(body,p.flow?'게시 완료 · 성과 분석 요청':'직접 게시 완료 기록',async()=>{
+    if(!confirm('각 채널에 링크를 넣고 모두 게시했나요?'))return
+    await submit('company',{op:'posted',id:p.id,postUrl:url?.value,repeat:!!repeat?.checked});open()
+   },true)
+   if(p.posted){
+    const sales=put(body,'details','')
+    put(sales,'summary','수익 기록 · '+(p.amounts||[]).reduce((a,b)=>a+b,0).toLocaleString()+'원')
+    const amounts=partners.map((label,i)=>{
+     const f=input(sales,label+' (원)',10);f.type='number';f.min=0;f.value=p.amounts?.[i]||0;return f
+    })
+    action(sales,'수익 저장',async()=>{await submit('company',{op:'sales',id:p.id,amounts:amounts.map(f=>Number(f.value))});open()})
+   }
+   body.append(manage)
+   results.id='hResults'
+   action(manage,p.posted?'보관하기':'프로젝트 중지',async()=>{
+    if(!confirm(p.flow&&Object.values(p.flow).some(j=>j?.status==='업무함 대기')?'대기 중인 요청과 다음 자동 시작을 취소하고 보관할까요?':'이 프로젝트를 닫고 결과를 보관할까요?'))return
+    await submit('company',{op:'archive',id:p.id,cancel:!p.posted});open()
+   })
+  }
+  if(!p.steps[0].crew)action(body,'기존 프로젝트 관리',()=>window.openRevenue?window.openRevenue():location.assign('/office.html?legacy=1'))
+  if(!p.steps[0].crew){put(body,'p','기존 단독 프로젝트입니다. 완료·보관한 뒤 협업 프로젝트를 시작할 수 있어요.');return}
+  const list=$('hResults')
+  for(const [i,t] of p.steps.entries()){
+   const box=put(t.status==='확인 필요'?body:list,'details','','hStep')
+   if(t.status==='확인 필요'){list.before(box);box.open=true}
+   const work=state.huddle.messages.find(m=>m.id===t.request)
+   put(box,'summary',t.name+' · '+t.status+(work?' · '+work.recipient:''))
+   if(work?.covered)put(box,'p',work.covered+' 대신 '+work.recipient+'에게 전달')
+   if(t.issue)put(box,'pre',t.issue)
+   if(i===3){
+    if(t.cardKey)put(box,'p','직접 첨부한 이미지입니다. 승인 전 5장의 문구와 AI 표시, 광고 고지를 확인하세요.')
+    artwork(box,t,p)
+   }
+   if(t.output){
+    const output=put(box,'pre',t.output)
+    if(p.approved&&i>=1&&i<=3)action(box,'게시용 문구 복사',async()=>{
+     try{await navigator.clipboard.writeText(t.output);put(box,'small','복사했어요.')}
+     catch{const range=document.createRange();range.selectNodeContents(output);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);put(box,'small','선택한 내용을 복사하세요.')}
+    })
+   }
+   const history=fold(box,'담당자와 작업 기록')
+   put(history,'p',state.workRules[i])
+   put(history,'p',['초안','교차 검토','책임자 확인'].map((phase,k)=>phase+' · '+name(t.authors?.[phase]||[t.crew.writer,t.crew.reviewer,t.id][k])).join('\n'))
+   for(const [label,value] of [['초안',t.first],['검토',t.review],['수정 요청',t.changes]])if(value){put(history,'h4',label);put(history,'pre',value)}
+   if(!p.approved){
+    const options=put(box,'details','')
+    put(options,'summary','수정 · 담당자 변경')
+    if(i<=3&&t.status!=='대기'){
+     const reason=input(options,'수정 지시',1200,true)
+     action(options,'담당 팀에 반려',async()=>{
+      if(!reason.value.trim())throw Error('수정할 내용을 입력하세요.')
+      if(!confirm('이 단계와 관련된 후속 결과를 다시 작성할까요?'))return
+      await submit('room-return',{project:p.id,index:i,request:t.request,reason:reason.value});open()
+     })
+    }
+    const source=i===0?input(options,'조사 자료 보완',5000,true):null
+    if(source)source.value=p.source
+    const read=assign(options,i,t)
+    action(options,'재배정하고 다시 요청',async()=>{
+     const cfg=read()
+     if(!confirm('이 단계와 후속 결과를 다시 작성할까요?'))return
+     await submit('company',{op:'retry',id:p.id,index:i,source:source?.value,...cfg});open()
+    })
+   }
+  }
+  const approve=list.querySelector(':scope > button.primary')
+  if(approve)list.append(approve)
+ }
+ function discuss(body){
+  put(body,'p','받는 직원에게만 질문을 전달합니다. 대표는 모든 협업 대화를 볼 수 있어요. 예약 직원은 다음 업무함 확인 때 읽습니다.')
+  const to=choose(body,'직원에게 질문 또는 업무 요청',members())
+  const msg=input(body,'내용',1400,true)
+  const reference=put(body,'small','')
+  let thread=''
+  action(body,'업무함으로 보내기',async()=>{
+   if(!to.value||!msg.value.trim())throw Error('받는 직원과 내용을 확인하세요.')
+   await submit('room-ask',{to:to.value,text:msg.value,thread});msg.value='';thread='';reference.textContent='전달했어요.'
+  },true)
+  const feed=put(body,'div','','hFeed')
+  const paint=()=>{
+   const items=state.huddle.messages
+   const key=JSON.stringify(items.map(m=>[m.id,m.status,m.answered]))
+   if(feed.dataset.key===key)return
+   feed.dataset.key=key
+   const expanded=new Set([...feed.querySelectorAll('details[open]')].map(d=>d.dataset.id))
+   feed.replaceChildren()
+   if(!items.length)put(feed,'p','협업 요청과 답장이 여기에 쌓입니다.')
+   for(const m of items.slice().reverse()){
+    const box=put(feed,'details','','hStep')
+    box.dataset.id=m.id;box.open=expanded.has(m.id)
+    put(box,'summary',m.by+' → '+m.recipient+' · '+m.status)
+    if(m.covered)put(box,'p',m.covered+' 미접속 · 대체 배정')
+    put(box,'small',new Date(m.time).toLocaleString('ko-KR')+(m.phase?' · 프로젝트 자동 배정':''))
+    put(box,'pre',m.body)
+    if(m.consulted)put(box,'pre','동료 답변 · '+m.consulted)
+    if(m.reply){put(box,'h4',m.recipient+'의 답장');put(box,'pre',m.reply)}
+    action(box,'이 대화 이어서 질문',()=>{thread=m.id;to.value=m.to;reference.textContent='참고 대화 · '+m.body.slice(0,38);msg.focus()})
+    if(!m.project&&!m.parent&&['대기','작성 중','질문 중'].includes(m.status))action(box,'요청 취소',async()=>{await submit('room-stop',{id:m.id});paint()})
+   }
+  }
+  paint();feed.update=paint
+ }
+ function open(){
+  if(!state?.huddle)return
+  show('협업실','<div id="hRoom"><div id="hBody"></div></div>')
+  const body=$('hBody')
+  modal.scrollTop=0
+  if(state.off){
+   put(body,'p','현재 퇴근 상태입니다. 출근하면 업무를 다시 받을 수 있어요.')
+   action(body,'출근하기',async()=>{await submit('company',{op:'shift',off:false});open()},true)
+   body.dataset.project='off'
+   return
+  }
+  project(body)
+  body.dataset.project=JSON.stringify(state.pilot||null)
+  const chat=fold($('hRoom'),'직원 간 대화')
+  chat.ontoggle=()=>{if(chat.open&&!chat.querySelector('.hFeed'))discuss(chat)}
+ }
+ window.openHuddle=open
+ window.syncHuddle=()=>{
+  if(!state?.huddle)return
+  const body=$('hBody')
+  if(body&&modal.open&&body.dataset.project&&body.dataset.project!==(state.off?'off':JSON.stringify(state.pilot||null))){
+   if(!body.querySelector('details[open],input:focus,textarea:focus,select:focus')){
+    const pos=modal.scrollTop;body.replaceChildren();if(state.off||body.dataset.project==='off')open();else{project(body);body.dataset.project=JSON.stringify(state.pilot||null)}modal.scrollTop=pos
+   }else if(!body.querySelector('.pendingChanges')){
+    const notice=action(body,'진행 상황 업데이트 보기',()=>open());notice.className='pendingChanges';body.prepend(notice)
+   }
+  }
+  const feed=document.querySelector('#hRoom .hFeed')
+  if(feed&&modal.open)feed.update?.()
+ }
+})()

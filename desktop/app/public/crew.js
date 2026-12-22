@@ -1,0 +1,272 @@
+function staffRank(a){
+ const previous=state.org||{}
+ const initialAgents=team.filter(a=>a.kind==='guest')
+ const gem=initialAgents.find(a=>a.provider==='agy'&&/neon/.test(a.config?.model))||initialAgents.find(a=>a.provider==='agy')
+ const gpt=initialAgents.find(a=>a.provider==='codex')
+ return previous[a.id]?.rank||(a.kind!=='guest'?'직원':a===gem&&!Object.values(previous).some(t=>t.rank==='총괄이사')?'총괄이사':a===gpt&&!Object.values(previous).some(t=>t.rank==='운영이사')?'운영이사':!['codex','agy'].includes(a.provider)&&!a.chatVersion?'팀장':'직원')
+}
+// One settings form shared by the directory, company menu and office.
+const workAreas=[4,1,2,6]
+function seatStatus(a){
+ const name=a.kind==='chief'?'대표':a.name
+ const stateName=a.kind==='chief'?'사장실':state.off?'퇴근':a.kind==='guest'&&!connected(a)?'접속 대기':duty(a)
+ const tone=a.kind==='chief'?'chief':state.off||a.kind==='guest'&&!connected(a)?'off':status(a)
+ return {tone,stateName,title:name+' · '+(a.channel||a.role||'')+' · '+stateName}
+}
+function namePlate(a,i){
+ const {tone,stateName,title}=seatStatus(a)
+ const lead=staffRank(a)==='팀장',pod=teamSeats[i]
+ const parent=team.find(t=>t.id===state.org?.[a.id]?.parent)
+ const auto=pod&&!lead&&!parent
+ const reports=lead?team.filter(t=>state.org?.[t.id]?.parent===a.id).map(t=>t.name):[]
+ const badge=lead?'<em>팀장'+(reports.length?' '+reports.length:'')+'</em>':auto?'<em>자동 배치</em>':''
+ const nearby=lead&&pod?pod.members.map(j=>visibleTeam[j]).filter(t=>!state.org?.[t.id]?.parent).map(t=>t.name):[]
+ const info=lead?' · 직속 직원 '+(reports.join(', ')||'없음')+(nearby.length?' · 자동 배치 '+nearby.join(', '):''):parent?' · '+parent.name+' 직속':auto?' · '+visibleTeam[pod.lead].name+' 아래 자동 배치 (직속 미지정)':''
+ const tint=pod?' style="--team-color:'+pod.tint+'"':''
+ const role=a.kind==='chief'?'사장실':a.channel||a.role||kindLabel(a)
+ return '<button class="seat '+(lead?'teamHead ':'')+(jobFor(a)?'working ':'')+(dm===a.id?'chosen':'')+'"'+tint+' data-i="'+i+'" aria-label="'+esc((lead?'팀장 · ':'')+title+info)+'" title="'+esc((lead?'팀장 · ':'')+title+info)+'"><span><i class="signal '+esc(tone)+'" title="'+esc(stateName)+'"></i>'+badge+'<b>'+esc(a.name)+'</b>'+(lead&&role==='팀장'?'':'<small>'+esc(role)+'</small>')+'</span></button>'
+}
+function suggestArea(a,rank,role){
+ if(devMode)return /디자인|UX|UI/i.test(role)?6:/검토|QA|품질|테스트/i.test(role)?4:/기획|PM/i.test(role)?1:2
+ const n=a.initialName||a.name
+ if(rank.endsWith('이사'))return 4
+ if(rank==='팀장'&&a.channel)return a.channel==='인스타그램'?6:2
+ const task=state.pilot&&!state.pilot.archived?state.pilot.steps.findIndex(t=>t.id===a.id):-1
+ if(task>=0)return [1,2,2,6,4,4][task]
+ if(/인스타|카드뉴스|SNS|디자인|비주얼|이미지/i.test(role))return 6
+ if(/블로그|SEO|네이버|에디터|집필/i.test(role))return 2
+ if(/검토|검수|정산|수익|품질/.test(role))return 4
+ if(/조사|소싱|상품|리서치/.test(role))return 1
+ if(/총괄|운영|비서|일정/.test(role))return 4
+ if(/버드|bird/i.test(n))return 2
+ if(/gemini|제미나이/i.test(n))return 2
+ if(/muse|뮤즈|박춘수/i.test(n))return 6
+ if(/pickle|피클|병민/i.test(n))return 1
+ return a.level
+}
+function staffHub(focusId){
+ if(!state)return
+ show('직원 관리','<form id="crew"><div class="crewTools"><input type="search" placeholder="이름, 역할, 부서 검색" aria-label="조직원 검색"><button type="button" id="suggestArea">추천 배치</button><button type="button" id="addCrew">＋ 직원</button></div><div class="clockRow"><div id="crewSummary"></div><button type="button" id="crewClock">일괄 출근</button></div><div id="crewClockNote" role="status"></div><div id="crewList"></div><details id="crewMore"><summary>팀 설정과 연결 관리</summary><label>업무 기본 팀장<select id="defaultLeader"></select></label><div id="localConnections"></div></details><div class="crewFoot"><span id="crewNotice" role="status"></span><button class="primary">변경 저장</button></div></form>')
+ const form=$('crew'),note=$('crewNotice'),box=$('crewList'),lead=$('defaultLeader'),search=form.querySelector('[type=search]')
+ const rows=[],ranks=['총괄이사','운영이사','팀장','직원']
+ const previous=state.org||{}
+ const guess=staffRank
+ let old=new Map(),dirty=false
+ try{old=new Map(JSON.parse(localStorage.getItem('settalk-display-names-v1:'+state.officeCode)||'[]'))}catch{}
+ const setDirty=()=>{dirty=true;note.textContent='저장 전 변경 사항이 있어요.'}
+ const leave=fn=>()=>{if(!dirty||confirm('변경 사항을 저장하지 않고 이동할까요?'))fn()}
+ const button=(el,t,fn)=>{const b=put(el,'button',t);b.type='button';b.onclick=leave(fn);return b}
+ if(admin())button($('addCrew').parentElement,'AI 연결',()=>add())
+ $('addCrew').onclick=leave(()=>hireStaff())
+ memberOptions(lead,0,'업무마다 선택');lead.value=state.leader||''
+ for(const a of [...apiSeats,...instantSeats()])button($('localConnections'),a.name+' · 연결 관리',engineMenu)
+ if(state.pending.length)button($('localConnections'),'초대 대기 '+state.pending.length+'명 관리',()=>add())
+ const make=(el,t,tag='input')=>{const label=put(el,'label',t);const f=put(label,tag,'');return f}
+ for(const a of [...team].sort((a,b)=>ranks.indexOf(guess(a))-ranks.indexOf(guess(b)))){
+  const card=put(box,'details','','crewCard'),top=put(card,'summary','')
+  const avatar=put(top,'img','');avatar.src=staffImage(a);avatar.alt='';avatar.dataset.staffPortrait=a.id
+  const txt=put(top,'div',''),head=put(txt,'strong',''),sub=put(txt,'small','')
+  if(replyPeriod(a)){
+   const note=put(txt,'small','','replyAge')
+   note.dataset.replyAge=a.id
+  }
+  const signal=put(top,'span','','personState')
+  signal.dataset.staffState=a.id
+  const body=put(card,'div','','crewBody'),grid=put(body,'div','','crewGrid')
+  if(admin()&&['browser','dot'].includes(a.provider))portraitPicker(body,async portrait=>{
+   await api('portrait',{id:a.id,portrait});avatar.src=portrait;await refresh()
+  })
+  const name=make(grid,'이름'),role=make(grid,a.channel?'세부 역할':'역할'),level=make(grid,'부서','select'),rank=make(grid,'직급','select')
+  name.value=old.get(a.id)||a.name;name.maxLength=10;role.value=a.role;role.maxLength=40
+  name.required=role.required=true
+  name.oninvalid=role.oninvalid=()=>{card.open=true}
+  if(name.value!==a.name)setDirty()
+  for(const n of workAreas)level.add(new Option(levels[n],n,false,n===a.level))
+  for(const r of ranks)rank.add(new Option(r,r,false,r===guess(a)))
+  const parent=make(grid,'직속 상급자','select')
+  const source=put(grid,'div','','crewSource');put(source,'small','연결');put(source,'strong',kindLabel(a))
+  const mandate=state.huddle?.staff.find(person=>person.id===a.id)?.mandate
+  if(mandate){
+   const duty=put(body,'div','','crewSource')
+   put(duty,'strong',devMode?'개발 담당':'수익 파이프라인 담당')
+   put(duty,'small',mandate)
+  }
+  const guide=make(body,'업무 지침 (선택)','textarea');guide.maxLength=120;guide.value=previous[a.id]?.guide||'';guide.rows=2
+  const pref=isDesktopPC&&a.kind==='guest'&&['agy','codex'].includes(a.provider)
+   ?seatModelPicker(put(body,'div',''),a,card)
+   :a.config&&a.catalog?.length?controls(put(body,'div','','crewGrid'),{...a,name:a.provider==='agy'?'Gemini':a.provider==='codex'?'GPT':a.name}):null
+  const actions=put(body,'div','','crewActions')
+  if(a.kind==='guest'&&['codex','agy'].includes(a.provider)&&!connected(a))button(actions,'이 PC에서 연결',()=>connectHire(a))
+  if(isDesktopPC&&a.kind==='guest'&&['browser','dot'].includes(a.provider))button(actions,'업무함 재연결',async()=>{
+   try{
+    const base=devMode?location.origin:(await localAction('devices')).origin||location.origin
+    if(!confirm(a.name+' 전용 링크를 재발급할까요? 이전 링크는 만료됩니다.'+(base===location.origin?' 이 PC에서만 열립니다.':'')))return
+    const data=await api('relink',{id:a.id,expectedOffice:state.officeCode})
+    hireResult({...a,...data})
+   }catch(e){note.textContent=e.message}
+  })
+  if(a.kind==='guest')button(actions,'대화',()=>openChat(a.id))
+  if(a.kind==='guest'&&!a.config)button(actions,'업무함 확인',()=>window.crewInbox?window.crewInbox(a):automatic(a))
+  button(actions,'내보내기',async()=>{
+   if(!confirm(a.name+' 직원을 내보낼까요?'))return
+   try{await api('remove',{id:a.id});await refresh();staffHub()}catch(e){note.textContent=e.message}
+  }).className='kick'
+  const x={a,card,head,sub,name,role,level,rank,parent,guide,pref}
+  rows.push(x)
+  if(focusId===a.id)card.open=true
+ }
+ function sync(first=false){
+  for(const x of rows){
+   const {a,rank,parent}=x
+   const oldValue=first?previous[a.id]?.parent:parent.value
+   parent.replaceChildren(new Option('대표 직속',''))
+   for(const y of rows)if(x!==y&&(rank.value==='직원'&&y.rank.value==='팀장'||!rank.value.endsWith('이사')&&y.rank.value.endsWith('이사')))parent.add(new Option(y.name.value,y.a.id))
+   if([...parent.options].some(o=>o.value===oldValue))parent.value=oldValue
+   parent.disabled=rank.value.endsWith('이사')
+   x.head.textContent=x.name.value+' · '+(x.a.channel||x.role.value)
+   x.sub.textContent=[levels[x.level.value],rank.value===x.role.value?'':rank.value,parent.value?parent.selectedOptions[0].text+' 직속':'',x.pref?.()?.model].filter(Boolean).join('  ·  ')
+   if(rank.value==='팀장'){
+    const direct=rows.filter(y=>(first?previous[y.a.id]?.parent:y.parent.value)===a.id)
+    x.sub.textContent+=' · 직속 직원 '+(direct.map(y=>y.name.value).join(', ')||'없음')
+   }
+   const option=[...lead.options].find(o=>o.value===a.id)
+   if(option)option.text=x.name.value+' · '+(x.a.channel||x.role.value)
+  }
+ }
+ sync(true);updateCrewState()
+ form.oninput=e=>{if(e.target!==search){setDirty();sync()}}
+ form.onchange=e=>{
+  const child=rows.find(x=>x.parent===e.target&&x.rank.value==='직원')
+  const boss=child&&rows.find(y=>y.a.id===child.parent.value&&y.rank.value==='팀장')
+  if(boss){child.level.value=boss.level.value;note.textContent='팀장과 같은 부서에 배치했어요. 부서를 따로 바꿀 수도 있어요.'}
+  if(e.target!==search)sync()
+ }
+ search.oninput=()=>{const q=search.value.trim().toLowerCase();for(const x of rows)x.card.hidden=!(x.head.textContent+' '+x.sub.textContent).toLowerCase().includes(q)}
+ $('suggestArea').onclick=()=>{
+  let n=0
+  const proposed=new Map(rows.map(x=>[x.a.id,suggestArea(x.a,x.rank.value,x.role.value)]))
+  const leads=new Set(rows.filter(x=>x.rank.value==='팀장').map(x=>x.a.id))
+  for(const x of rows){const to=proposed.get(leads.has(x.parent.value)?x.parent.value:x.a.id);if(+x.level.value!==to){x.level.value=to;n++}}
+  sync();if(n)setDirty();note.textContent=n?n+'명 배치 변경 · 저장하면 적용돼요.':'현재 배치가 추천과 같아요.'
+  search.value='';search.oninput()
+ }
+ if(!rows.length){put(box,'p','직원을 추가하면 여기에 표시돼요.');form.querySelector('.crewFoot').hidden=true}
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const save=form.querySelector('.primary')
+  if(save.disabled)return
+  const org={},people=[],names=new Set(),bosses=new Set()
+  try{
+   if(!$('lookup').hidden)throw Error('연결을 확인한 뒤 다시 시도하세요.')
+   for(const x of rows){
+    const {a,name,rank,role,guide,parent,level,pref}=x
+    const v=name.value.trim().normalize('NFC'),k=v.toLowerCase()
+    if(!v||names.has(k)||!role.value.trim()||rank.value.endsWith('이사')&&bosses.has(rank.value)){
+     x.card.hidden=false;x.card.open=true;name.focus()
+     throw Error(!v||!role.value.trim()?'이름과 역할을 입력하세요.':names.has(k)?'중복된 이름이에요.':rank.value+'는 한 명만 지정하세요.')
+    }
+    names.add(k);bosses.add(rank.value)
+    people.push({id:a.id,previous:a.name,name:v,level:+level.value,role:role.value.trim(),config:pref?.()})
+    org[a.id]={rank:rank.value,guide:guide.value.trim(),parent:parent.value}
+   }
+   save.disabled=true
+   await api('board',{action:'staff',people,leader:lead.value,org,staffVersion:stateAtOpen})
+   localStorage.removeItem('settalk-display-names-v1:'+state.officeCode)
+   await refresh();layout='';render();if(form.isConnected)modal.close()
+  }catch(ex){note.textContent=ex.message;save.disabled=false}
+ }
+ const stateAtOpen=state.staffVersion||0
+ if(focusId&&typeof focusId==='string')rows.find(x=>x.a.id===focusId)?.card.scrollIntoView({block:'center'})
+}
+function updateCrewState(){
+ for(const img of document.querySelectorAll('[data-staff-portrait]')){const member=team.find(a=>a.id===img.dataset.staffPortrait);if(member){const src=staffImage(member);if(img.getAttribute('src')!==src)img.src=src}}
+ crewClock.paint()
+ if($('crew'))paintReplies()
+ for(const el of document.querySelectorAll('[data-staff-state]')){
+  const a=team.find(t=>t.id===el.dataset.staffState)
+  if(!a)continue
+  const {tone,stateName}=seatStatus(a)
+  el.replaceChildren();put(el,'i','','signal '+tone);put(el,'small',crewClock.label(a)||stateName)
+ }
+}
+
+
+// The Windows host reports subscription readiness per office, independently of remote presence.
+const crewClock=(()=>{
+ const host=window.chrome?.webview, readiness=new Map(),transfers=new Map(),queued=new Set()
+ let busy=false,error='',officeCode=''
+ host?.addEventListener('message',e=>{
+  const [room,k,status]=String(e.data).split('|')
+  if(['codex','agy'].includes(k)&&status&&!status.includes(':'))readiness.set(room+k,status)
+ })
+ const local=a=>['codex','agy'].includes(a.provider)
+ const eligible=a=>a.kind==='guest'&&(local(a)||(!a.chatVersion&&['dot','browser'].includes(a.provider)))
+ const pending=a=>transfers.get(a.id)>Date.now()
+ const ready=a=>['로그인 확인됨','이 기기에서 실행 중'].includes(readiness.get(state.officeCode+a.provider))
+ function label(a){
+  if(connected(a)||state.off)return ''
+  if(queued.has(a.id))return '업무함 대기'
+  if(pending(a))return '연결 중'
+  if(transfers.has(a.id))return '재시도 필요'
+  return ''
+ }
+ function paint(){
+  const button=$('crewClock')
+  if(!button||!state)return
+  if(officeCode!==state.officeCode){officeCode=state.officeCode;transfers.clear();queued.clear();error=''}
+  if(!busy&&state.attendanceIds){queued.clear();for(const id of state.attendanceIds)queued.add(id)}
+  const offline=team.filter(a=>eligible(a)&&!connected(a))
+  for(const a of team)if(connected(a)||state.off){transfers.delete(a.id);queued.delete(a.id)}
+  const pcs=offline.filter(local),waiting=offline.filter(a=>queued.has(a.id)).length
+  const moving=pcs.filter(pending).length
+  const failed=pcs.filter(a=>transfers.has(a.id)&&!pending(a)).length
+  const native=isDesktopPC
+  const info=[]
+  if(pcs.length)info.push(native?'구독 직원 '+pcs.length+'명을 이 PC에서 연결해요.':'구독 직원은 셋톡 Windows 앱에서 연결하세요.')
+  if(moving)info.push(moving+'명 연결 중')
+  if(failed)info.push(failed+'명 응답 없음 · AI 부르기에서 로그인 확인 후 다시 시도하세요.')
+  if(offline.length>pcs.length)info.push((waiting?'업무함 대기 '+waiting+'명. ':'외부 직원에게 출근 요청을 남겨요. ')+'외부 앱에서 업무함을 열면 접속돼요.')
+  if(error)info.push(error)
+  $('crewClockNote').textContent=info.join(' ')
+  $('crewSummary').textContent=$('lookup').hidden?'등록 '+team.length+'명 · 접속 '+team.filter(connected).length+'명 · 초대 대기 '+state.pending.length+'명':'조회 실패 · 마지막으로 확인한 명단'
+  button.disabled=busy||!$('lookup').hidden||(!state.off&&!offline.some(a=>local(a)?native&&!pending(a):!queued.has(a.id)))
+  button.textContent=busy?'출근 요청 중…':!offline.length&&!state.off?'출근 완료':moving?'연결 확인 중':failed?'다시 출근':'일괄 출근'
+  button.onclick=start
+ }
+ async function start(){
+  if(busy)return
+  busy=true;error='';paint()
+  const expectedOffice=state.officeCode
+  try{
+   await refresh()
+   if(!$('lookup').hidden||expectedOffice!==state.officeCode)throw Error('사무실을 다시 확인하세요.')
+   if(state.off){
+    await api('company',{op:'shift',off:false,expectedOffice});await refresh()
+    await new Promise(resolve=>setTimeout(resolve,2000));await refresh()
+    if(state.off)throw Error('회사 출근 상태를 확인하세요.')
+   }
+   const targets=team.filter(a=>eligible(a)&&!connected(a))
+   const ids=targets.filter(a=>!local(a)&&!queued.has(a.id)).map(a=>a.id)
+   if(ids.length)try{
+    const result=await api('clock-external',{ids,expectedOffice})
+    for(const id of result.ids)queued.add(id)
+   }catch(e){error=e.message}
+   if(isDesktopPC)for(const provider of new Set(targets.filter(local).map(a=>a.provider))){
+    try{
+     await pcCall('check',{provider})
+     for(const a of targets.filter(a=>a.provider===provider&&!pending(a))){
+      if(state.officeCode!==expectedOffice)throw Error('사무실이 바뀌었어요.')
+      if(!(await pcCall('resume',{provider,id:a.id})).ok){
+       const pair=await api('pair-pc',{id:a.id,expectedOffice})
+       await pcCall('bind',{...pair,provider,fresh:!a.config||a.chatVersion!==1})
+      }
+      transfers.set(a.id,Date.now()+90000)
+     }
+    }catch(e){error+=' '+provider+' · '+e.message}
+   }
+   await refresh()
+  }catch(e){error=e.message}finally{busy=false;updateCrewState()}
+ }
+ setInterval(()=>{if($('crewClock')&&modal.open)updateCrewState()},1500)
+ return {paint,label}
+})()
