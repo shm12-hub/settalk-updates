@@ -1,3 +1,4 @@
+import {upgradeShortcut} from './launcher.mjs'
 import {directPhotos} from './direct-photos.mjs'
 import {stageRestart} from './restart.mjs'
 import {diagnostics} from './diagnostics.mjs'
@@ -247,7 +248,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       }
       checks.push({label:'화면 파일',ok:['office.html','app.js','task-panel.js','secretary.js','rooms.js'].every(f=>fs.existsSync(path.join(root,'public',f)))})
      }
-     return json({...health.view(),checks,platform:process.platform,node:process.version,seats:pc.activeSeats.size,checking:!!env.checking})
+     return json({...health.view(),checks,launcher:windowState.launcher,platform:process.platform,node:process.version,seats:pc.activeSeats.size,checking:!!env.checking})
     }
     if(p==='/local/secretary'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
@@ -483,6 +484,7 @@ if(process.argv[1]===import.meta.filename){
     try{retainVerified(home,trialBackup)}catch{console.error('업데이트 백업 정리를 보류했어요.')}
    }
   }
+  upgradeShortcut(home).then(status=>{windowState.launcher=status}).catch(()=>{windowState.launcher='failed'})
   windowState.until=Date.now()+60000
   windowState.ready=true
   // Only the 4.5.1 client requests a live window handoff.

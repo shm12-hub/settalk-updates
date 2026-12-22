@@ -22,7 +22,7 @@ const old=read(file),pending=read(next)
 const active=dir(old)&&newer(old.tag,'v'+base)?old:null
 function launch(r,trial=false,backup=''){
  const cwd=dir(r)||import.meta.dirname
- return spawnSync(process.execPath,['server.mjs'],{cwd,stdio:'inherit',env:{...process.env,SETTALK_BACKUP:backup,SETTALK_BASE:import.meta.dirname,SETTALK_TRIAL:trial?r.folder:''}}).status??1
+ return spawnSync(process.execPath,['server.mjs'],{cwd,windowsHide:true,stdio:'inherit',env:{...process.env,SETTALK_BACKUP:backup,SETTALK_BASE:import.meta.dirname,SETTALK_TRIAL:trial?r.folder:''}}).status??1
 }
 if(dir(pending)&&newer(pending.tag,active?.tag||'v'+base)){
  let backup

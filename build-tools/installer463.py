@@ -15,17 +15,19 @@ s=P('build-tools/windows/easy.ps1').read_text().split(" $dir=Join-Path $apps")[0
  try {$check.Connect('127.0.0.1',39178)} catch {}
  if($check.Connected){$check.Close();throw '먼저 셋톡을 완전히 종료한 뒤 다시 실행하세요.'}
  $check.Close()
- $dir=Join-Path $apps ('4.7.0-'+[guid]::NewGuid().ToString())
+ $dir=Join-Path $apps ('4.7.1-'+[guid]::NewGuid().ToString())
  [IO.Directory]::Move($stage,$dir)
- $boot=Join-Path $dir 'app\boot.mjs'
+ $gui=Join-Path $dir 'app\SetTalk.exe'
+ if(![IO.File]::Exists($gui)){throw '셋톡 실행 파일이 없습니다.'}
  $ws=New-Object -ComObject WScript.Shell
  $lnk=$ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) '셋톡 자동 업데이트.lnk'))
- $lnk.TargetPath=$node.Source
+ $lnk.TargetPath=$gui
+ $lnk.IconLocation=$gui+',0'
  $lnk.WorkingDirectory=$dir
- $lnk.Arguments=([char]34).ToString()+$boot+[char]34
+ $lnk.Arguments=([char]34).ToString()+$node.Source+[char]34
  $lnk.Description='셋톡 개인용 자동 업데이트'
  $lnk.Save()
- Start-Process -FilePath $node.Source -ArgumentList $lnk.Arguments -WorkingDirectory $dir
+ Start-Process -FilePath $gui -ArgumentList $lnk.Arguments -WorkingDirectory $dir
 } catch {
  [Windows.Forms.MessageBox]::Show($_.Exception.Message,'셋톡 설치 확인') | Out-Null
 } finally {
@@ -46,7 +48,7 @@ os.chdir(p)
 subprocess.run('gcc -Os -mabi=ms -fshort-wchar -fno-asynchronous-unwind-tables -fno-stack-protector -fno-ident -ffreestanding -c install-stub.c -o setup.o',shell=True,check=True)
 link(['setup.o','resource.o','solo.a','kernel32.a','user32.a'],'setupstub.exe')
 os.chdir('../../..')
-exe=P('build-tools/out/SetTalk-AutoUpdate-4.7.0-x64.exe');exe.parent.mkdir(exist_ok=True,parents=True)
+exe=P('build-tools/out/SetTalk-AutoUpdate-4.7.1-x64.exe');exe.parent.mkdir(exist_ok=True,parents=True)
 exe.write_bytes((p/'setupstub.exe').read_bytes()+data)
 checksum(exe)
 check(exe.read_bytes())

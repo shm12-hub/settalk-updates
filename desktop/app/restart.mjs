@@ -12,7 +12,7 @@ export function stageRestart(home,tag,development){
  if(next.source!=='official'||next.tag!==tag||!/^pkg-[a-zA-Z0-9]+$/.test(next.folder)||!verifyStage(path.join(home,'updates',next.folder,'app'),tag))throw Error('업데이트 파일을 다시 확인하세요.')
  // Wait for the supervisor to load before committing to shutdown.
  return new Promise((resolve,reject)=>{
-  const child=spawn(process.execPath,[import.meta.filename],{cwd:base,detached:true,windowsHide:true,stdio:['ignore','ignore','ignore','ipc'],env:{...process.env,SETTALK_RELAUNCH:development?'development':'main',SETTALK_TRIAL:'',SETTALK_BACKUP:''}})
+  const child=spawn(process.execPath,[import.meta.filename],{cwd:base,detached:process.platform!=='win32',windowsHide:true,stdio:['ignore','ignore','ignore','ipc'],env:{...process.env,SETTALK_RELAUNCH:development?'development':'main',SETTALK_TRIAL:'',SETTALK_BACKUP:''}})
   let done=false
   const fail=()=>{
    if(done)return
@@ -39,7 +39,9 @@ if(process.send&&process.env.SETTALK_RELAUNCH){
   clearTimeout(timer)
   await sleep(850)
   const launch=()=>new Promise(resolve=>{
-   const app=spawn(process.execPath,[path.join(cwd,'boot.mjs')],{cwd,stdio:'ignore',windowsHide:true,detached:true})
+   const gui=path.join(cwd,'SetTalk.exe')
+   const useGui=process.platform==='win32'&&fs.existsSync(gui)
+   const app=spawn(useGui?gui:process.execPath,useGui?[process.execPath]:[path.join(cwd,'boot.mjs')],{cwd,stdio:'ignore',windowsHide:true,detached:process.platform!=='win32'})
    app.once('error',()=>resolve(false))
    app.once('spawn',()=>{app.unref();resolve(true)})
   })
