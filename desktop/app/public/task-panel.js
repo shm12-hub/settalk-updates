@@ -22,6 +22,7 @@ function taskView(job=null){
  modal.close()
  taskPanel.hidden=false
  paintTask(job||state.job)
+ officeMotion.enter(taskPanel,22,0)
 }
 function exitTask(){viewing=false;oldJob=null;taskPanel.hidden=true}
 let draftRequest=''

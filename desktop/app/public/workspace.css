@@ -106,10 +106,8 @@ html[data-motion=on] .workspace nav button.active svg{animation:stActivate .32s 
 html[data-motion=on] #chatSide #roomBar .talkItem{transition:background-color .22s,scale .28s cubic-bezier(.22,1,.32,1)}
 html[data-motion=on] #chatSide #roomBar .talkItem:active{scale:.975}
 html[data-motion=on] .workspace .map{animation:stOfficeIn .42s cubic-bezier(.2,.8,.2,1)}
-html[data-motion=on] .workspace #menuList button{transition:translate .18s,background-color .18s,border-color .18s}
 html[data-motion=on] .workspace #menuList button:hover{translate:0 -2px}
 html[data-motion=on] .workspace .crewCard[open] .crewGrid{animation:stRise .24s ease-out}
-html[data-motion=on] .workspace #deskPane .deskCard:first-child{animation:stRise .24s ease-out}
 .workspace #chatSide #compose>#intakeMode{display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:5px 9px;min-height:30px;height:auto;background:#e8edf5;color:#435571;margin:0 0 6px;font-size:13px}
 .workspace #chatSide #compose>#intakeMode[aria-pressed=true]{color:#194da6;background:#e3eeff}
 .workspace #chatSide #compose>#intakeMode:after{content:'⇄';font-size:15px}
@@ -122,3 +120,32 @@ html[data-motion=on] .workspace #deskPane .deskCard:first-child{animation:stRise
  .workspace footer:before{content:'';order:-1;flex:0 0 calc(100% - 106px)}
 }
 @media(max-width:360px){.workspace footer span{font-size:10px}}
+
+/* Keep motion on the compositor. Layout and scroll positions stay in place. */
+@keyframes stPanelIn{from{opacity:.3;translate:26px 0}to{opacity:1;translate:0 0}}
+@keyframes stBubbleIn{from{opacity:.25;translate:0 14px;scale:.965}to{opacity:1;translate:0 0;scale:1}}
+html[data-motion=on]{
+ --settle:cubic-bezier(.19,.89,.27,1);
+ --spring:cubic-bezier(.23,.96,.32,1.14);
+}
+html[data-motion=on] .workspace:not(.wide) #chatSide{animation:stPanelIn .42s var(--settle)}
+html[data-motion=on] #roomLines .newBubble{animation:stBubbleIn .4s var(--settle);transform-origin:left bottom}
+html[data-motion=on] #roomLines .newBubble.self{transform-origin:right bottom}
+html[data-motion=on] #modal[open]{transition:opacity .23s ease-out,scale .42s var(--spring),translate .4s var(--settle)}
+html[data-motion=on] #modal[open]::backdrop{transition:opacity .26s ease-out}
+html[data-motion=on] .workspace :is(input,textarea,select){transition:border-color .22s,background-color .22s,box-shadow .24s}
+html[data-motion=on] .workspace :is(.talkFace,.crewCard summary img,header button svg,nav button svg,#tools3 button svg){transition:scale .34s var(--spring)}
+html[data-motion=on] .workspace #menuList button{transition:translate .28s var(--settle),scale .32s var(--spring),background-color .2s,border-color .2s}
+html[data-motion=on] .workspace #menuList button:active{scale:.965;transition-duration:.09s}
+@media(hover:hover){
+ html[data-motion=on] .workspace :is(.talkItem:hover .talkFace,.crewCard summary:hover img,header button:hover svg,nav button:hover svg,#tools3 button:hover svg){scale:1.08}
+}
+html[data-motion=off] .workspace *::before,html[data-motion=off] .workspace *::after{animation:none!important;transition:none!important}
+
+/* Native same-origin office navigation where supported. */
+@view-transition{navigation:auto}
+@keyframes stArrive{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes stLeave{to{opacity:0;transform:scale(.99)}}
+html[data-motion=on]::view-transition-new(root){animation:stArrive .38s cubic-bezier(.2,.85,.24,1) both}
+html[data-motion=on]::view-transition-old(root){animation:stLeave .18s ease-out both}
+html[data-motion=off]::view-transition-group(*),html[data-motion=off]::view-transition-old(*),html[data-motion=off]::view-transition-new(*){animation:none!important}

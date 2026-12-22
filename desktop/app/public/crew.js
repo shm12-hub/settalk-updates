@@ -65,6 +65,7 @@ function staffHub(focusId){
  const make=(el,t,tag='input')=>{const label=put(el,'label',t);const f=put(label,tag,'');return f}
  for(const a of [...team].sort((a,b)=>ranks.indexOf(guess(a))-ranks.indexOf(guess(b)))){
   const card=put(box,'details','','crewCard'),top=put(card,'summary','')
+  if(box.childElementCount<=8)officeMotion.enter(card,0,12,(box.childElementCount-1)*23)
   const avatar=put(top,'img','');avatar.src=staffImage(a);avatar.alt='';avatar.dataset.staffPortrait=a.id
   const txt=put(top,'div',''),head=put(txt,'strong',''),sub=put(txt,'small','')
   if(replyPeriod(a)){

@@ -263,8 +263,8 @@ const conversations=(()=>{
   paint()
   if(officeMotion.enabled()){
    const panel=$(id==='inbox'?'roomBar':id==='secretary'?'deskPane':id?'roomThread':'log')
-   for(const a of panel?.getAnimations?.()||[])if(a.id==='roomTransition')a.cancel()
-   panel?.animate?.([{opacity:.46,translate:direction*22+'px 0'},{opacity:1,translate:'0 0'}],{id:'roomTransition',duration:360,easing:'cubic-bezier(.22,1,.32,1)'})
+   officeMotion.enter(panel,direction*24,0)
+   if(id==='inbox')officeMotion.cascade(panel,'.talkItem')
   }
  }
  function newRoom(){
@@ -384,7 +384,7 @@ const conversations=(()=>{
     const b=put(switcher,'button',title)
     b.setAttribute('aria-pressed',String(staffView===staff))
     if(staff&&unread.size)b.classList.add('hasUnread')
-    b.onclick=()=>{if(staff===staffView)return;staffView=staff;bar.scrollTop=0;paint()}
+    b.onclick=()=>{if(staff===staffView)return;staffView=staff;bar.scrollTop=0;paint();officeMotion.cascade(bar,'.talkItem')}
    }
    const search=put(bar,'input','','roomSearch');search.type='search';search.id='roomSearch'
    search.placeholder=staffView?'직원 이름 검색':'채팅방 이름 검색'

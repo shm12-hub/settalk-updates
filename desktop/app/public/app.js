@@ -23,7 +23,7 @@ function show(title,content,locked=false){
  modal.showModal()
  if(swapping&&officeMotion.enabled()){
   modal.scrollTop=0
-  modal.animate?.([{opacity:.78,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:300,easing:'cubic-bezier(.22,1,.32,1)'})
+  officeMotion.enter(modal,0,11)
  }
 }
 function err(e){if(modal.open)$('error').textContent=e.message;else alert(e.message)}
@@ -76,6 +76,7 @@ function openChat(id=''){
  }
  exitTask()
  chatDocs.switchDraft(msg,dm,id);unread.delete(id);dm=id;last='';layout='';picker.hidden=true;document.body.classList.remove('wide');document.body.classList.add('chatting');modal.close();render();msg.focus()
+ if(id)officeMotion.enter(logEl,24,0)
 }
 function render(){
  syncTask();flagNewChat();window.syncHuddle?.()
@@ -120,6 +121,7 @@ function render(){
  if(last===stamp)return chatStatus(list,a)
  let bottom=!last||logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<70
  if(last&&!muted&&list.at(-1)?.from!==state.me&&last.split(':')[1]!==list.at(-1)?.id){let o=ac.createOscillator(),g=ac.createGain();o.connect(g).connect(ac.destination);o.frequency.value=680;g.gain.value=.06;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.2);o.start();o.stop(ac.currentTime+.21)}
+ const previous=last&&officeMotion.enabled()&&bottom?new Set([...logEl.querySelectorAll('[data-chat-id]')].map(el=>el.dataset.chatId)):null
  last=stamp
  logEl.innerHTML=drawChat(list)||'<div class="empty"><h3>'+(a?esc(a.name)+' · 개인 채팅':'전체 채팅')+'</h3>첫 메시지를 보내세요.</div>'
  const entries=new Map(list.map(m=>[m.id,m]))
@@ -127,6 +129,10 @@ function render(){
  if(a?.busy&&a.kind!=='demo')logEl.innerHTML+='<p class="empty">답변 작성 중…</p>'
  chatStatus(list,a)
  if(bottom)logEl.scrollTop=logEl.scrollHeight
+ if(previous){
+  const added=[...logEl.querySelectorAll('[data-chat-id]')].filter(el=>!previous.has(el.dataset.chatId))
+  added.slice(-4).forEach((el,i)=>officeMotion.enter(el.closest('article'),0,16,i*28,.97))
+ }
 }
 let pendingRefresh=null,lastSync=0
 async function refresh(){
@@ -213,7 +219,7 @@ function settings(){
 }
 $('count').insertAdjacentHTML('afterend','<small id="notice" hidden></small>')
 
-button('home','office','사무실',()=>{exitTask();document.body.classList.remove('chatting');if(innerWidth>820)wideOffice(true);render();resetView()},true)
+button('home','office','사무실',()=>{exitTask();document.body.classList.remove('chatting');if(innerWidth>820)wideOffice(true);render();returnHome()},true)
 button('people','users','직원',directory,true)
 button('settings','settings','설정',settings)
 function sound(){button('sound',muted?'mute':'sound',muted?'알림음 켜기':'알림음 끄기',()=>{ac??=new AudioContext();muted=!muted;sound()})}
@@ -906,24 +912,23 @@ function resize(n){
  zoom=clamp(n,.55,Math.max(4.5,roomW/11));$('scale').textContent=Math.round(zoom*100)+'%'
 }
 let cameraTween
-function easeCamera(target){
+function easeCamera(target,duration=420){
  const start=performance.now(),from={zoom,panX,panY,pitch,yaw}
  const apply=t=>{
   const blend=k=>from[k]+((target[k]??from[k])-from[k])*t
   panX=blend('panX');panY=blend('panY');pitch=blend('pitch');yaw=blend('yaw');resize(blend('zoom'))
  }
  if(paused){apply(1);return}
- cameraTween={target,start,apply}
+ cameraTween={target,start,apply,duration}
 }
 function resetView(){cameraTween=null;if($('teamZoom'))$('teamZoom').value='';yaw=0;pitch=1.02;panX=panY=0;resize(1)}
 function focusTeam(){
- cameraTween=null
  const area=teamViews.get($('teamZoom').value)
- if(!area)return resetView()
- yaw=0;pitch=1.02
- panX=-area.cx;panY=area.cz*Math.sin(pitch)
- resize(1)
- if(view())resize(Math.min(width/13,(height-40)/(area.depth*Math.sin(pitch)+3))/unit)
+ if(!area)return returnHome()
+ const w=roomEl.clientWidth,h=roomEl.clientHeight,s=Math.sin(1.02)
+ if(!w||!h)return
+ const fit=Math.min(w/(roomW+.85),h/((roomD+.85)*s+5.15*Math.cos(1.02)))
+ easeCamera({yaw:0,pitch:1.02,panX:-area.cx,panY:area.cz*s,zoom:Math.min(w/13,(h-40)/(area.depth*s+3))/fit})
 }
 function view(){
  const w=roomEl.clientWidth,h=roomEl.clientHeight
@@ -945,15 +950,16 @@ function frame(now){
  if(!paused)elapsed+=Math.min(.1,(now-prev)/1000)
  prev=now
  if(cameraTween){
-  const t=paused?1:clamp((now-cameraTween.start)/360,0,1)
-  cameraTween.apply(1-(1-t)**4)
+  const t=paused?1:clamp((now-cameraTween.start)/cameraTween.duration,0,1)
+  // Critically damped approach, normalized to land exactly on the target.
+  cameraTween.apply((1-(1+8*t)*Math.exp(-8*t))/(1-9*Math.exp(-8)))
   if(t===1)cameraTween=null
  }
  if(!view())return
  for(const [id,c] of cues)if(paused||now>=c.end)cues.delete(id)
  const activeMotion=conversations.motion()||cues.size||visibleTeam.some(a=>['doing','cooperating'].includes(status(a)))
- // Idle frames run at 30 fps on WebGL and 12 fps on the CPU fallback.
- const tick=paused||state.off?0:activeMotion?now:Math.floor(elapsed*(renderer.isWebGLRenderer?30:12))
+ // Keep the software renderer bounded when nobody is moving.
+ const tick=paused||state.off?0:activeMotion?now:Math.floor(elapsed*(renderer.isWebGLRenderer?60:20))
  const redraw=[skyMinute,identity,layout,paused,zoom,yaw,pitch,panX,panY,width,height,tick].join('|')
  if(redraw===drawKey&&$('seats').firstElementChild?.style.transform!=='' )return
  drawKey=redraw
@@ -988,6 +994,10 @@ function frame(now){
  label.classList.toggle('talk',a.talk)
  }
  handoff(now);actors.update();renderer.render(world,camera)
+ if(!roomEl.dataset.painted){
+  roomEl.dataset.painted='yes'
+  officeMotion.enter(roomEl,0,16,0,.96)
+ }
 }
 requestAnimationFrame(frame)
 const pointers=new Map()
@@ -1001,7 +1011,20 @@ function zoomAround(n,x,y){
  panY=clamp(panY-(y-rect.top-height/2)/unit*(1-zoom/old),-roomD,roomD)
 }
 function distance(){let [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
-roomEl.onwheel=e=>{e.preventDefault();zoomAround(zoom*Math.exp(-clamp(e.deltaY,-240,240)*.0016),e.clientX,e.clientY)}
+roomEl.onwheel=e=>{
+ e.preventDefault()
+ if(!width||!height||!unit)return
+ const old=cameraTween?.target.zoom??zoom
+ const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1)
+ const next=clamp(old*Math.exp(-clamp(delta,-240,240)*.0016),.55,Math.max(4.5,roomW/11))
+ if(old===next)return
+ const rect=roomEl.getBoundingClientRect()
+ const shift=(zoom/next-1)/unit
+ const target={zoom:next,panX:clamp(panX+(e.clientX-rect.left-width/2)*shift,-roomW,roomW),
+  panY:clamp(panY-(e.clientY-rect.top-height/2)*shift,-roomD,roomD)}
+ // Trackpads already deliver smooth deltas. Ease coarse mouse-wheel steps.
+ easeCamera(target,Math.abs(delta)<35?65:225)
+}
 roomEl.oncontextmenu=e=>e.preventDefault()
 roomEl.onpointerdown=e=>{
  cameraTween=null
@@ -1034,7 +1057,7 @@ $('scale').onclick=returnHome;$('scale').title='처음 시점으로 복원'
 const zoomBy=step=>easeCamera({zoom:clamp((cameraTween?.target.zoom??zoom)+step,.55,Math.max(4.5,roomW/11))})
 $('plus').onclick=()=>zoomBy(.15);$('minus').onclick=()=>zoomBy(-.15)
 const largeScreen=matchMedia('(min-width:821px)')
-function wideOffice(on){document.body.classList.toggle('wide',on);localStorage.setItem('settalk-office-width',on?'wide':'split');resetView()}
+function wideOffice(on){document.body.classList.toggle('wide',on);localStorage.setItem('settalk-office-width',on?'wide':'split');returnHome()}
 const wideWanted=()=>largeScreen.matches&&localStorage.getItem('settalk-office-width')!=='split'
 document.body.classList.toggle('wide',wideWanted())
 largeScreen.addEventListener('change',()=>{
@@ -1068,6 +1091,7 @@ function playback(){
  $('pause').classList.toggle('motionStopped',paused)
  if($('motionMode'))$('motionMode').value=officeMotion.mode
  if(paused){
+  cameraTween?.apply(1);cameraTween=null
   cues.clear()
   for(const el of document.querySelectorAll('#modal,#roomBar,#roomThread,#deskPane,#log,#room'))for(const a of el.getAnimations())a.cancel()
  }

@@ -393,6 +393,8 @@ const secretaryUI=(()=>{
   else{el(feed,'strong','어떤 일을 맡길까요?');el(feed,'p','할 일을 적으면 담당자를 배정해요. 외부 게시와 원본 변경은 실행하지 않아요.')}
   for(const s of feed.querySelectorAll('details'))if(expanded.has(s.dataset.item))s.open=true
   feed.scrollTop=pos
+  if(feed.dataset.selection!==(selected||''))officeMotion.enter(feed,16,0)
+  feed.dataset.selection=selected||''
  }
  return {paint,individual,select(id){selected=id;last=''}}
 })()

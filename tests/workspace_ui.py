@@ -30,7 +30,9 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.emulate_media(reduced_motion='reduce')
         page.wait_for_selector('html[data-motion=off]',state='attached')
         assert page.evaluate("paused&&getComputedStyle($('officeMenu')).transitionDuration==='0s'")
-        page.click('#pause')
+        page.click('#officeMenu')
+        assert page.evaluate("!document.getAnimations().some(a=>a.id==='settalkEnter')")
+        page.locator('#menuList button').filter(has_text='애니메이션 켜기').click()
         assert page.evaluate("!paused&&getComputedStyle($('officeMenu')).transitionDuration!=='0s'")
         page.reload()
         page.wait_for_selector('.zoneLabel')
@@ -40,15 +42,38 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
           await new Promise(resolve=>setTimeout(resolve,1000))
           return old!==drawKey&&y!==people[0].face.rotation.y
         }''')
+        def wait_camera():
+            assert page.evaluate('''async()=>{
+              const until=performance.now()+6000
+              while(cameraTween&&performance.now()<until)await new Promise(requestAnimationFrame)
+              return !cameraTween
+            }''')
         page.click('#plus')
-        page.wait_for_timeout(800)
+        wait_camera()
         assert page.evaluate('Math.abs(zoom-1.15)<.001')
+        page.evaluate('''()=>{
+          const el=$('room'),rect=el.getBoundingClientRect()
+          for(let i=0;i<2;i++)el.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2}))
+          if(!cameraTween||cameraTween.target.zoom<1.5)throw Error('wheel input lost')
+        }''')
+        wait_camera()
+        assert page.evaluate('zoom>1.5')
         page.click('#reset')
-        page.wait_for_timeout(800)
+        wait_camera()
         assert page.evaluate("zoom===1&&getComputedStyle(document.querySelector('nav'),'::before').transitionDuration!=='0s'")
         print('PASS animation enable, system preference, reload, idle motion, zoom and reset')
         page.evaluate("""async()=>{for(const name of ['첫직원','둘직원'])await api('register-staff',
           {provider:'browser',name,role:'개발',level:2,rank:'직원',expectedOffice:state.officeCode});await refresh()}""")
+        assert page.evaluate('''()=>{
+          $('officeMenu').click()
+          const items=[...document.querySelectorAll('#menuList button')]
+          const wave=items.flatMap(el=>el.getAnimations().filter(a=>a.id==='settalkEnter'))
+          const staggered=wave.length>=2&&wave[0].effect.getTiming().delay<wave[1].effect.getTiming().delay
+          items[0].click()
+          const crew=document.querySelector('#crewList .crewCard')?.getAnimations().some(a=>a.id==='settalkEnter')
+          modal.close()
+          return staggered&&crew
+        }''')
         page.click('#chatTab')
         page.fill('#roomSearch','비서')
         assert page.locator('.talkItem:visible').count()==1

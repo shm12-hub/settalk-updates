@@ -37,9 +37,10 @@
   const wide=document.body.classList.contains('wide')
   if(lastWide!==wide){
    lastWide=wide
+   const offset=slide?parseFloat(getComputedStyle($('room')).translate)||0:0
    slide?.cancel()
    if(innerWidth>820&&officeMotion.enabled()){
-    const shift=Math.min(220,Math.max(164,innerWidth*.14))*(wide?-1:1)
+    const shift=offset+Math.min(220,Math.max(164,innerWidth*.14))*(wide?-1:1)
     slide=$('room').animate([{translate:shift+'px 0'},{translate:'0 0'}],{duration:390,easing:'cubic-bezier(.22,1,.32,1)'})
    }
   }
@@ -68,6 +69,7 @@
    return b
   }
   const go=fn=>()=>{modal.close();fn()}
+  if(!officeMotion.enabled())item('애니메이션 켜기','play',()=>{officeMotion.set('on');modal.close();officeMotion.enter($('room'),0,10)},' 동작 재생')
   item('직원 관리','users',directory,' 조직원 부서 배치')
   if(admin())item('직원 추가','plus',()=>hireStaff(),' AI 연결 초대')
   item('비서실','desk',go(desk),' 업무 지시 반복')
@@ -105,6 +107,7 @@
     if(next)next.b.focus();else input.focus()
    }
   }
+  officeMotion.cascade(box,'button')
   if(focus)input.focus()
  }
  $('officeMenu').onclick=()=>menu()
