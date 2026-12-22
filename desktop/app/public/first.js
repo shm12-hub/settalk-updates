@@ -64,13 +64,29 @@ async function applyUpdate(button,tag){
  if(upgrading)return
  upgrading=true;button.disabled=true
  const original=[...button.childNodes]
+ const notify=(title,text,isError=false)=>{
+  if(modal.open){
+   show(title,'<p role="'+(isError?'alert':'status')+'" style="white-space:pre-line;line-height:1.65">'+(esc(text))+'</p><button class="primary full" id="updateNoticeOk">확인</button>')
+   $('updateNoticeOk').onclick=()=>modal.close()
+  }else alert(text)
+ }
  try{
   if(!tag){
    button.textContent='업데이트 확인 중…'
    let v=await localAction('update')
-   if(!v.enabled)throw Error('자동 업데이트가 꺼져 있어요. 업데이트 설정에서 켜 주세요.')
+   if(!v.enabled){
+    upgrading=false;button.disabled=false;button.replaceChildren(...original)
+    notify('자동 업데이트','자동 업데이트가 꺼져 있어요.\n더보기 → 설정 → 자동 업데이트에서 켜 주세요.',true)
+    return
+   }
    if(!v.ready)v=await localAction('configure-update',{mode:'check'})
-   if(!v.ready)throw Error(v.error||v.message||'확인 중입니다. 잠시 후 다시 눌러 주세요.')
+   if(!v.ready){
+    upgrading=false;button.disabled=false;button.replaceChildren(...original)
+    const msg=v.error||v.message||'확인 중입니다. 잠시 후 다시 눌러 주세요.'
+    const isLatest=!v.error&&/최신/.test(msg)
+    notify(isLatest?'최신 버전 사용 중':'업데이트 확인','현재 설치 버전: '+(v.version||'알 수 없음')+'\n'+msg,!isLatest&&!!v.error)
+    return
+   }
    tag=v.tag
   }
   button.textContent='다시 시작 중…'
@@ -97,7 +113,7 @@ async function applyUpdate(button,tag){
   put(modal,'button','이 창 닫기','option').onclick=()=>window.close()
  }catch(e){
   upgrading=false;button.disabled=false;button.replaceChildren(...original)
-  if(modal.open)err(e);else alert(e.message)
+  notify('업데이트 안내',e?.message||'업데이트를 확인하지 못했어요. 잠시 후 다시 시도하세요.',true)
  }
 }
 function offerUpdate(){
