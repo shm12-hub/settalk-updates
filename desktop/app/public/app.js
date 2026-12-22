@@ -432,8 +432,8 @@ function createOffice(list){
  const plans=groups.map(indices=>planSeats(list,indices))
  const frontIds=[1,2,6],lounge=8.9,wing=14
  const frontMin=frontIds.reduce((w,n)=>w+plans[n].width,0)
- const rearMin=plans[4].width+plans[5].width+wing
- const north=Math.max(13,...[4,5].map(n=>plans[n].span+10))
+ const rearMin=plans[4].width+plans[8].width+plans[5].width+wing
+ const north=Math.max(13,...[4,8,5].map(n=>plans[n].span+10))
  const south=Math.max(18,...frontIds.map(n=>plans[n].span+10.6))
  // Keep both axes identical. Each lead owns a permanent column, never a wrapped row.
  roomW=roomD=Math.max(54,frontMin,rearMin,north+south+16)
@@ -442,8 +442,8 @@ function createOffice(list){
  const L=-roomW/2,edge=-L,back=-roomD/2,end=-back
  const split=back+rear+2,top=end-front,mid=0,commons=split+7.4
  const bayWidth=n=>plans[n].width+(roomW-frontMin)/frontIds.length
- const extra=(roomW-rearMin)/2
- const divider=L+plans[4].width+extra,R=divider+plans[5].width+extra
+ const extra=(roomW-rearMin)/3
+ const divider=L+plans[4].width+extra,chiefWall=divider+plans[8].width+extra,R=chiefWall+plans[5].width+extra
  hall=split
  function slab(l,r,from,to){
   const center=(l+r)/2,len=to-from
@@ -500,7 +500,7 @@ function createOffice(list){
   const glass=new T.Mesh(plane,new T.MeshBasicMaterial({color:'#8fcee1',opacity:.25,transparent:true,side:T.DoubleSide,depthWrite:false}))
   glass.position.set(x,1.68,z);glass.rotation.y=pi/2;glass.scale.set(len,1.12,1);base.add(glass)
  }
- for(const x of [divider,R]){
+ for(const x of [divider,chiefWall,R]){
   partition(x,back+rear*.37,rear*.7,5)
   flora(base,x,0,split-2.27,.83)
  }
@@ -510,14 +510,14 @@ function createOffice(list){
   const x=(left+right)/2,z=(z0+z1)/2,w=right-left,deep=z1-z0
   if(n!==5)floorZones.push([n,left,right,z0,z1])
   const color=levelColors[n],indices=groups[n]
-  const rug=['','#bdd6ca','#bdcfdd','#dfcbb3','#c1d3d3','#537083','#e3c6c0','#cfc6de'][n]
+  const rug=['','#bdd6ca','#bdcfdd','#dfcbb3','#c1d3d3','#537083','#e3c6c0','#cfc6de','#d6cee8'][n]
   B(base,x,.016,z,w-.84,.04,deep-.8,rug,.02)
   B(base,x,.042,z1-.55,w-1.15,.015,.09,color,.005)
   if(z0===back)cabinet(x,back+.83,n)
   const plate=put($('zones'),'button',levels[n],'zoneLabel')
   plate.style.background=color
-  plate.title=n===5?'결재함':n===4?(devMode?'품질 검토':'경영 브리핑 · 검수 · 정산'):levels[n]+' 업무 보기'
-  plate.onclick=()=>openBoard(n)
+  plate.title=n===8?'비서실 업무 지시 및 관리':n===5?'결재함':n===4?(devMode?'품질 검토':'경영 브리핑 · 검수 · 정산'):levels[n]+' 업무 보기'
+  plate.onclick=()=>n===8?conversations.enter('secretary'):openBoard(n)
   signs.push({plate,point:z0===back?vec(x,4.02,back+.4):vec(x,.16,z1-.7)})
   const plan=plans[n]
   const rowZ=z0===back?z+.2-plan.span/2:z0+6.4
@@ -565,7 +565,8 @@ function createOffice(list){
   }
  }
  zone(4,L,divider,back,split-1.45)
- zone(5,divider,R,back,split-1.45)
+ zone(8,divider,chiefWall,back,split-1.45)
+ zone(5,chiefWall,R,back,split-1.45)
  // Shared meeting room.
  const east=R+wing/2
 

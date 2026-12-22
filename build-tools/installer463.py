@@ -15,7 +15,7 @@ s=P('build-tools/windows/easy.ps1').read_text().split(" $dir=Join-Path $apps")[0
  try {$check.Connect('127.0.0.1',39178)} catch {}
  if($check.Connected){$check.Close();throw '먼저 셋톡을 완전히 종료한 뒤 다시 실행하세요.'}
  $check.Close()
- $dir=Join-Path $apps ('4.6.3-'+[guid]::NewGuid().ToString())
+ $dir=Join-Path $apps ('4.6.4-'+[guid]::NewGuid().ToString())
  [IO.Directory]::Move($stage,$dir)
  $boot=Join-Path $dir 'app\boot.mjs'
  $ws=New-Object -ComObject WScript.Shell
@@ -46,7 +46,7 @@ os.chdir(p)
 subprocess.run('gcc -Os -mabi=ms -fshort-wchar -fno-asynchronous-unwind-tables -fno-stack-protector -fno-ident -ffreestanding -c install-stub.c -o setup.o',shell=True,check=True)
 link(['setup.o','resource.o','solo.a','kernel32.a','user32.a'],'setupstub.exe')
 os.chdir('../../..')
-exe=P('build-tools/out/SetTalk-AutoUpdate-4.6.3-x64.exe');exe.parent.mkdir(exist_ok=True,parents=True)
+exe=P('build-tools/out/SetTalk-AutoUpdate-4.6.4-x64.exe');exe.parent.mkdir(exist_ok=True,parents=True)
 exe.write_bytes((p/'setupstub.exe').read_bytes()+data)
 checksum(exe)
 check(exe.read_bytes())

@@ -6,7 +6,7 @@ function staffRank(a){
  return previous[a.id]?.rank||(a.kind!=='guest'?'직원':a===gem&&!Object.values(previous).some(t=>t.rank==='총괄이사')?'총괄이사':a===gpt&&!Object.values(previous).some(t=>t.rank==='운영이사')?'운영이사':!['codex','agy'].includes(a.provider)&&!a.chatVersion?'팀장':'직원')
 }
 // One settings form shared by the directory, company menu and office.
-const workAreas=[4,1,2,6]
+const workAreas=[4,8,1,2,6]
 function seatStatus(a){
  const name=a.kind==='chief'?'대표':a.name
  const stateName=a.kind==='chief'?'사장실':state.off?'퇴근':a.kind==='guest'&&!connected(a)?'접속 대기':duty(a)
@@ -27,6 +27,7 @@ function namePlate(a,i){
  return '<button class="seat '+(lead?'teamHead ':'')+(jobFor(a)?'working ':'')+(dm===a.id?'chosen':'')+'"'+tint+' data-i="'+i+'" aria-label="'+esc((lead?'팀장 · ':'')+title+info)+'" title="'+esc((lead?'팀장 · ':'')+title+info)+'"><span><i class="signal '+esc(tone)+'" title="'+esc(stateName)+'"></i>'+badge+'<b>'+esc(a.name)+'</b>'+(lead&&role==='팀장'?'':'<small>'+esc(role)+'</small>')+'</span></button>'
 }
 function suggestArea(a,rank,role){
+ if(/비서|일정 관리|secretary/i.test(role))return 8
  if(devMode)return /디자인|UX|UI/i.test(role)?6:/검토|QA|품질|테스트/i.test(role)?4:/기획|PM/i.test(role)?1:2
  const n=a.initialName||a.name
  if(rank.endsWith('이사'))return 4

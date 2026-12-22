@@ -1,5 +1,5 @@
-const levels=devMode?['전체','기획','개발','운영','품질 검토','사장실','디자인','개발']:['전체','상품 조사','블로그','경영실','경영실','사장실','인스타그램','블로그']
-const levelColors=['#3182f6','#178478','#316ab3','#ad6d3c','#4b6d97','#31455f','#a25683','#7258ae']
+const levels=devMode?['전체','기획','개발','운영','품질 검토','사장실','디자인','개발','비서실']:['전체','상품 조사','블로그','경영실','경영실','사장실','인스타그램','블로그','비서실']
+const levelColors=['#3182f6','#178478','#316ab3','#ad6d3c','#4b6d97','#31455f','#a25683','#7258ae','#695093']
 let visibleTeam=[],projectFilter='',floorFilter=0,boardMode='list'
 const stages={todo:'할 일',doing:'진행 중',review:'검토 요청',approve:'대표 승인',done:'완료'}
 const chief={id:'me',name:'대표',role:'사장실',kind:'chief',pic:6,level:5}

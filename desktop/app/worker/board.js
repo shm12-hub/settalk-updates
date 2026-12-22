@@ -25,7 +25,7 @@ export function boardAction(s,a,d){
   check(!d.leader||get(d.leader),'기본 팀장을 다시 선택하세요.')
   for(const p of d.people){
    const member=s.team.find(t=>t.id===p.id)
-   check(member&&[1,2,3,4,6,7].includes(p.level),'부서를 확인하세요.')
+   check(member&&[1,2,3,4,6,7,8].includes(p.level),'부서를 확인하세요.')
    member.level=department(p.level);member.role=clean(p.role,40)
   }
   s.leader=d.leader||''
@@ -64,7 +64,7 @@ export function boardAction(s,a,d){
    org[person.id]={...org[person.id],rank:'직원',parent:lead.id,guide:org[person.id]?.guide||''}
    person.level=floorOf(lead)
   }else{
-   check([1,2,3,4,6,7].includes(d.level))
+   check([1,2,3,4,6,7,8].includes(d.level))
    if(role==='팀장'){
     for(const t of guests)if(org[t.id]?.parent===person.id)t.level=department(d.level)
    }else if(role==='직원'&&org[person.id]?.parent&&org[org[person.id].parent]?.rank==='팀장'){
@@ -76,7 +76,7 @@ export function boardAction(s,a,d){
  }
  if(!a&&action==='move'){
   const person=s.team.find(t=>t.id===d.id)
-  check(person&&[1,2,3,4,6,7].includes(d.level))
+  check(person&&[1,2,3,4,6,7,8].includes(d.level))
   person.level=department(d.level);return
  }
  if(!a&&action==='note'){
@@ -88,7 +88,7 @@ export function boardAction(s,a,d){
  }
  if(!a&&action==='new'){
   check(cards.length<60,'완료된 카드를 정리하세요. 최대 60건입니다.')
-  const level=department(Number(d.level));check([1,2,3,4,6,7].includes(level))
+  const level=department(Number(d.level));check([1,2,3,4,6,7,8].includes(level))
   const load=t=>cards.filter(c=>c.assignee===t.id&&c.stage!=='done').length
   const candidates=s.team.filter(t=>available(t)&&floorOf(t)===level).sort((x,y)=>load(x)-load(y)||Number(y.kind==='guest')-Number(x.kind==='guest'))
   const assignee=d.assignee==='auto'?candidates.find(t=>t.id!==d.reviewer)?.id||'':d.assignee||''

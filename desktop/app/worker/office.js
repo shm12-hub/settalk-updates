@@ -393,7 +393,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
  if(path==='register-staff'){
   ensure(host&&d.expectedOffice===room.slice(0,10).toUpperCase(),'사무실을 다시 확인하세요.')
   const provider=d.provider,name=field(d.name,10).normalize('NFC'),role=field(d.role,40)
-  ensure(['codex','agy','browser','dot'].includes(provider)&&[1,2,4,6].includes(d.level),'연결 방식과 부서를 선택하세요.')
+  ensure(['codex','agy','browser','dot'].includes(provider)&&[1,2,4,6,8].includes(d.level),'연결 방식과 부서를 선택하세요.')
   const fold=v=>v.normalize('NFC').toLowerCase()
   ensure(!/[\s@,!?，。|\p{C}]/u.test(name)&&!['나','대표','전체','all','기획','개발','검토','비서'].includes(fold(name)),'공백·특수문자와 호출용 이름은 사용할 수 없어요.')
   s.invites=s.invites.filter(x=>x.expires>now)
@@ -418,7 +418,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
  }
  if(path==='invite'){
   const name=field(d.name,10),role=field(d.role,40),level=d.level||undefined
-  ensure(!level||[1,2,3,4,6,7].includes(level),'부서를 확인하세요.')
+  ensure(!level||[1,2,3,4,6,7,8].includes(level),'부서를 확인하세요.')
   s.invites=s.invites.filter(a=>a.expires>now)
   ensure(!/[\s@]/.test(name)&&!['나','대표'].includes(name)&&![...s.team,...s.invites].some(a=>a.name===name),'이름을 공백 없이 입력하거나 기존 초대를 취소하세요.')
   ensure(s.team.length+s.invites.length<50,'초대 한도에 도달했습니다.')
