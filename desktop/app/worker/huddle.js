@@ -85,7 +85,7 @@ function prompt(s,m){
  if(m.operation||m.fork||m.parent)return [...lines,m.context||''].join('\n\n')
  if(t){
   const i=m.index
-  lines.push(rules[i],s.org?.[a.id]?.guide||'',s.org?.[t.id]?.guide||'',
+  lines.push(rules[i],
   '출처 확인이 불가능하거나 사실 오류가 남은 경우 /보류 사유 로 멈추고 대표에게 알리세요. 조사일을 YYYY.MM.DD로 명시하세요. 과장·가짜 실사용 후기 금지. 합성 음성·이미지·가상인물 사용 시 첫 화면과 본문에 AI 활용 사실 표시. 실제 사용 제휴사만 고지하세요.',
   t.notice?'반드시 맨 위에 넣을 대가성 문구\n'+t.notice:'제휴 고지 대상 없음',
   '소재와 제공 자료\n'+p.title+'\n'+p.source)

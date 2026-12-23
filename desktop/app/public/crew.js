@@ -104,7 +104,8 @@ function staffHub(focusId){
    put(duty,'strong',devMode?'개발 담당':'수익 파이프라인 담당')
    put(duty,'small',mandate)
   }
-  const guide=make(body,'업무 지침 (선택)','textarea');guide.maxLength=120;guide.value=previous[a.id]?.guide||'';guide.rows=2
+  const guide=make(body,'직원별 업무지침 · 하네스','textarea');guide.maxLength=1500;guide.value=previous[a.id]?.guide||'';guide.rows=4
+  if(isDesktopPC&&a.kind==='guest')button(body,'공통 지침과 함께 보기',()=>secretaryUI.policy(a.id))
   const pref=isDesktopPC&&a.kind==='guest'&&['agy','codex'].includes(a.provider)
    ?seatModelPicker(put(body,'div',''),a,card)
    :a.config&&a.catalog?.length?controls(put(body,'div','','crewGrid'),{...a,name:a.provider==='agy'?'Gemini':a.provider==='codex'?'GPT':a.name}):null

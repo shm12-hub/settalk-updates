@@ -107,7 +107,7 @@
     const all=[worker(sel.value),...children(sel.value)]
     if(!goal.value.trim()||all.length<2||all.length>6)throw Error('요청과 팀장 포함 2~6명을 확인하세요.')
     if(!all.every(a=>connected(a)||registered(a)))throw Error('팀장과 담당자가 모두 접속하면 요청할 수 있어요.')
-    await api('task',{teamOrder:true,text:goal.value+'\n'+all.map(a=>a.name+' · '+(owner(a).guide||a.role)).join('\n'),leader:sel.value,ids:all.map(a=>a.id)})
+    await api('task',{teamOrder:true,text:goal.value+'\n'+all.map(a=>a.name+' · '+a.role).join('\n'),leader:sel.value,ids:all.map(a=>a.id)})
     modal.close();await refresh()
    })
   }
@@ -138,7 +138,7 @@
   for(const p of x.people){
    const a=worker(p.id)
    if(!a)continue
-   if(next[p.id]||!['총괄이사','운영이사','팀장','직원'].includes(p.rank)||typeof p.name!=='string'||!/^[^\s@,!?，。|\p{C}]{1,10}$/u.test(p.name)||used.has(lower(p.name))||typeof p.guide!=='string'||p.guide.length>120||typeof p.parent!=='string')throw Error('이름과 직급을 확인하세요.')
+   if(next[p.id]||!['총괄이사','운영이사','팀장','직원'].includes(p.rank)||typeof p.name!=='string'||!/^[^\s@,!?，。|\p{C}]{1,10}$/u.test(p.name)||used.has(lower(p.name))||typeof p.guide!=='string'||p.guide.length>1500||typeof p.parent!=='string')throw Error('이름과 직급을 확인하세요.')
    if(p.name!==registeredName(a)){
     if(['전체','all','대표','나','기획','개발','비서','검토','chatgpt','gemini','codex','제미나이','챗지피티'].includes(lower(p.name))||team.some(t=>lower(registeredName(t))===lower(p.name)))throw Error('등록 이름과 겹치는 이름이에요.')
     map.set(p.id,p.name)

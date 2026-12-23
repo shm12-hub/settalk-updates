@@ -185,10 +185,11 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   return s.off?[]:s.team.filter(a=>a.config&&a.kind==='guest'&&['codex','agy'].includes(a.provider)&&s.now-a.last<=60000&&pc.activeSeats.get(a.id)?.room===s.officeCode)
  }
  const devDir=path.join(home,'development')
- const projects=controller(devDir,seats(dev,devUid))
- const mainChat=dialogue(home,seats(main,uid)),devChat=dialogue(devDir,seats(dev,devUid))
- const health=main.health=diagnostics(main.dir)
  const desk=secretary(main,dev)
+ const model=(env)=>(person,text,probe=false)=>pc.projectAsk(person,probe?text:desk.forStaff(env,person.id)+text)
+ const projects=controller(devDir,seats(dev,devUid),model(dev))
+ const mainChat=dialogue(home,seats(main,uid),model(main)),devChat=dialogue(devDir,seats(dev,devUid),model(dev))
+ const health=main.health=diagnostics(main.dir)
  const profiles=directPhotos(main)
  let restarting=false
  const menus=new Map()
@@ -228,7 +229,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     res.setHeader('Content-Type',type);return fs.createReadStream(f).once('error',()=>{if(res.headersSent)res.destroy();else json({},404)}).pipe(res)
    }
    const chunks=[];let size=0
-   for await(const b of req){size+=b.length;if(size>(p==='/api/submit-cards'?27000000:p==='/local/import'&&admin?96000000:40000))return json({},413);chunks.push(b)}
+   for await(const b of req){size+=b.length;if(size>(p==='/api/submit-cards'?27000000:p==='/local/import'&&admin?96000000:p==='/api/board'&&admin?400000:40000))return json({},413);chunks.push(b)}
    const body=Buffer.concat(chunks)
    const ticket=p.startsWith('/api/')&&p!=='/api/submit-cards'&&body.length?JSON.parse(body).ticket:null
    const isDev=typeof ticket==='string'?ticket.startsWith(devKey+'.'):admin&&req.headers['x-settalk-space']==='development'

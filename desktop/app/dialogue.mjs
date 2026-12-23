@@ -56,7 +56,7 @@ export function dialogue(dir,roster,ask=pc.projectAsk){
      x.step=['작성 모델 응답 확인','검토 모델 수신 확인','작성 모델 재수신 확인'][n]
     }
     if(x.probe)save()
-    const text=(await ask({...person,config:{model:seat.model,effort:seat.effort}},prompt)).trim()
+    const text=(await ask({...person,config:{model:seat.model,effort:seat.effort}},prompt,!!x.probe)).trim()
     if(!active(x))return
     if(!text||text.length>6000)throw Object.assign(Error(),{category:text?'format':'empty'})
     if(x.probe&&text!==(n===0?x.first:x.first+'/'+x.second))throw Object.assign(Error(),{category:'mismatch'})

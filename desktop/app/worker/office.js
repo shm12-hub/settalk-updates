@@ -1,3 +1,4 @@
+import {instructions} from '../harness.mjs'
 const profilePhotos=Symbol('profilePhotos')
 export const applyProfilePhotos=(db,uid,updates)=>office(db,uid,profilePhotos,{updates})
 import {buildRoute} from './office-route.js'
@@ -223,6 +224,16 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
   }
   delete s.clockKeys?.[a.id]
   a.hash=keyHash;a.last=0;return done({id:a.id})
+ }
+ if(path==='board'&&d.action==='guide'){
+  ensure(host&&d.expectedOffice===room.slice(0,10).toUpperCase(),'현재 사무실을 확인하세요.')
+  ensure(d.staffVersion===(s.staffVersion||0),'직원 정보가 변경됐어요. 다시 열어 주세요.')
+  const a=s.team.find(x=>x.id===d.id&&x.kind==='guest')
+  ensure(a&&typeof d.guide==='string'&&d.guide.length<=1500,'직원과 지침 길이를 확인하세요.')
+  const entry=s.org?.[a.id]||{rank:d.rank,parent:''}
+  company(s,{op:'org',org:{...s.org,[a.id]:{...entry,guide:d.guide}}})
+  s.staffVersion=(s.staffVersion||0)+1
+  return done({version:s.staffVersion})
  }
  if(path==='board'&&d.action==='place'){
   ensure(host&&!s.off,'대표만 근무 중에 배정을 변경할 수 있어요.')
@@ -547,7 +558,16 @@ export async function office(DB,uid,path,d){
   }
   const moved=path==='state'&&advance(s)
   const result=dispatch(s,path,d,actor,room,keyHash,guest?null:DB.pcModels)
-  if(path==='chat-start'&&actor&&desk?.harness?.()&&result.value?.text)result.value.text='공통 업무 지침 · '+desk.harness()+'\n'+result.value.text
+  const policy=desk?.policy?.()||{}
+  if(actor&&!s.off&&(path==='chat-start'||path==='state')){
+   const prefix=instructions(policy,s.org?.[actor.id]?.guide)
+   if(prefix){
+    const v=result.value
+    if(path==='chat-start'&&v.text)v.text=prefix+v.text
+    if(v.task?.canAct)v.task.task=prefix+(v.task.task||v.task.goal)
+    if(v.questions)v.questions=v.questions.map(q=>({...q,text:prefix+q.text}))
+   }
+  }
   const value=result.value,write=(result.write&&advance(s))||result.write||moved||migrated
   if(path==='state'&&desk&&actor&&!s.off){
    const q=desk.questions(actor)
@@ -559,6 +579,11 @@ export async function office(DB,uid,path,d){
    }
   }
   if(path==='state'&&row){
+   if(guest&&!s.off&&policy.policyVersion&&(value.questions?.length||value.task?.canAct)){
+    value.rev=String(row.rev+(write?1:0))+'-policy-'+policy.policyVersion
+    if(!write&&d.rev===value.rev)return {unchanged:true,now:Date.now()}
+    if(!write)return value
+   }
    if(!write&&d.rev===row.rev&&(guest||d.officeCode===room.slice(0,10).toUpperCase()))return {unchanged:true,now:Date.now()}
    value.rev=String(value.rev).endsWith('-desk')?value.rev:row.rev+(write?1:0)
   }

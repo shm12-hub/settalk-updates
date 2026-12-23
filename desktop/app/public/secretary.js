@@ -146,6 +146,76 @@ const secretaryUI=(()=>{
   el(part,'small','PC 시간 기준 · 실행 중인 셋톡에서 회당 최대 12회 호출. 꺼져 있던 동안 놓친 일정은 한 번만 접수해요.')
   button(part,'예약 저장',()=>run({op:'routine-add',scope:+office.value,goal:goal.value,every:every.value,day:+day.value,time:time.value,steps:steps.value.split('\n').map(x=>x.trim()).filter(Boolean),criteria:criteria.value.trim(),skillIds:chosen.map(s=>s.id),skillsRevision:version},repeat),'primary full')
  }
+ async function policy(person=''){
+  const code=state.officeCode
+  let data
+  try{data=await localAction('secretary',{op:'view'});await refresh()}catch(e){err(e);return}
+  if(code!==state.officeCode)return
+  const staff=state.team.filter(a=>a.kind==='guest')
+  const version=state.staffVersion||0
+  show('사내 업무지침 · 하네스','<div id="policyBox"></div>')
+  const box=$('policyBox')
+  const field=(title,value,rows,limit)=>{
+   const input=el(el(box,'label',title),'textarea')
+   input.rows=rows;input.maxLength=limit;input.value=value||''
+   return input
+  }
+  const select=choice(el(box,'label','적용 대상'),[['','두 사무실 공통'],...staff.map(a=>[a.id,a.name+' · '+a.role+(state.org?.[a.id]?.guide?' ✓':'')])],person,'지침 적용 대상')
+  const member=staff.find(a=>a.id===person)
+  const status=el(box,'small');status.setAttribute('role','status')
+  let dirty=false
+  const changed=()=>{dirty=true;status.textContent='저장 전 변경 사항이 있어요.'}
+  const leave=()=>!dirty||confirm('저장하지 않은 변경을 버릴까요?')
+  select.onchange=()=>{if(leave())policy(select.value);else select.value=person}
+  $('close').onclick=()=>{if(leave())modal.close()}
+  modal.oncancel=e=>{if(!leave())e.preventDefault()}
+  let harness,checklist,guide
+  if(!member){
+   status.textContent=(data.harness||data.checklist?'공통 지침 적용 중 · 버전 '+data.policyVersion:'공통 지침 미설정')+' · 직원별 설정은 위에서 이름을 선택하세요.'
+   harness=field('사내 업무지침',data.harness,6,3000)
+   harness.placeholder='예) 사실과 추정을 구분하고, 확인하지 못한 정보는 미확인으로 표시한다.'
+   checklist=field('공통 합격 기준',data.checklist,4,3000)
+   checklist.placeholder='예) 근거 누락이나 모순이 있으면 반려하고 수정할 부분을 명시한다.'
+  button(box,'기본 지침과 기준 채우기',()=>{
+   if((harness.value||checklist.value)&&!confirm('편집 중인 지침과 기준을 기본 예시로 바꿀까요?'))return
+   harness.value='목표와 요구사항을 분석하고 작업 순서를 정한다. 자료의 근거와 불확실성을 구분한다. 개인정보와 인증정보를 제외한다. 성능, 비용과 예외 상황을 확인하고 제출 전 스스로 수정한다. 수행하지 않은 검증을 했다고 보고하지 않는다.'
+   checklist.value='목표와 필수 항목 충족, 근거와 수치 일치, 중복·모순·비밀정보 없음, 읽기 쉬운 표현. 개발은 오류 처리와 검증 결과, 게시물은 출처와 공개 적합성을 확인한다. 차단 결함이 하나라도 있으면 반려한다.'
+   changed()
+  },'option')
+  }else{
+   const saved=state.org?.[member.id]?.guide||''
+   status.textContent=(saved?'개인 지침 적용 중':'개인 지침 미설정')+' · '+data.people[Number(devMode)].name
+   guide=field(member.name+' 전용 업무지침',saved,7,1500)
+   guide.placeholder='담당 범위, 작업 순서, 결과 형식과 금지 사항을 적어 주세요.'
+   const preview=el(box,'details');preview.open=true
+   el(preview,'summary','적용 미리보기')
+   const output=el(preview,'p')
+   const paint=()=>{output.textContent=[data.harness&&'사내 · '+data.harness,guide.value.trim()&&'개인 · '+guide.value.trim(),data.checklist&&'합격 기준 · '+data.checklist].filter(Boolean).join('\n\n')||'설정된 지침이 없어요.'}
+   guide.oninput=paint;paint()
+  }
+  box.oninput=e=>{if(e.target.tagName==='TEXTAREA')changed()}
+  el(box,'small','저장하면 새 요청부터 적용돼요. 비서실의 기존 업무는 시작 당시 공통 기준을 유지해요. 독립 검토자는 본인 지침과 합격 기준으로 결과만 검토해요. 비밀번호와 토큰은 입력하지 마세요.')
+  const save=button(box,'저장하고 적용',async()=>{
+   if(save.disabled)return
+   save.disabled=select.disabled=true
+   for(const el of box.querySelectorAll('textarea,button'))el.disabled=true
+   try{
+    if(member){
+     await api('board',{action:'guide',expectedOffice:code,id:member.id,rank:staffRank(member),staffVersion:version,guide:guide.value.trim()})
+    }else{
+     const result=await localAction('secretary',{op:'policy',policyVersion:data.policyVersion,harness:harness.value.trim(),checklist:checklist.value.trim()})
+     conversations.updateDesk(result)
+    }
+    dirty=false
+    if(box.isConnected){
+     await policy(person)
+     const info=$('policyBox')?.querySelector('small')
+     if(info)info.textContent='저장 완료 · '+info.textContent
+    }
+   }catch(e){if(box.isConnected)err(e)}
+   finally{for(const el of box.querySelectorAll('textarea,button,select'))el.disabled=false}
+  },'primary full')
+ }
  function settings(){
   show('비서실 설정','<div id="deskSettings"></div>')
   const box=$('deskSettings')
@@ -154,17 +224,6 @@ const secretaryUI=(()=>{
    const name=p.staff.find(a=>a.id===current.chiefs?.[i])?.name
    return choice(el(box,'label',p.name+' · 비서실장'),[['','자동 선정'+(!id&&name?' · '+name:'')],...p.staff.map(a=>[a.id,a.name+(a.online?'':' (미접속)')])],id,'비서실장')
   })
-  const harness=el(el(box,'label','공통 업무 지침 · 하네스'),'textarea')
-  harness.value=current.harness||'';harness.rows=5;harness.maxLength=1500
-  harness.placeholder='두 사무실의 계획·제작·수정과 PC 직원 채팅에 적용할 원칙'
-  const checklist=el(el(box,'label','공통 합격 기준'),'textarea')
-  checklist.value=current.checklist||'';checklist.rows=4;checklist.maxLength=1500
-  button(box,'기본 지침과 기준 채우기',()=>{
-   if((harness.value||checklist.value)&&!confirm('편집 중인 지침과 기준을 기본 예시로 바꿀까요?'))return
-   harness.value='목표와 요구사항을 분석하고 작업 순서를 정한다. 자료의 근거와 불확실성을 구분한다. 개인정보와 인증정보를 제외한다. 성능, 비용과 예외 상황을 확인하고 제출 전 스스로 수정한다. 수행하지 않은 검증을 했다고 보고하지 않는다.'
-   checklist.value='목표와 필수 항목 충족, 근거와 수치 일치, 중복·모순·비밀정보 없음, 읽기 쉬운 표현. 개발은 오류 처리와 검증 결과, 게시물은 출처와 공개 적합성을 확인한다. 차단 결함이 하나라도 있으면 반려한다.'
-  },'option')
-  el(box,'small','독립 검토에는 결과물과 합격 기준만 전달해요. 지침은 다음 업무부터 적용돼요.')
   const memo=el(el(box,'label','작성자 전용 메모'),'textarea')
   memo.value=current.memo;memo.maxLength=500;memo.rows=4;memo.placeholder='예) 보고는 결론과 근거 3줄로'
   el(box,'small','작성·지원 담당자에게만 공유해요. 검수 조건은 배정 옵션에 적어 주세요.')
@@ -172,7 +231,7 @@ const secretaryUI=(()=>{
   el(metrics,'summary','직원별 첫 검수 통과 실적')
   el(metrics,'small','확정한 검수 업무 기준 · 역할이 비슷할 때 배정에 반영해요.')
   for(const p of current.people)for(const a of p.staff)el(metrics,'p',p.name+' · '+a.name+'  '+(a.record?a.record.first+'/'+a.record.approved+'건':'기록 없음'))
-  button(box,'저장',()=>run({op:'prefs',harness:harness.value.trim(),checklist:checklist.value.trim(),heads:heads.map(x=>x.value),memo:memo.value.trim()},()=>modal.close()),'primary full')
+  button(box,'저장',()=>run({op:'prefs',heads:heads.map(x=>x.value),memo:memo.value.trim()},()=>modal.close()),'primary full')
  }
  function submit(){
   const goal=$('deskText').value.trim()
@@ -303,12 +362,14 @@ const secretaryUI=(()=>{
   el(head,'strong','비서실').id='deskHead'
   button(head,'업무 목록',list)
   if(isDesktopPC)button(head,'개별 자동화',()=>individual(),'deskDirect').title='개별 오케스트레이션'
+  if(isDesktopPC)button(head,'업무지침',()=>policy()).id='deskPolicy'
   button(head,'관리',()=>{
    show('비서실 관리','<div id="deskManage"></div>')
    const box=$('deskManage')
    button(box,'개별 오케스트레이션',()=>individual(),'option')
    button(box,'반복 업무',()=>repeat(),'option')
-   button(box,'비서실장 · 공통 업무 지침(하네스)',settings,'option')
+   button(box,'사내 업무지침 · 하네스',()=>policy(),'option')
+   button(box,'비서실장 · 작성 메모',settings,'option')
   })
   const feed=el(pane,'div');feed.id='deskFeed';feed.setAttribute('aria-live','polite')
   const foot=el(pane,'div','','deskFoot')
@@ -376,6 +437,7 @@ const secretaryUI=(()=>{
   el(card,'small',(j.high?'긴급 · ':'')+j.status+' · '+j.used+'/'+j.cap+'회 배정')
   el(card,'strong',j.goal)
   if(j.post)el(card,'small',j.post.media?'Instagram 게시 ID · '+j.post.media:j.closed||'Instagram · 검토 후 게시')
+  if(j.harness||j.checklist)el(card,'small','사내 기준 적용 · 버전 '+(j.policyVersion||1))
   if(j.source)el(card,'small',(j.individual?'개별 · '+j.ownerName:j.source==='repeat'?'반복 업무':'팀 채팅')+' · '+current.people[j.spaces[0]].name)
   if(j.skills?.length){
    const info=el(card,'details')
@@ -406,7 +468,7 @@ const secretaryUI=(()=>{
    const box=el(feed,'article','','deskCard')
    el(box,'small',(t.final?'최종 통합':current.people[t.space].name)+' · '+phases[t.phase]+(t.rounds?' · 자동 수정 '+t.rounds+'/3':'')+(t.deps.length?' · '+t.deps.map(n=>n+1).join(', ')+'번 결과 사용':''))
    if(j.tasks.length>1||t.goal!==j.goal)el(box,'strong',(i+1)+'. '+t.goal)
-   if(t.call)el(box,'p',t.call.name+' · '+(t.call.started?'작성 중':t.call.received?'수신':'전달 대기'))
+   if(t.call)el(box,'p',t.call.name+(t.call.applied?' · '+t.call.applied+' 적용':'')+' · '+(t.call.started?'작성 중':t.call.received?'수신':'전달 대기'))
    if(!j.closed&&(t.problem||t.wait))el(box,'p',t.problem||t.wait,'deskWarn')
    if(t.result){
     if(t.phase===5)el(box,'p',t.result.slice(0,95)+(t.result.length>95?'…':''))
@@ -416,7 +478,7 @@ const secretaryUI=(()=>{
    }
    if(t.history.length){
     const log=el(box,'details');log.dataset.item='h'+i;el(log,'summary','대화 '+t.history.length+'건')
-    for(const m of t.history){el(log,'small',m.name+' · '+m.stage+' · '+new Date(m.at).toLocaleTimeString('ko-KR'));el(log,'p',m.text)}
+    for(const m of t.history){el(log,'small',m.name+' · '+m.stage+(m.applied?' · '+m.applied+' 적용':'')+' · '+new Date(m.at).toLocaleTimeString('ko-KR'));el(log,'p',m.text)}
    }
    if(!j.closed&&!t.call&&!j.pause){
     const row=el(box,'div','','deskRow')
@@ -462,5 +524,5 @@ const secretaryUI=(()=>{
   if(feed.dataset.selection!==(selected||''))officeMotion.enter(feed,16,0)
   feed.dataset.selection=selected||''
  }
- return {paint,individual,select(id){selected=id;last=''}}
+ return {paint,individual,policy,select(id){selected=id;last=''}}
 })()

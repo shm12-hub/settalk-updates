@@ -71,6 +71,7 @@
   }
   const go=fn=>()=>{modal.close();fn()}
   if(!officeMotion.enabled())item('애니메이션 켜기','play',()=>{officeMotion.set('on');modal.close();officeMotion.enter($('room'),0,10)},' 동작 재생')
+  if(isDesktopPC)item('사내 업무지침 · 하네스','report',()=>secretaryUI.policy(),' 직원별 지침 공통 원칙 기준')
   item('직원 관리','users',directory,' 조직원 부서 배치')
   if(admin())item('배정 구역 이름','office',()=>editAreaNames(),' 부서 이름 변경 간판 수정')
   if(isDesktopPC)item('AI 연결 상태','link',showSubscriptions,' 로그인 연결 확인 출석체크 답장 테스트')

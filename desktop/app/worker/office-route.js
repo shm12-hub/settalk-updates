@@ -49,7 +49,8 @@ export function buildRoute({office,ensure,sha,field,uuid,plugin,recordDirect}){
    }catch(e){if(stored.length)await env.BUCKET.delete(stored);throw e}
   }
   if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json'))return respond({},405)
-  const raw=await (await boundedBody(req,120000)).text();ensure(raw.length<30000)
+  const board=id&&path==='api/board'
+  const raw=await (await boundedBody(req,board?400000:120000)).text();ensure(raw.length<(board?120000:30000))
   const d=JSON.parse(raw)
   delete d.cardKey
   if(path==='mcp'){
