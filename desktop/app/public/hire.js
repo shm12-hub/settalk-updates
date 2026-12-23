@@ -15,7 +15,7 @@ function hireName(base,people){
 }
 function hireStaff(key='codex',prior=null){
  const room=state.officeCode
- show('직원 추가','<form id="hireForm"><label>연결 방식<select id="hireKind"></select></label><label>이름<input id="hireName" required maxlength="10" placeholder="공백 없이 10자 이내"></label><label>담당 역할<input id="hireRole" required maxlength="40" placeholder="예) 화면 개발"></label><div id="hireModels"></div><details><summary>직급 · 부서 변경</summary><div class="hirePair"><label>직급<select id="hireRank"><option>직원</option><option>팀장</option></select></label><label>부서<select id="hireLevel"></select></label></div></details><p id="hireTip"></p><div id="hireNote" role="alert"></div><button class="primary full" id="hireSubmit">직원 등록</button></form><div id="hirePending"></div>')
+ show('직원 추가','<form id="hireForm"><label>연결 방식<select id="hireKind"></select></label><label>이름<input id="hireName" required maxlength="10" placeholder="공백 없이 10자 이내"></label><label>담당 역할<input id="hireRole" required maxlength="40" placeholder="예) 화면 개발"></label><div id="hireModels"></div><details><summary>직급 · 소속 팀(방) 변경</summary><div class="hirePair"><label>직급<select id="hireRank"><option>직원</option><option>팀장</option></select></label><label>부서<select id="hireLevel"></select></label></div></details><p id="hireTip"></p><div id="hireNote" role="alert"></div><button class="primary full" id="hireSubmit">직원 등록</button></form><div id="hirePending"></div>')
  const form=$('hireForm'),kind=$('hireKind'),name=$('hireName'),role=$('hireRole'),floor=$('hireLevel'),note=$('hireNote'),button=$('hireSubmit')
  for(const [id,[label]] of Object.entries(hiringOptions))kind.add(new Option(label,id))
  for(const i of workAreas)floor.add(new Option(levels[i],String(i)))

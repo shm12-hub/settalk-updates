@@ -19,7 +19,7 @@ export function channelDefaults(s){
 // Floor 3 remains readable for older desktop clients. Its work belongs to management.
 export const department=n=>n===3?4:n===7?2:n
 export function channelFloor(a){
- if(a.level===8)return 8
+ if(a.level===8||a.level>=10)return a.level
  const label=channelOf(a)
  return label==='구글 블로그'?2:label==='네이버 블로그'?2:label==='인스타그램'?6:department(a.level)
 }

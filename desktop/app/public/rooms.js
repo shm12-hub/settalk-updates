@@ -334,7 +334,7 @@ const conversations=(()=>{
       const next=await localAction('room-feed',{rev:extra.rev})
       if(before===generation){
        if(!next.unchanged){
-        extra=next;officeTitles=extra.titles||[];officePicker();paint()
+        extra=next;extraOffices=extra.offices||[];officeTitles=extra.titles||[];officePicker();paint()
        }
        notice(extra.warnings?.join(' · ')||'')
       }

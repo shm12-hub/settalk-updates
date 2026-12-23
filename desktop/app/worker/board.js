@@ -1,3 +1,4 @@
+import {guard} from '../sensitive.mjs'
 import {department} from './channels.js'
 const check=(ok,msg='업무가 바뀌었습니다. 다시 확인하세요.')=>{if(!ok)throw Error(msg)}
 function clean(v,n){check(typeof v==='string'&&v.trim()&&v.length<=n,'내용과 길이를 확인하세요.');return v.trim()}
@@ -15,15 +16,29 @@ export function boardState(s,a){
  const mine=cards.filter(x=>x.assignee===a.id&&x.stage!=='done')
  return {cards:mine,notes:notes.filter(n=>mine.some(c=>c.project===n.project))}
 }
+export const validRoom=(s,n)=>[1,2,4,6,8].includes(n)||Number.isInteger(n)&&n>=10&&!!s.areaNames?.[n]
 export function validAreaNames(names){
  return names&&typeof names==='object'&&!Array.isArray(names)&&Object.entries(names).every(([id,name])=>
-  ['1','2','4','6','8'].includes(id)&&typeof name==='string'&&name.length>0&&name.length<=16&&name===name.trim()&&!/[\p{Cc}\p{Cf}<>]/u.test(name))
+  (['1','2','4','6','8'].includes(id)||/^[1-9]\d$/.test(id))&&typeof name==='string'&&name.length>0&&name.length<=16&&name===name.trim()&&!/[\p{Cc}\p{Cf}<>]/u.test(name))
 }
 export function boardAction(s,a,d){
+ if(d.action==='scope-guide'){
+  check(!a&&d.version===(s.areaVersion||0),'지침이나 팀 구성이 변경됐어요. 다시 열어 주세요.')
+  check(typeof d.guide==='string'&&d.guide.length<=1500,'지침은 1500자까지 입력할 수 있어요.')
+  const guide=guard(d.guide.trim())
+  if(d.scope==='office')s.officeGuide=guide
+  else{
+   check(d.scope==='room'&&validRoom(s,d.level),'해당 팀을 찾을 수 없어요.')
+   s.roomGuides={...s.roomGuides,[d.level]:guide}
+  }
+  s.areaVersion=d.version+1
+  return
+ }
  if(d.action==='area-names'){
   check(!a,'대표만 구역 이름을 변경할 수 있어요.')
   check(d.version===(s.areaVersion||0),'다른 창에서 구역 이름을 저장했어요. 다시 열어 주세요.')
   check(validAreaNames(d.names),'구역 이름은 1~16자로 입력하세요. 꺾쇠와 제어 문자는 사용할 수 없어요.')
+  check(Object.keys(s.areaNames||{}).every(k=>+k<10||d.names[k]),'기존 팀은 유지해야 해요.')
   s.areaNames={...d.names}
   s.areaVersion=d.version+1
   return
@@ -37,8 +52,12 @@ export function boardAction(s,a,d){
   check(!d.leader||get(d.leader),'기본 팀장을 다시 선택하세요.')
   for(const p of d.people){
    const member=s.team.find(t=>t.id===p.id)
-   check(member&&[1,2,3,4,6,7,8].includes(p.level),'부서를 확인하세요.')
+   check(member&&validRoom(s,department(p.level)),'부서를 확인하세요.')
    member.level=department(p.level);member.role=clean(p.role,40)
+  }
+  for(const person of s.team){
+   const parent=s.org?.[person.id]?.parent
+   if(parent&&s.org[parent]?.rank==='팀장'&&get(parent))person.level=floorOf(get(parent))
   }
   s.leader=d.leader||''
   return
@@ -76,7 +95,7 @@ export function boardAction(s,a,d){
    org[person.id]={...org[person.id],rank:'직원',parent:lead.id,guide:org[person.id]?.guide||''}
    person.level=floorOf(lead)
   }else{
-   check([1,2,3,4,6,7,8].includes(d.level))
+   check(validRoom(s,department(d.level)))
    if(role==='팀장'){
     for(const t of guests)if(org[t.id]?.parent===person.id)t.level=department(d.level)
    }else if(role==='직원'&&org[person.id]?.parent&&org[org[person.id].parent]?.rank==='팀장'){
@@ -88,7 +107,8 @@ export function boardAction(s,a,d){
  }
  if(!a&&action==='move'){
   const person=s.team.find(t=>t.id===d.id)
-  check(person&&[1,2,3,4,6,7,8].includes(d.level))
+  check(person&&validRoom(s,department(d.level)))
+  if(person.kind==='guest')return boardAction(s,null,{action:'place',id:person.id,level:d.level})
   person.level=department(d.level);return
  }
  if(!a&&action==='note'){
@@ -100,7 +120,7 @@ export function boardAction(s,a,d){
  }
  if(!a&&action==='new'){
   check(cards.length<60,'완료된 카드를 정리하세요. 최대 60건입니다.')
-  const level=department(Number(d.level));check([1,2,3,4,6,7,8].includes(level))
+  const level=department(Number(d.level));check(validRoom(s,level))
   const load=t=>cards.filter(c=>c.assignee===t.id&&c.stage!=='done').length
   const candidates=s.team.filter(t=>available(t)&&floorOf(t)===level).sort((x,y)=>load(x)-load(y)||Number(y.kind==='guest')-Number(x.kind==='guest'))
   const assignee=d.assignee==='auto'?candidates.find(t=>t.id!==d.reviewer)?.id||'':d.assignee||''

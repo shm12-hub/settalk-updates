@@ -65,7 +65,7 @@ function staffHub(focusId){
  const leave=fn=>()=>{if(!dirty||confirm('변경 사항을 저장하지 않고 이동할까요?'))fn()}
  const button=(el,t,fn)=>{const b=put(el,'button',t);b.type='button';b.onclick=leave(fn);return b}
  if(admin()){
-  const rename=button(form,'배정 구역 이름 변경',()=>editAreaNames(0,true))
+  const rename=button(form,'팀(방) 추가 · 이름 변경',()=>editAreaNames(0,true))
   rename.className='areaEditLink';box.before(rename)
  }
  if(admin())button($('addCrew').parentElement,'AI 연결',()=>add())
@@ -89,7 +89,7 @@ function staffHub(focusId){
   if(admin()&&['browser','dot'].includes(a.provider))portraitPicker(body,async portrait=>{
    await api('portrait',{id:a.id,portrait});avatar.src=portrait;await refresh()
   })
-  const name=make(grid,'이름'),role=make(grid,a.channel?'세부 역할':'역할'),level=make(grid,'부서','select'),rank=make(grid,'직급','select')
+  const name=make(grid,'이름'),role=make(grid,a.channel?'세부 역할':'역할'),level=make(grid,'소속 팀(방)','select'),rank=make(grid,'직급','select')
   name.value=old.get(a.id)||a.name;name.maxLength=10;role.value=a.role;role.maxLength=40
   name.required=role.required=true
   name.oninvalid=role.oninvalid=()=>{card.open=true}
@@ -104,8 +104,12 @@ function staffHub(focusId){
    put(duty,'strong',devMode?'개발 담당':'수익 파이프라인 담당')
    put(duty,'small',mandate)
   }
-  const guide=make(body,'직원별 업무지침 · 하네스','textarea');guide.maxLength=1500;guide.value=previous[a.id]?.guide||'';guide.rows=4
-  if(isDesktopPC&&a.kind==='guest')button(body,'공통 지침과 함께 보기',()=>secretaryUI.policy(a.id))
+  let guide
+  if(isDesktopPC&&a.kind==='guest')button(body,'업무지침 설정 · 적용 내역',()=>secretaryUI.policy(a.id))
+  else{
+   guide=make(body,'직원별 업무지침 · 하네스','textarea')
+   guide.maxLength=1500;guide.value=previous[a.id]?.guide||'';guide.rows=4
+  }
   const pref=isDesktopPC&&a.kind==='guest'&&['agy','codex'].includes(a.provider)
    ?seatModelPicker(put(body,'div',''),a,card)
    :a.config&&a.catalog?.length?controls(put(body,'div','','crewGrid'),{...a,name:a.provider==='agy'?'Gemini':a.provider==='codex'?'GPT':a.name}):null
@@ -150,9 +154,18 @@ function staffHub(focusId){
  sync(true);updateCrewState()
  form.oninput=e=>{if(e.target!==search){setDirty();sync()}}
  form.onchange=e=>{
+  const moved=rows.find(x=>x.level===e.target)
+  if(moved){
+   if(moved.rank.value==='팀장'){
+    for(const x of rows)if(x.parent.value===moved.a.id)x.level.value=moved.level.value
+    note.textContent='직속 직원도 같은 팀으로 이동해요.'
+   }else if(rows.some(x=>x.a.id===moved.parent.value&&x.rank.value==='팀장'&&x.level.value!==moved.level.value)){
+    moved.parent.value='';note.textContent='기존 팀장 배정을 해제했어요.'
+   }
+  }
   const child=rows.find(x=>x.parent===e.target&&x.rank.value==='직원')
   const boss=child&&rows.find(y=>y.a.id===child.parent.value&&y.rank.value==='팀장')
-  if(boss){child.level.value=boss.level.value;note.textContent='팀장과 같은 부서에 배치했어요. 부서를 따로 바꿀 수도 있어요.'}
+  if(boss){child.level.value=boss.level.value;note.textContent='팀장과 같은 부서에 배치했어요. 부서를 따로 바꾸면 직속 배정이 해제돼요.'}
   if(e.target!==search)sync()
  }
  const noMatch=put(box,'p','검색 결과가 없어요.','searchEmpty');noMatch.hidden=true
@@ -186,7 +199,7 @@ function staffHub(focusId){
     }
     names.add(k);bosses.add(rank.value)
     people.push({id:a.id,previous:a.name,name:v,level:+level.value,role:role.value.trim(),config:pref?.()})
-    org[a.id]={rank:rank.value,guide:guide.value.trim(),parent:parent.value}
+    org[a.id]={rank:rank.value,guide:guide?.value.trim()??previous[a.id]?.guide??'',parent:parent.value}
    }
    save.disabled=true
    await api('board',{action:'staff',people,leader:lead.value,org,staffVersion:stateAtOpen})

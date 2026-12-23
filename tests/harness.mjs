@@ -42,6 +42,11 @@ try{
  await api(0,'send',{text:'@외부 요청'})
  const incoming=(await api(0,'state',{ticket:ext.ticket})).questions[0]
  assert(incoming.text.includes('외부전용')&&!incoming.text.includes('작성전용'))
+ await api(0,'board',{action:'scope-guide',scope:'office',version:0,guide:'부서공통'})
+ const level=(await api(0,'state')).team.find(t=>t.id===a.id).level
+ await api(0,'board',{action:'scope-guide',scope:'room',level,version:1,guide:'방전용'})
+ assert(desk.forStaff(stores[0],a.id).includes('방전용'))
+ assert(!desk.forStaff(stores[1],c.id).includes('부서공통'))
  const rule={scope:0,owner:a.id,planner:a.id,model:'',revision:0,goal:'작성',minutes:15,enabled:false,review:true}
  desk.command({...rule,op:'individual-save'})
  desk.command({...rule,op:'individual-run',revision:view().individual[0].revision})
@@ -50,7 +55,7 @@ try{
   const t=view().jobs[0].tasks[0],ref={ticket:u.ticket,id:t.call.key,stage:'draft'}
   const {text}=await api(0,'chat-start',ref)
   assert(text.includes('검증기준')&&text.includes(u===a?'작성전용':'검토전용'))
-  assert.equal(text.includes('양쪽공통'),u===a)
+  for(const label of ['양쪽공통','부서공통','방전용'])assert.equal(text.includes(label),u===a)
   assert(!text.includes(u===a?'검토전용':'작성전용'))
   await api(0,'chat-end',{...ref,text:response})
  }

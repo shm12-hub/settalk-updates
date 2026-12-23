@@ -1,3 +1,4 @@
+import {floorOf} from './worker/board.js'
 import {instructions} from './harness.mjs'
 import {instagram} from './integrations.mjs'
 import {createHash} from 'node:crypto'
@@ -145,9 +146,9 @@ function schedule(jobs,people){
    const peers=pool.filter(p=>(!j.individual||j.peers&&p.online)&&p.id!==a.id&&(!j.review||space.staff.some(r=>eligible(j,{authors:[...t.authors,a.id,p.id],model:a.model},r))))
    const config=j.individual&&t.phase===0?j.planConfig:null
    if(config&&!a.options.some(o=>o.model===config.model&&o.effort===config.effort)){block(t,'계획 모델을 다시 선택하세요.');continue}
-   const applied=[t.phase!==3&&j.harness&&'사내',a.guide&&'개인',j.checklist&&'합격 기준'].filter(Boolean).join(' + ')
+   const applied=[t.phase!==3&&j.harness&&'사내',t.phase!==3&&a.officeGuide&&'사무실',t.phase!==3&&a.roomGuide&&'팀',a.guide&&'개인',j.checklist&&'합격 기준'].filter(Boolean).join(' + ')
    const c={applied,...(config?{config}:{}),key:prefix+uuid(),id:a.id,name:a.name,model:a.model,account:a.account,cli:cli(a),at:now,stage:label[t.phase],prompt:(t.shorter?'이번 답변은 전체 1,200자 이내로 간결하게 완성하세요.\n':'')+prompt(j,t,people,peers),peers:t.phase===3?[]:peers.map(({name,id})=>({name,id}))}
-   try{c.prompt=instructions({harness:j.harness},a.guide,t.phase===3)+guard(c.prompt)}catch(e){block(t,e.message);continue}
+   try{c.prompt=instructions({harness:j.harness},a.guide,t.phase===3,a)+guard(c.prompt)}catch(e){block(t,e.message);continue}
    t.call=c;delete t.wait;t.attempts++;j.used++;count++;taken.add(a.id);accounts.add(a.account)
   }
  }
@@ -160,7 +161,7 @@ function roster(env,i){
  for(const m of (Array.isArray(s.huddle)?s.huddle:s.huddle?.messages)||[])if(['대기','작성 중'].includes(m.status))occupied.add(m.to)
  for(const m of s.log||[])if(m.chat?.target&&pending(m,m.chat.target))occupied.add(m.chat.target)
  const staff=s.team.filter(a=>a.kind==='guest'&&(!cli(a)||a.chatVersion===1)).map(a=>({
-  guide:s.org?.[a.id]?.guide||'',id:a.id,name:a.name,role:a.role,provider:a.provider,model:a.config?.model?.toLowerCase()||'',account:cli(a)?a.provider:a.id,
+  officeGuide:s.officeGuide,roomGuide:s.roomGuides?.[floorOf(a)],guide:s.org?.[a.id]?.guide||'',id:a.id,name:a.name,role:a.role,provider:a.provider,model:a.config?.model?.toLowerCase()||'',account:cli(a)?a.provider:a.id,
   options:cli(a)?(a.catalog||[]).map(x=>({model:x.model,effort:x.efforts.includes(a.config?.effort)?a.config.effort:x.efforts.includes('medium')?'medium':x.efforts[0]})):[],
   lead:a.id===s.leader||s.org?.[a.id]?.rank==='팀장',online:!s.off&&Date.now()-a.last<60000,lastReply:a.lastReplyAt||0,
   busy:occupied.has(a.id)
@@ -206,7 +207,7 @@ function update(j,d,people){
  default:throw Error('지원하지 않는 작업이에요.')
  }
 }
-export function secretary(main,dev,ig=instagram(main.dir)){
+export function secretary(main,dev,ig=instagram(main.dir),shared=null){
  const db=new DatabaseSync(path.join(main.dir,'orchestration.sqlite'))
  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, body TEXT NOT NULL, closed INTEGER);CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)')
  db.exec('CREATE INDEX IF NOT EXISTS orders_open ON orders(closed)')
@@ -272,8 +273,11 @@ export function secretary(main,dev,ig=instagram(main.dir)){
   }
   jobs.push(j);r.last=now;r.lastJob=id;delete r.issue
  }
- const policy=()=>({harness:read('harness'),checklist:read('checklist'),policyVersion:Number(read('policyVersion')||0)})
- const forStaff=(env,id)=>instructions(policy(),env?.readOffice()?.org?.[id]?.guide)
+ const policy=()=>shared?.policy()||({harness:read('harness'),checklist:read('checklist'),policyVersion:Number(read('policyVersion')||0)})
+ const forStaff=(env,id)=>{
+  const s=env?.readOffice()||{},a=s.team?.find(t=>t.id===id)
+  return instructions(policy(),s.org?.[id]?.guide,false,{officeGuide:s.officeGuide,roomGuide:a&&s.roomGuides?.[floorOf(a)]})
+ }
  const assign=(jobs,people)=>{
   for(const j of jobs)if(j.harness===undefined)Object.assign(j,policy())
   schedule(jobs,people)
@@ -354,6 +358,7 @@ export function secretary(main,dev,ig=instagram(main.dir)){
   return {jobs,people,instagram:ig.account(),...policy(),individual:individual.list(),skills:library(read('skills')),chief:read('chief')||chiefs[0]||chiefs[1],chiefs,assignments:prefs(),memo:read('memo'),routines:routines().map(({skills,...r})=>({...r,skills:skills?.map(s=>s.name)}))}
  }
  function command(d){
+  if(shared&&d.op==='policy'){shared.command(d);return view()}
   if(d.op==='view')return view()
   const people=team()
   tx(jobs=>{
@@ -491,5 +496,5 @@ export function secretary(main,dev,ig=instagram(main.dir)){
  let error=''
  const timer=setInterval(()=>{try{tick();error=''}catch{main.health?.record('desk');error='비서실 저장 상태를 확인하세요.'}},1600)
  timer.unref()
- return {ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
+ return {policy,ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
 }

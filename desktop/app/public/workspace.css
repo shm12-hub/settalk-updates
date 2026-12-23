@@ -184,3 +184,7 @@ footer span:has(i.idle){color:#15803d}
 footer span:has(i.doing){color:#dc2626}
 footer span i.idle{background:#16a34a}
 footer span i.doing{background:#dc2626}
+#areaEditor .areaRow:has(button){grid-template-columns:9px minmax(58px,auto) minmax(0,1fr) auto}
+#areaEditor .areaRow button{width:auto;min-height:36px;padding:6px 10px;font-size:13px}
+#roomPages[hidden]{display:none!important}
+#roomPages{border:1px solid #c5d8eb;background:#ffffffde;color:#174d85;font:inherit;cursor:pointer}

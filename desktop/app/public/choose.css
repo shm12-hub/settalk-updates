@@ -25,3 +25,9 @@ html[data-motion=on]::view-transition-new(root){animation:stArrive .38s cubic-be
 html[data-motion=on]::view-transition-old(root){animation:stLeave .18s ease-out both}
 html[data-motion=off]::view-transition-group(*),html[data-motion=off]::view-transition-old(*),html[data-motion=off]::view-transition-new(*){animation:none!important}
 html[data-motion=on] #choices button:active{scale:.968;transition-duration:.085s}
+
+#choices{flex-wrap:wrap}
+#choices form,#choices .newOffice{grid-column:1/-1;width:100%;min-height:48px;height:auto;padding:16px}
+#choices form input{display:block;width:100%;margin:12px 0;padding:14px;border:1px solid #a4bfdd;border-radius:14px;font:inherit}
+#choices form button{display:inline-flex;width:auto;min-height:44px;height:auto;padding:12px 22px;margin-right:10px}
+#choices form button:first-of-type{background:#2563db;color:white}

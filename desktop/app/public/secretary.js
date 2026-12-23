@@ -134,7 +134,7 @@ const secretaryUI=(()=>{
   el(part,'summary','＋ 반복 업무 추가')
   const goal=el(part,'textarea');goal.rows=2;goal.maxLength=1200;goal.value=$('deskText').value||'';goal.placeholder='예) 이번 주 업무를 요약해 줘'
   const row=el(part,'div','','deskRow')
-  const office=choice(row,data.people.map((p,i)=>[i,p.name]),+$('deskScope').value===2?Number(devMode):+$('deskScope').value,'담당 사무실')
+  const office=choice(row,data.people.map((p,i)=>[i,p.name]).filter(([i])=>!officeId||i===1),+$('deskScope').value===2?Number(devMode):+$('deskScope').value,'담당 사무실')
   const every=choice(row,[['weekdays','평일'],['daily','매일'],['weekly','매주']],'weekdays','반복')
   const day=choice(row,days.map((x,i)=>[i,x+'요일']),1,'요일')
   day.hidden=true;every.onchange=()=>day.hidden=every.value!=='weekly'
@@ -160,7 +160,10 @@ const secretaryUI=(()=>{
    input.rows=rows;input.maxLength=limit;input.value=value||''
    return input
   }
-  const select=choice(el(box,'label','적용 대상'),[['','두 사무실 공통'],...staff.map(a=>[a.id,a.name+' · '+a.role+(state.org?.[a.id]?.guide?' ✓':'')])],person,'지침 적용 대상')
+  const areaVersion=state.areaVersion||0
+  const scope=person==='office'?'office':person.startsWith('room:')?'room':''
+  const level=Number(person.split(':')[1])
+  const select=choice(el(box,'label','적용 대상'),[['','전사 공통'],['office','사무실 · '+state.title+(state.officeGuide?' ✓':'')],...workAreas.map(n=>['room:'+n,'팀 · '+levels[n]+(state.roomGuides?.[n]?' ✓':'')]),...staff.map(a=>[a.id,a.name+' · '+a.role+(state.org?.[a.id]?.guide?' ✓':'')])],person,'지침 적용 대상')
   const member=staff.find(a=>a.id===person)
   const status=el(box,'small');status.setAttribute('role','status')
   let dirty=false
@@ -170,7 +173,14 @@ const secretaryUI=(()=>{
   $('close').onclick=()=>{if(leave())modal.close()}
   modal.oncancel=e=>{if(!leave())e.preventDefault()}
   let harness,checklist,guide
-  if(!member){
+  if(scope){
+   const saved=scope==='office'?state.officeGuide:state.roomGuides?.[level]
+   const members=staff.filter(a=>scope==='office'||a.level===level)
+   status.textContent=state.title+' · 적용 직원 '+members.length+'명 '+members.map(a=>a.name).join(', ')
+   guide=field((scope==='office'?state.title:levels[level])+' 업무지침',saved,7,1500)
+   guide.placeholder='이곳에서 공통으로 따를 작업 방식과 기준을 입력하세요.'
+   el(box,'small',[data.harness&&'전사 · '+data.harness,scope==='room'&&state.officeGuide&&'사무실 · '+state.officeGuide].filter(Boolean).join(' / ')||'상위 지침 미설정')
+  }else if(!member){
    status.textContent=(data.harness||data.checklist?'공통 지침 적용 중 · 버전 '+data.policyVersion:'공통 지침 미설정')+' · 직원별 설정은 위에서 이름을 선택하세요.'
    harness=field('사내 업무지침',data.harness,6,3000)
    harness.placeholder='예) 사실과 추정을 구분하고, 확인하지 못한 정보는 미확인으로 표시한다.'
@@ -190,7 +200,7 @@ const secretaryUI=(()=>{
    const preview=el(box,'details');preview.open=true
    el(preview,'summary','적용 미리보기')
    const output=el(preview,'p')
-   const paint=()=>{output.textContent=[data.harness&&'사내 · '+data.harness,guide.value.trim()&&'개인 · '+guide.value.trim(),data.checklist&&'합격 기준 · '+data.checklist].filter(Boolean).join('\n\n')||'설정된 지침이 없어요.'}
+   const paint=()=>{output.textContent=[data.harness&&'사내 · '+data.harness,state.officeGuide&&'사무실 · '+state.officeGuide,state.roomGuides?.[member.level]&&'팀 · '+levels[member.level]+' · '+state.roomGuides[member.level],guide.value.trim()&&'개인 · '+guide.value.trim(),data.checklist&&'합격 기준 · '+data.checklist].filter(Boolean).join('\n\n')||'설정된 지침이 없어요.'}
    guide.oninput=paint;paint()
   }
   box.oninput=e=>{if(e.target.tagName==='TEXTAREA')changed()}
@@ -200,7 +210,9 @@ const secretaryUI=(()=>{
    save.disabled=select.disabled=true
    for(const el of box.querySelectorAll('textarea,button'))el.disabled=true
    try{
-    if(member){
+    if(scope){
+     await api('board',{action:'scope-guide',scope,level,expectedOffice:code,version:areaVersion,guide:guide.value.trim()})
+    }else if(member){
      await api('board',{action:'guide',expectedOffice:code,id:member.id,rank:staffRank(member),staffVersion:version,guide:guide.value.trim()})
     }else{
      const result=await localAction('secretary',{op:'policy',policyVersion:data.policyVersion,harness:harness.value.trim(),checklist:checklist.value.trim()})
@@ -220,6 +232,7 @@ const secretaryUI=(()=>{
   show('비서실 설정','<div id="deskSettings"></div>')
   const box=$('deskSettings')
   const heads=current.people.map((p,i)=>{
+   if(officeId&&!i)return {value:''}
    const id=current.assignments?.[i]??(p.staff.some(a=>a.id===current.chief)?current.chief:'')
    const name=p.staff.find(a=>a.id===current.chiefs?.[i])?.name
    return choice(el(box,'label',p.name+' · 비서실장'),[['','자동 선정'+(!id&&name?' · '+name:'')],...p.staff.map(a=>[a.id,a.name+(a.online?'':' (미접속)')])],id,'비서실장')
@@ -252,7 +265,7 @@ const secretaryUI=(()=>{
   show('개별 오케스트레이션','<div id="individualBox"></div>')
   const box=$('individualBox'),office=data.people[scope]
   const field=title=>el(box,'label',title)
-  const spaces=choice(field('사무실'),data.people.map((p,i)=>[i,p.name]),scope,'사무실 선택')
+  const spaces=choice(field('사무실'),data.people.map((p,i)=>[i,p.name]).filter(([i])=>!officeId||i===1),scope,'사무실 선택')
   spaces.onchange=()=>individual(data,+spaces.value)
   const rules=(data.individual||[]).filter(x=>x.scope===scope)
   const users=office.staff.map(a=>[a.id,a.name+(a.online?'':' · 미접속')+(rules.find(r=>r.owner===a.id)?.enabled?' · 자동':'')])
@@ -366,9 +379,7 @@ const secretaryUI=(()=>{
   button(head,'관리',()=>{
    show('비서실 관리','<div id="deskManage"></div>')
    const box=$('deskManage')
-   button(box,'개별 오케스트레이션',()=>individual(),'option')
    button(box,'반복 업무',()=>repeat(),'option')
-   button(box,'사내 업무지침 · 하네스',()=>policy(),'option')
    button(box,'비서실장 · 작성 메모',settings,'option')
   })
   const feed=el(pane,'div');feed.id='deskFeed';feed.setAttribute('aria-live','polite')
@@ -380,6 +391,7 @@ const secretaryUI=(()=>{
   button(el(opts,'div','','deskRow'),'스킬',()=>manage()).id='deskSkills'
   const row=el(opts,'div','','deskRow')
   const scope=choice(row,[[0,'기본 사무실'],[1,'개발 사무실'],[2,'두 사무실']],Number(devMode),'업무 대상');scope.id='deskScope'
+  if(officeId){scope.options[0].disabled=scope.options[2].disabled=true;scope.hidden=true}
   const grid=el(opts,'div','','deskRow')
   choice(grid,[[2,'최대 2회'],[8,'최대 8회'],[12,'최대 12회']],8,'호출 한도').id='deskCap'
   choice(grid,[[0,'검토 생략'],[1,'독립 검수'],[2,'다른 모델 필수']],1,'독립 검토').id='deskReview'

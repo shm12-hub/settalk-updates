@@ -1,6 +1,15 @@
 const defaultLevels=devMode?['전체','기획','개발','운영','품질 검토','사장실','디자인','개발','비서실']:['전체','상품 조사','블로그','경영실','경영실','사장실','인스타그램','블로그','비서실']
 const levels=[...defaultLevels]
+let roomPage=0
+const physicalRooms=[4,8,1,2,6]
+const pageRooms=()=>workAreas.slice(roomPage*5,roomPage*5+5)
+const roomAt=n=>n===5?5:pageRooms()[physicalRooms.indexOf(n)]
 function updateAreaNames(){
+ const extra=Object.keys(state.areaNames||{}).map(Number).filter(n=>n>=10)
+ workAreas.splice(5,Infinity,...extra)
+ roomPage=Math.min(roomPage,Math.floor((workAreas.length-1)/5))
+ levels.length=9
+ for(const n of extra)levelColors[n]=levelColors[physicalRooms[workAreas.indexOf(n)%5]]
  for(const n of workAreas)levels[n]=state.areaNames?.[n]||defaultLevels[n]
  levels[3]=levels[4];levels[7]=levels[2]
  for(const plate of document.querySelectorAll('#zones [data-level]')){
@@ -22,24 +31,40 @@ function labelArea(plate,n){
 function editAreaNames(focus=0,back=false){
  if(!admin())return
  const version=state.areaVersion||0,room=state.officeCode
- show('배정 구역 이름','<form id="areaEditor"></form>')
+ show('팀(방) 추가 · 이름 변경','<form id="areaEditor"></form>')
  const form=$('areaEditor')
  put(form,'p',state.title+' · 이름을 바꿔도 직원 배치와 담당 업무는 유지돼요.')
  const fields=new Map()
- for(const n of workAreas){
+ function addField(n){
   const row=put(form,'label','','areaRow')
   const dot=put(row,'i','')
-  dot.style.background=levelColors[n]
-  put(row,'span',defaultLevels[n])
+  dot.style.background=levelColors[n]||'#316ab3'
+  const label=defaultLevels[n]||(Math.floor(fields.size/5)+1)+'층 · 팀 '+(fields.size%5+1)
+  put(row,'span',label)
   const input=put(row,'input','')
   input.id='areaName'+n;input.maxLength=16;input.required=true
-  input.value=levels[n];input.placeholder=defaultLevels[n]
-  input.setAttribute('aria-label',defaultLevels[n]+' 구역 이름')
+  input.value=levels[n]||'';input.placeholder=label
+  input.setAttribute('aria-label',label+' 구역 이름')
   fields.set(n,input)
+ }
+ for(const n of workAreas)addField(n)
+ const more=put(form,'button','＋ 팀(방) 추가','option')
+ more.type='button';more.disabled=Math.max(...fields.keys())>=99
+ more.onclick=()=>{
+  const n=Math.max(9,...fields.keys())+1
+  addField(n)
+  const input=fields.get(n)
+  const row=input.closest('label')
+  more.before(row)
+  const undo=put(row,'button','취소')
+  undo.type='button'
+  undo.onclick=()=>{row.remove();fields.delete(n);more.disabled=Math.max(...fields.keys())>=99}
+  input.focus()
+  more.disabled=n>=99
  }
  const actions=put(form,'div','','areaActions')
  const reset=put(actions,'button','기본 이름 복원')
- reset.type='button';reset.onclick=()=>{for(const [n,input] of fields)input.value=defaultLevels[n]}
+ reset.type='button';reset.onclick=()=>{for(const [n,input] of fields)if(defaultLevels[n])input.value=defaultLevels[n]}
  const save=put(actions,'button','저장','primary')
  save.type='submit'
  form.onsubmit=async e=>{
@@ -51,14 +76,17 @@ function editAreaNames(focus=0,back=false){
    if(!name){input.focus();return err(Error('구역 이름을 입력해 주세요.'))}
    if(name!==defaultLevels[n])names[n]=name
   }
+  if(new Set([...fields.values()].map(x=>x.value.trim().normalize('NFC'))).size!==fields.size)return err(Error('팀 이름이 겹쳐요. 다른 이름을 입력하세요.'))
+  const added=fields.size>workAreas.length
   save.disabled=true
   try{
    await boardPost({action:'area-names',names,version,expectedOffice:room})
+   if(added){roomPage=Math.floor((fields.size-1)/5);render()}
    if(form.isConnected&&modal.open){modal.close();if(back)staffHub()}
   }catch(ex){if(form.isConnected)err(ex)}
   finally{save.disabled=false}
  }
- fields.get(focus||workAreas[0]).select()
+ if(focus===-1)more.click();else fields.get(focus||workAreas[0]).select()
 }
 const levelColors=['#3182f6','#178478','#316ab3','#ad6d3c','#4b6d97','#31455f','#a25683','#7258ae','#695093']
 let visibleTeam=[],projectFilter='',floorFilter=0,boardMode='list'
@@ -67,13 +95,26 @@ const chief={id:'me',name:'대표',role:'사장실',kind:'chief',pic:6,level:5}
 function locate(){resetView();render()}
 function levelsView(){
  updateAreaNames()
- visibleTeam=state.off?[chief]:[...team.filter(a=>a.kind==='guest'||a.kind==='demo'),...apiSeats,...instantSeats(),chief]
+ visibleTeam=state.off?[chief]:[...team.filter(a=>a.kind==='guest'||a.kind==='demo'),...apiSeats,...instantSeats(),chief].filter(a=>a===chief||pageRooms().includes(a.level===3?4:a.level===7?2:a.level))
  const bar=$('levels')
  if(!bar.childElementCount){
   $('floorActions').before(bar)
   put(bar,'button','협업실','projectLink').onclick=()=>window.openHuddle()
   if(devMode)put(bar,'button','프로젝트 코드','codeLink').onclick=()=>openProjectDesk()
  }
+ let pages=$('roomPages')
+ if(!pages){
+  pages=put(bar,'select','');pages.id='roomPages';pages.setAttribute('aria-label','층 전환')
+  pages.style.cssText='width:auto;max-width:110px;min-width:58px;margin:0;padding:5px;border-radius:12px'
+  pages.onchange=()=>{roomPage=+pages.value;resetView();render()}
+ }
+ pages.hidden=workAreas.length<=5
+ if(pages.dataset.rev!==String(state.areaVersion||0)){
+  pages.dataset.rev=String(state.areaVersion||0)
+  pages.replaceChildren()
+  for(let i=0;i<workAreas.length;i+=5)pages.add(new Option((i/5+1)+'층 · '+workAreas.slice(i,i+5).map(n=>levels[n]).join(' / '),i/5))
+ }
+ pages.value=String(roomPage)
  const p=state.pilot,active=p&&!p.archived,done=active?p.steps.filter(t=>t.status==='완료').length:0
  bar.firstChild.textContent=state.off?'출근하기':!active?'협업실 열기':p.posted?'게시 완료':p.approved?'게시 대기':done===6?'최종 승인':p.steps.some(t=>t.status==='확인 필요')?'확인 필요':'협업실 '+done+'/6'
  if(active&&!state.off&&p.flow){

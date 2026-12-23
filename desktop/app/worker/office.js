@@ -22,7 +22,7 @@ import {advanceDev,devAction} from './development.js'
 function advance(s){const roomChanged=advanceRoom(s);return (s.devOffice?advanceDev(s):advancePilot(s))||roomChanged}
 const plugin=Symbol('plugin')
 const recordDirect=Symbol('recordDirect')
-import {available,boardState,boardAction,floorOf} from './board.js'
+import {available,boardState,boardAction,floorOf,validRoom} from './board.js'
 const uuid=()=>crypto.randomUUID()
 const ensure=(ok,message='접근 권한이 없습니다.')=>{if(!ok)throw new Error(message)}
 const field=(v,n)=>{ensure(typeof v==='string'&&v.trim()&&v.length<=n,'입력 내용과 길이를 확인하세요.');return v.trim()}
@@ -358,7 +358,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
    return done({huddle:['codex','agy'].includes(actor.provider)?undefined:roomView(s,actor),officeCode,officeTitle:s.title,provider:actor.provider,portrait:actor.portrait,name:actor.name,role:actor.role,id:actor.id,...(d.compact?{}:boardState(s,actor)),task,questions:questions(s,actor).map(q=>q.chat?chatQuestion(s,q):q),config:actor.config,log:d.compact?[]:log.slice(-40)},false)
   }
   const people=s.team.map(({hash,expires,since,received,...rest})=>rest)
-  return done({...(s.devOffice?{devOffice:true,devLead:s.devLead,development:s.development,devHistory:s.devHistory||[]}:{}),pipelineDefaults:s.devOffice?undefined:channelDefaults(s),huddle:roomView(s),workRules,attendanceIds:Object.keys(s.attendance||{}).filter(id=>now-s.attendance[id].time<86400000),companyVersion:2,staffVersion:s.staffVersion||0,areaNames:s.areaNames||{},areaVersion:s.areaVersion||0,off:!!s.off,org:s.org||{},pilot:s.pilot||null,reports:s.reports||[],officeCode,title:s.title,named:!!s.named,me:'me',autoMinutes:s.autoMinutes||0,leader:s.leader||'',now,team:people.map(a=>({...a,channel:s.devOffice?undefined:channelOf(a),level:floorOf(a)})),...boardState(s),waiting:s.team.flatMap(a=>questions(s,a).map(m=>[m.id,a.id,!!a.received?.includes(m.id)])),log,job:j||null,history:s.jobs.map(({id,goal,phase})=>({id,goal:goal.slice(0,60),phase})),pending:s.invites.filter(a=>a.expires>now).map(({id,name,role,provider,level,pic})=>({id,name,role,provider,level,pic}))},false)
+  return done({...(s.devOffice?{devOffice:true,devLead:s.devLead,development:s.development,devHistory:s.devHistory||[]}:{}),pipelineDefaults:s.devOffice?undefined:channelDefaults(s),huddle:roomView(s),workRules,attendanceIds:Object.keys(s.attendance||{}).filter(id=>now-s.attendance[id].time<86400000),companyVersion:2,staffVersion:s.staffVersion||0,officeGuide:s.officeGuide||'',roomGuides:s.roomGuides||{},areaNames:s.areaNames||{},areaVersion:s.areaVersion||0,off:!!s.off,org:s.org||{},pilot:s.pilot||null,reports:s.reports||[],officeCode,title:s.title,named:!!s.named,me:'me',autoMinutes:s.autoMinutes||0,leader:s.leader||'',now,team:people.map(a=>({...a,channel:s.devOffice?undefined:channelOf(a),level:floorOf(a)})),...boardState(s),waiting:s.team.flatMap(a=>questions(s,a).map(m=>[m.id,a.id,!!a.received?.includes(m.id)])),log,job:j||null,history:s.jobs.map(({id,goal,phase})=>({id,goal:goal.slice(0,60),phase})),pending:s.invites.filter(a=>a.expires>now).map(({id,name,role,provider,level,pic})=>({id,name,role,provider,level,pic}))},false)
  }
  if(path==='chat-start'||path==='chat-end'){
   ensure(actor||d.engine==='device'||d[plugin]&&d.engine==='api')
@@ -406,7 +406,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
  if(path==='register-staff'){
   ensure(host&&d.expectedOffice===room.slice(0,10).toUpperCase(),'사무실을 다시 확인하세요.')
   const provider=d.provider,name=field(d.name,10).normalize('NFC'),role=field(d.role,40)
-  ensure(['codex','agy','browser','dot'].includes(provider)&&[1,2,4,6,8].includes(d.level),'연결 방식과 부서를 선택하세요.')
+  ensure(['codex','agy','browser','dot'].includes(provider)&&validRoom(s,d.level),'연결 방식과 부서를 선택하세요.')
   const fold=v=>v.normalize('NFC').toLowerCase()
   ensure(!/[\s@,!?，。|\p{C}]/u.test(name)&&!['나','대표','전체','all','기획','개발','검토','비서'].includes(fold(name)),'공백·특수문자와 호출용 이름은 사용할 수 없어요.')
   s.invites=s.invites.filter(x=>x.expires>now)
@@ -431,7 +431,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
  }
  if(path==='invite'){
   const name=field(d.name,10),role=field(d.role,40),level=d.level||undefined
-  ensure(!level||[1,2,3,4,6,7,8].includes(level),'부서를 확인하세요.')
+  ensure(!level||validRoom(s,level)||[3,7].includes(level),'부서를 확인하세요.')
   s.invites=s.invites.filter(a=>a.expires>now)
   ensure(!/[\s@]/.test(name)&&!['나','대표'].includes(name)&&![...s.team,...s.invites].some(a=>a.name===name),'이름을 공백 없이 입력하거나 기존 초대를 취소하세요.')
   ensure(s.team.length+s.invites.length<50,'초대 한도에 도달했습니다.')
@@ -524,7 +524,7 @@ export async function office(DB,uid,path,d){
  for(let attempt=0;attempt<6;attempt++){
   const row=await DB.prepare('SELECT rev,data FROM offices WHERE id=?').bind(room).first()
   const s=row?JSON.parse(row.data):initial()
-  if(!row&&!guest&&uid==='settalk-development')Object.assign(s,{devOffice:true,title:'개발 사무실'})
+  if(!row&&!guest&&(uid==='settalk-development'||uid?.startsWith('settalk-development:')))Object.assign(s,{devOffice:true,title:'개발 사무실'})
   // Recover replies from older offices before a write can trim the chat history.
   if(!guest||path!=='state'){
    for(const m of s.log){
@@ -560,7 +560,7 @@ export async function office(DB,uid,path,d){
   const result=dispatch(s,path,d,actor,room,keyHash,guest?null:DB.pcModels)
   const policy=desk?.policy?.()||{}
   if(actor&&!s.off&&(path==='chat-start'||path==='state')){
-   const prefix=instructions(policy,s.org?.[actor.id]?.guide)
+   const prefix=instructions(policy,s.org?.[actor.id]?.guide,false,{officeGuide:s.officeGuide,roomGuide:s.roomGuides?.[floorOf(actor)]})
    if(prefix){
     const v=result.value
     if(path==='chat-start'&&v.text)v.text=prefix+v.text

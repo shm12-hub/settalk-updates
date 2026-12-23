@@ -106,11 +106,11 @@ function render(){
  $('quickHire').hidden=!admin()
  $('channel').innerHTML=(a?face(a):icon('chat'))+esc(a?.name||'팀 채팅')
  $('back').hidden=!dm&&innerWidth>820
- $('members').innerHTML=icon('users')+(visibleTeam.length-1)
+ $('members').innerHTML=icon('users')+team.length
  msg.maxLength=2000;msg.placeholder=a?a.name+'에게 메시지 보내기':'팀에 메시지 보내기...'
  intakeMode()
 
- let key=JSON.stringify([visibleTeam.map(a=>[a.id,a.name,a.role,staffRank(a),state.org?.[a.id]?.parent,status(a),duty(a),a.photoRevision]),team.map(b=>[b.id,b.level,b.role,status(b),connected(b),jobFor(b)?.status,jobFor(b)?.delivered]),dm])
+ let key=JSON.stringify([pageRooms(),visibleTeam.map(a=>[a.id,a.name,a.role,staffRank(a),state.org?.[a.id]?.parent,status(a),duty(a),a.photoRevision]),team.map(b=>[b.id,b.level,b.role,status(b),connected(b),jobFor(b)?.status,jobFor(b)?.delivered]),dm])
  if(key!==layout){
  layout=key;scene(visibleTeam)
  $('seats').innerHTML=visibleTeam.filter(b=>b.kind!=='owner').map(namePlate).join('')
@@ -156,7 +156,7 @@ async function refresh(){
    history.replaceState(null,'',location.pathname);window.openRevenue()
   }
   $('notice').hidden=true
-  $('lookup').hidden=true;if(next.unchanged)paintReplies();$('members').innerHTML=icon('users')+Math.max(0,visibleTeam.length-1)
+  $('lookup').hidden=true;if(next.unchanged)paintReplies();$('members').innerHTML=icon('users')+team.length
   $('compose').inert=false
   if(initialLoad)offerUpdate()
   if(isDesktopPC&&!devMode&&initialLoad&&!team.length&&!state.log.length&&!state.history.length&&!state.pilot&&!state.reports?.length&&!state.cards.length&&!state.notes.length&&!localStorage.personalStarted&&!modal.open)firstRun()
@@ -445,8 +445,11 @@ function teamDesk(base,x,z,i){
 }
 function createOffice(list){
  const base=furnishing
- const groups=levels.map(()=>[]);floorZones=[]
- list.forEach((a,i)=>groups[a.level===3?4:a.level===7?2:a.level].push(i))
+ const groups=defaultLevels.map(()=>[]);floorZones=[]
+ list.forEach((a,i)=>{
+  const level=a.level===3?4:a.level===7?2:a.level
+  groups[level===5?5:physicalRooms[pageRooms().indexOf(level)]].push(i)
+ })
  const plans=groups.map(indices=>planSeats(list,indices))
  const frontIds=[1,2,6],lounge=8.9,wing=14
  const frontMin=frontIds.reduce((w,n)=>w+plans[n].width,0)
@@ -526,7 +529,8 @@ function createOffice(list){
  homes=[];teamViews.clear();teamSeats=[];signs=[];$('zones').replaceChildren()
  function zone(n,left,right,z0,z1){
   const x=(left+right)/2,z=(z0+z1)/2,w=right-left,deep=z1-z0
-  if(n!==5)floorZones.push([n,left,right,z0,z1])
+  const actual=roomAt(n)
+  if(actual&&actual!==5)floorZones.push([actual,left,right,z0,z1])
   const color=levelColors[n],indices=groups[n]
   const rug=['','#bdd6ca','#bdcfdd','#dfcbb3','#c1d3d3','#537083','#e3c6c0','#cfc6de','#d6cee8'][n]
   B(base,x,.016,z,w-.84,.04,deep-.8,rug,.02)
@@ -534,9 +538,10 @@ function createOffice(list){
   if(z0===back)cabinet(x,back+.83,n)
   const plate=put($('zones'),'button',levels[n],'zoneLabel')
   plate.style.background=color
-  if(workAreas.includes(n))labelArea(plate,n)
+  if(!actual){plate.textContent='＋ 팀 추가';plate.disabled=!admin()}
+  else if(workAreas.includes(actual))labelArea(plate,actual)
   else plate.title='결재함'
-  plate.onclick=()=>n===8?conversations.enter('secretary'):openBoard(n)
+  plate.onclick=()=>!actual?editAreaNames(-1):actual===8?conversations.enter('secretary'):openBoard(actual)
   signs.push({plate,point:z0===back?vec(x,4.02,back+.4):vec(x,.16,z1-.7)})
   const plan=plans[n]
   const rowZ=z0===back?z+.2-plan.span/2:z0+6.4
@@ -790,7 +795,7 @@ function employee(n,i){
  return {root,body,face,arms,legs,shadow,i,point:vec(),heading:0}
 }
 function scene(all){
- let list=all,key=JSON.stringify(list.map(a=>[a.id,a.name,a.level,staffRank(a),state.org?.[a.id]?.parent]))
+ let list=all,key=pageRooms().join(',')+JSON.stringify(list.map(a=>[a.id,a.name,a.level,staffRank(a),state.org?.[a.id]?.parent]))
  if(key===identity&&cast)return
  identity=key;conversations.clear()
  if(cast){furniture.dispose();world.remove(furnishing);furnishing.traverse(o=>{if(o.isMesh)o.material.dispose()});actors.dispose();world.remove(cast);people.forEach(a=>a.shadow.material.dispose())}

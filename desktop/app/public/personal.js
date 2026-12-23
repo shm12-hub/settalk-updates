@@ -1,5 +1,7 @@
 const isDesktopPC=location.hostname==='127.0.0.1'
 const devMode=isDesktopPC&&new URLSearchParams(location.search).get('space')==='development'
+const officeId=devMode?new URLSearchParams(location.search).get('office')||'':''
+let extraOffices=[]
 function officePicker(){
  const h=$('title')
  if(!isDesktopPC){h.textContent=state.title;return}
@@ -9,17 +11,25 @@ function officePicker(){
   const pick=put(h,'select','')
   pick.setAttribute('aria-label','사무실 전환')
   pick.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0'
-  pick.add(new Option('수익 사무실','main'));pick.add(new Option('개발 사무실','development'))
-  pick.value=devMode?'development':'main'
+
+  pick.value=officeId||(devMode?'development':'main')
   pick.onchange=()=>{
    const target=pick.value
-   pick.value=devMode?'development':'main'
+   pick.value=officeId||(devMode?'development':'main')
    if(($('msg')?.value?.trim()||['deskText','deskMust','deskCriteria'].some(id=>$(id)?.value?.trim())||modal.open)&&!confirm('입력 중인 내용은 저장되지 않아요. 사무실을 전환할까요?'))return
-   location.replace('/office.html'+(target==='development'?'?space=development':''))
+   if(target==='add')return location.replace('/choose.html#add')
+   location.replace('/office.html'+(target==='main'?'':'?space=development'+(target==='development'?'':'&office='+target)))
   }
  }
- const opts=h.querySelector('select')?.options
- if(opts&&typeof conversations!=='undefined')for(let i=0;i<2;i++)opts[i].textContent=i===Number(devMode)&&state.title!=='우리 사무실'?state.title:conversations.ownTitle(i)
+ const picker=h.querySelector('select')
+ const stamp=JSON.stringify(extraOffices)
+ if(picker.dataset.list!==stamp){
+  picker.dataset.list=stamp
+  picker.replaceChildren(new Option('수익 사무실','main'),new Option('개발 사무실','development'),...extraOffices.map(o=>new Option(o.title,o.id)),new Option('＋ 사무실 추가','add'))
+  picker.value=officeId||(devMode?'development':'main')
+ }
+ const opts=picker.options
+ if(opts&&typeof conversations!=='undefined')for(let i=0;i<2;i++)opts[i].textContent=!officeId&&i===Number(devMode)&&state.title!=='우리 사무실'?state.title:conversations.ownTitle(i)
  h.firstChild.textContent=(!state.named&&!devMode&&state.title==='우리 사무실'?'수익 사무실':state.title)+' ▾'
  h.title='사무실 전환 · '+state.title
 }
@@ -40,6 +50,7 @@ let pairing=Promise.resolve()
   await pairing
   if(typeof url==='string'&&/^\/(api|local)\//.test(url)){
    const headers=new Headers(opts.headers)
+   if(officeId)headers.set('X-SetTalk-Office',officeId)
    if(devMode)headers.set('X-SetTalk-Space','development')
    if(isDesktopPC&&sessionStorage.personal)headers.set('X-Office',sessionStorage.personal)
    opts={...opts,headers,redirect:'error'}
