@@ -315,12 +315,13 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      appBrowser()
      restarting=true
      const returnKey=JSON.parse(body).keepWindow===true?random():''
-     try{await stageRestart(home,main.update.tag,isDev,returnKey?createHash('sha256').update(returnKey).digest('hex'):'')}catch(e){restarting=false;throw e}
+     let exitCode
+     try{exitCode=await stageRestart(home,main.update.tag,isDev,returnKey?createHash('sha256').update(returnKey).digest('hex'):'',windowState.handoff)}catch(e){restarting=false;throw e}
      desk.freeze()
      main.sync?.close?.()
      profiles.close()
-     setTimeout(()=>{server.close();main.close();dev?.close();process.exit(0)},450)
-     return json({ok:true,relaunch:true,returnKey:returnKey||undefined})
+     setTimeout(()=>{server.close();main.close();dev?.close();process.exit(exitCode)},450)
+     return json(exitCode===0?{ok:true,manual:true}:{ok:true,relaunch:true,returnKey:returnKey||undefined})
     }
     if(p==='/local/update'||p==='/local/configure-update'){
      if(req.headers['x-remote-device'])return json({},403)
@@ -443,7 +444,8 @@ if(process.argv[1]===import.meta.filename){
   child.unref()
  }
  const dev=storage(path.join(home,'development'),devUid)
- const windowState={digest:process.env.SETTALK_RETURN||'',ready:false,connected:false}
+ const windowState={handoff:process.env.SETTALK_HANDOFF,digest:process.env.SETTALK_RETURN||'',ready:false,connected:false}
+ delete process.env.SETTALK_HANDOFF
  delete process.env.SETTALK_RETURN
  const srv=create(env,session,open,dev,windowState)
  srv.once('error',async e=>{

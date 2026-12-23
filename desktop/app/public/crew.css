@@ -32,7 +32,7 @@
 #seats .seat.talk small{color:white}
 #seats .seat .signal,.personState .signal{display:inline-block;position:static;flex:none;border:0;height:8px;width:8px;margin:0;border-radius:100%;background:#f3b843;box-shadow:none}
 #seats .seat .signal.calling,.personState .signal.calling{background:#eb8755}
-#seats .seat .signal.doing,.personState .signal.doing{background:#16ad81;box-shadow:0 0 0 2px #16ad8125}
+#seats .seat .signal.doing,.personState .signal.doing{background:#dc2626;box-shadow:0 0 0 2px #dc262625}
 #seats .seat .signal.cooperating,.personState .signal.cooperating{background:#3878e8}
 #seats .seat .signal.off,.personState .signal.off{background:#98a8bd}
 #seats .seat .signal.chief{background:#f2a638}

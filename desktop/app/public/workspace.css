@@ -163,13 +163,13 @@ html[data-motion=off]::view-transition-group(*),html[data-motion=off]::view-tran
 #pcPanel .pcUser .recentPC[hidden]{display:none!important}
 #pcPanel .authState[data-ok=true]{color:#097155}
 /* Presence always has a label or tooltip alongside the color. */
-#seats .seat .signal.idle,.personState .signal.idle{background:#0e9f6e;box-shadow:0 0 0 2px #0e9f6e20}
-#seats .seat .signal:is(.doing,.cooperating),.personState .signal:is(.doing,.cooperating){background:#e03244;box-shadow:0 0 0 2px #e0324425}
-#pcPanel .pcUser small[data-presence=online],#chatSide [data-presence=online],#crew .personState[data-presence=online] small{color:#097155}
-#pcPanel .pcUser small[data-presence=busy],#chatSide [data-presence=busy],#crew .personState[data-presence=busy] small{color:#bd2438}
+#seats .seat .signal.idle,.personState .signal.idle{background:#16a34a;box-shadow:0 0 0 2px #16a34a20}
+#seats .seat .signal:is(.doing,.cooperating),.personState .signal:is(.doing,.cooperating){background:#dc2626;box-shadow:0 0 0 2px #dc262625}
+#pcPanel .pcUser small[data-presence=online],#chatSide [data-presence=online],#crew .personState[data-presence=online] small{color:#15803d}
+#pcPanel .pcUser small[data-presence=busy],#chatSide [data-presence=busy],#crew .personState[data-presence=busy] small{color:#dc2626}
 #pcPanel [data-pc-person]:is([data-presence=online],[data-presence=busy])::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px}
-#chatSide #roomBar .talkItem small[data-presence=busy]{color:#bd2438}
-#chatSide #roomBar .talkItem small[data-presence=online]{color:#097155}
+#chatSide #roomBar .talkItem small[data-presence=busy]{color:#dc2626}
+#chatSide #roomBar .talkItem small[data-presence=online]{color:#15803d}
 #areaEditor{display:grid;gap:12px}
 #areaEditor p{margin:0 0 4px;font-size:14px;line-height:1.55;color:#50627a}
 #areaEditor .areaRow{display:grid;align-items:center;grid-template-columns:9px minmax(68px,auto) minmax(0,1fr);gap:10px;margin:0;font-weight:600;font-size:14px}
@@ -179,3 +179,8 @@ html[data-motion=off]::view-transition-group(*),html[data-motion=off]::view-tran
 #areaEditor .areaActions button{padding:10px 16px}
 #crew .areaEditLink{width:100%;margin:6px 0 10px;color:#174d9f;background:#eef5ff;padding:9px}
 #zones .zoneLabel[data-level]{max-width:min(11em,21%);overflow:hidden;text-overflow:ellipsis}
+
+footer span:has(i.idle){color:#15803d}
+footer span:has(i.doing){color:#dc2626}
+footer span i.idle{background:#16a34a}
+footer span i.doing{background:#dc2626}

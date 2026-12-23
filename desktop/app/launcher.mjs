@@ -30,7 +30,7 @@ $check=$ws.CreateShortcut($link)
 if($check.TargetPath -ne $gui -or $check.Arguments.Trim().Trim([char]34) -ne $node){exit 5}
 `
 // Auto-updates run from a signed stage, but SetTalk.exe starts the original installed boot file.
-// Only adjust the child launch options in known stock files. Preserve each version's rollback code.
+const previousBoot='38cb1ec3a090fac62776258c59dc4ddd1b8e38a95d79b1d9cb88809f9dbe7bd0'
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const original='21ab9cc113f221122ddf8d7e7f7b2ba27b897c1b8ecee5dd16e1641cb31c9ed5'
 const known=new Set([original,
@@ -42,9 +42,9 @@ export function repairBoot(base){
  const file=path.join(base,'boot.mjs')
  if(!fs.lstatSync(file).isFile())return 'custom'
  const source=fs.readFileSync(file,'utf8'),digest=hash(source)
- if(source.includes(options))return 'ready'
- if(!known.has(digest))return 'custom'
- const fixed=source.replace(/cwd,(windowsHide:true,)?stdio:'inherit'/,options)
+ if(source.includes(options)&&digest!==previousBoot)return 'ready'
+ if(digest!==previousBoot&&!known.has(digest))return 'custom'
+ let fixed=source.replace(/cwd,(windowsHide:true,)?stdio:'inherit'/,options)
  if(!fixed.includes(options))throw Error('시작 코드 확인 실패')
  // Deltas always need the original 4.0.3 bytes, even on installs predating baseline/.
  const baseline=path.join(base,'..','baseline','boot.mjs')
@@ -53,7 +53,8 @@ export function repairBoot(base){
   fs.copyFileSync(file,baseline,fs.constants.COPYFILE_EXCL)
  }
  if(hash(fs.readFileSync(baseline))!==original)throw Error('기본 설치 파일 확인 실패')
- const backup=file+'.before-484'
+ if(hash(fixed)===previousBoot)fixed=fs.readFileSync(path.join(import.meta.dirname,'boot.mjs'),'utf8')
+ const backup=file+'.before-487'
  if(!fs.existsSync(backup))fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL)
  if(hash(fs.readFileSync(backup))!==digest)throw Error('시작 코드 백업 실패')
  const tmp=file+'.'+randomUUID()+'.tmp'

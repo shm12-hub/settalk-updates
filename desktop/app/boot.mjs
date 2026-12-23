@@ -18,11 +18,13 @@ function dir(r){
  if(read(path.join(root,'package.json'))?.version===r.tag.slice(1)&&fs.existsSync(path.join(root,'server.mjs')))return root
 }
 const newer=(a,b)=>a.localeCompare(b,'en',{numeric:true})>0
+import {randomUUID} from "node:crypto"
+function bootOnce(id){
 const old=read(file),pending=read(next)
 const active=dir(old)&&newer(old.tag,'v'+base)?old:null
 function launch(r,trial=false,backup=''){
  const cwd=dir(r)||import.meta.dirname
- return spawnSync(process.execPath,['server.mjs'],{cwd,windowsHide:true,stdio:process.platform==='win32'&&!process.stdout.isTTY?'ignore':'inherit',env:{...process.env,SETTALK_BACKUP:backup,SETTALK_BASE:import.meta.dirname,SETTALK_TRIAL:trial?r.folder:''}}).status??1
+ return spawnSync(process.execPath,['server.mjs'],{cwd,windowsHide:true,stdio:process.platform==='win32'&&!process.stdout.isTTY?'ignore':'inherit',env:{...process.env,SETTALK_HANDOFF:id,SETTALK_BACKUP:backup,SETTALK_BASE:import.meta.dirname,SETTALK_TRIAL:trial?r.folder:''}}).status??1
 }
 if(dir(pending)&&newer(pending.tag,active?.tag||'v'+base)){
  let backup
@@ -36,13 +38,27 @@ if(dir(pending)&&newer(pending.tag,active?.tag||'v'+base)){
  }
  }catch{
   console.error('백업에 실패하여 현재 버전을 유지합니다.')
-  process.exit(launch(active))
+  return launch(active)
  }
  const status=launch(pending,true,backup)
  if(status&&read(next)?.folder===pending.folder){
   fs.writeFileSync(path.join(home,'failed-stable.json'),JSON.stringify({digest:pending.digest}))
   fs.rmSync(next,{force:true})
   console.error('새 버전을 시작하지 못해 이전 버전을 엽니다.')
-  process.exitCode=launch(active)
- }else process.exitCode=status
-}else process.exitCode=launch(active)
+  return launch(active)
+ }else return status
+}else return launch(active)
+}
+// The original launcher stays alive while the old server releases its port.
+for(;;){
+ const id=randomUUID(),request=path.join(home,'restart-'+id+'.json')
+ const code=bootOnce(id)
+ const handoff=code===75?read(request):null
+ fs.rmSync(request,{force:true})
+ if(!handoff||!['development','main'].includes(handoff.office)||typeof handoff.digest!=='string'||!/^(?:[0-9a-f]{64})?$/.test(handoff.digest)){
+  process.exitCode=code
+  break
+ }
+ process.env.SETTALK_RELAUNCH=handoff.office
+ process.env.SETTALK_RETURN=handoff.digest
+}

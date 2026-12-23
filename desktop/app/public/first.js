@@ -75,6 +75,11 @@ async function applyUpdate(button,tag){
   }
   button.textContent='다시 시작 중…'
   const result=await localAction('restart-update',{tag,keepWindow:true})
+  if(result?.ok&&result.manual){
+   show('업데이트 준비 완료','<p>이전 시작 프로그램을 종료합니다. 이 창을 닫고 바탕화면의 ‘셋톡 자동 업데이트’를 한 번 열어 주세요.</p>',true)
+   put(modal,'button','이 창 닫기','option').onclick=()=>window.close()
+   return
+  }
   if(!result?.ok||!result.relaunch)throw Error('재시작 준비를 확인하지 못했어요.')
   show('셋톡 업데이트','<p id="relaunchStatus" role="status">셋톡을 다시 시작하고 있어요. 이 창을 열어 두세요.</p>',true)
   const status=$('relaunchStatus')
@@ -93,7 +98,7 @@ async function applyUpdate(button,tag){
     return
    }catch{}
   }
-  status.textContent='이 창에 다시 연결하지 못했어요. 새 창이 없으면 바탕화면의 ‘셋톡 자동 업데이트’를 한 번 실행하세요.'
+  status.textContent='재연결 시간이 초과됐어요. 새 창이 없으면 이 창을 닫고 바탕화면에서 셋톡을 여세요. 버전이 그대로면 업데이트 버튼을 다시 누르지 말고 최신 설치 파일을 실행하세요.'
   put(modal,'button','이 창 닫기','option').onclick=()=>window.close()
  }catch(e){
   upgrading=false;button.disabled=false;button.replaceChildren(...original)

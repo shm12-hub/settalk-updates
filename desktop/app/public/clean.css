@@ -31,7 +31,7 @@ nav button svg{display:none}
 #seats .seat small{color:#536173}
 #seats .seat.talk span,.talk span:after{background:var(--blue);border-color:var(--blue)}
 #seats .seat.talk small{color:#fff}
-i.calling{background:#eb8755}i.idle{background:#f3b843}
+i.calling{background:#eb8755}i.idle{background:#16a34a}
 #tools3,.zoom,#expand{background:#fff;border:0;border-radius:14px;box-shadow:0 2px 8px #1424440b}
 #tools3 button{color:#475568}
 footer span{color:#526172}

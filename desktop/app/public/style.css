@@ -77,7 +77,7 @@ dialog:has(.org),dialog:has(#briefForm){width:min(500px,94vw)}
 #orders textarea{width:100%}
 @media(max-width:450px){.org .report{margin-left:5px}.org .person button{padding:5px;font-size:12px}.org .person button:first-child{gap:6px}.org .person img{width:28px;height:28px}.org .person small{font-size:11px}.settingGrid select{font-size:12px}}
 
-i.calling{background:#9555e5}i.cooperating{background:#3878e8}i.doing{background:#16ad81}
+i.calling{background:#9555e5}i.cooperating{background:#3878e8}i.doing{background:#dc2626}
 .person .presence{color:#5446a2;white-space:normal;line-height:1.45}
 .person button[data-auto]{white-space:nowrap}
 @container (max-width:600px){footer{gap:6px}footer span{font-size:10px}}
