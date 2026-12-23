@@ -149,3 +149,24 @@ html[data-motion=off] .workspace *::before,html[data-motion=off] .workspace *::a
 html[data-motion=on]::view-transition-new(root){animation:stArrive .38s cubic-bezier(.2,.85,.24,1) both}
 html[data-motion=on]::view-transition-old(root){animation:stLeave .18s ease-out both}
 html[data-motion=off]::view-transition-group(*),html[data-motion=off]::view-transition-old(*),html[data-motion=off]::view-transition-new(*){animation:none!important}
+#pcPanel .authState,#pcPanel .pcUser small{font-size:13px;color:#8c5315;font-weight:650}
+#pcPanel [data-ok=true],#pcPanel .pcUser small[data-ok=true]{color:#097155}
+#pcPanel .pcUser{flex-wrap:wrap;gap:6px 10px}
+#pcPanel .pcUser span{flex:1 1 118px;overflow-wrap:anywhere}
+#pcPanel .testSeat,#chatSide #rollCall,#chatSide #rollResult button{font-size:12px;white-space:nowrap;width:auto;height:auto;min-height:30px;background:#e4eeff;color:#174d9f;border-radius:10px;padding:6px 9px}
+#pcPanel .testSeat[hidden],#chatSide #rollCall[hidden],#chatSide #rollResult[hidden]{display:none!important}
+#chatSide #rollResult{flex:none;max-height:35%;overflow:auto;border-radius:14px;background:#eff5ff;margin:5px 10px;padding:12px;font-size:14px;color:#213958;overflow-wrap:anywhere}
+#chatSide #rollResult small{display:block;margin-top:4px;color:#516988}
+#chatSide #rollResult p{margin:6px 0;line-height:1.45}
+#chatSide #rollResult button{margin:4px 4px 0 0;background:white}
+#pcPanel .pcUser .recentPC{flex-basis:100%;margin:0;color:#52647b;font-size:12px;font-weight:400}
+#pcPanel .pcUser .recentPC[hidden]{display:none!important}
+#pcPanel .authState[data-ok=true]{color:#097155}
+/* Presence always has a label or tooltip alongside the color. */
+#seats .seat .signal.idle,.personState .signal.idle{background:#0e9f6e;box-shadow:0 0 0 2px #0e9f6e20}
+#seats .seat .signal:is(.doing,.cooperating),.personState .signal:is(.doing,.cooperating){background:#e03244;box-shadow:0 0 0 2px #e0324425}
+#pcPanel .pcUser small[data-presence=online],#chatSide [data-presence=online],#crew .personState[data-presence=online] small{color:#097155}
+#pcPanel .pcUser small[data-presence=busy],#chatSide [data-presence=busy],#crew .personState[data-presence=busy] small{color:#bd2438}
+#pcPanel [data-pc-person]:is([data-presence=online],[data-presence=busy])::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px}
+#chatSide #roomBar .talkItem small[data-presence=busy]{color:#bd2438}
+#chatSide #roomBar .talkItem small[data-presence=online]{color:#097155}

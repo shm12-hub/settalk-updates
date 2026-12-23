@@ -8,6 +8,7 @@ const modal=$('modal'),msg=$('msg'),picker=$('picker'),logEl=$('log')
 async function api(path,data={}){
  let res=await fetch('/api/'+path,{signal:path==='state'?AbortSignal.timeout(15000):undefined,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,...data})})
  let json=await res.json()
+ if(path==='state'&&res.ok&&isDesktopPC)json.pcWorking=(res.headers.get('X-SetTalk-Working')||'').split(',').filter(Boolean)
  if(json.error==='로그인이 필요합니다.')location.replace('/');if(!res.ok)throw Error(json.error||'접근할 수 없어요.')
  return json
 }
@@ -45,6 +46,7 @@ function connection(a){
 }
 function status(a){
  if(a.kind==='guest'&&!connected(a))return 'off'
+ if(state.pcWorking?.includes(a.id))return 'doing'
  const s=jobFor(a)?.status
  if(s==='수락 대기'||s==='위임 대기')return 'calling'
  if(s==='검토 중'||s==='종합 중'||s==='실행 보고'&&state.job.step===3)return 'cooperating'
@@ -146,7 +148,9 @@ async function refresh(){
   lastSync=Date.now()
   if(next.unchanged){
    const old=state.now;state.now=next.now
-   if(state.log.some(m=>m.chat&&['waiting','working'].includes(m.chat.status))||old>state.now||Math.floor(old/60000)!==Math.floor(state.now/60000)||team.some(a=>a.kind==='guest'&&old-a.last<=60000&&!connected(a)))render()
+   const changed=String(state.pcWorking)!==String(next.pcWorking)
+   state.pcWorking=next.pcWorking
+   if(changed||state.log.some(m=>m.chat&&['waiting','working'].includes(m.chat.status))||old>state.now||Math.floor(old/60000)!==Math.floor(state.now/60000)||team.some(a=>a.kind==='guest'&&old-a.last<=60000&&!connected(a)))render()
   }else{if(state?.officeCode&&state.officeCode!==next.officeCode){location.reload();return}state=next;team=state.team;render()}
   if(location.search==='?legacy=1'&&window.openRevenue&&state.pilot&&!state.pilot.archived&&!state.pilot.steps[0].crew){
    history.replaceState(null,'',location.pathname);window.openRevenue()

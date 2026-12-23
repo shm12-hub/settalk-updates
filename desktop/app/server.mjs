@@ -384,6 +384,12 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     if(p==='/local/export')return json(env.backup())
     if(p==='/local/import'){const result=env.restore(JSON.parse(body));saveCopy(isDev?'개발 사무실':'기본 사무실',env.snapshot);return json(result)}
     if(p==='/local/quit'){json({ok:true});setTimeout(()=>{main.close();dev?.close();process.exit()},250);return}
+    if(p==='/local/pc/status'){
+     if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     const room=(isDev?devKey:key).slice(0,10).toUpperCase()
+     if(JSON.parse(body).room!==room)return json({error:'현재 사무실을 다시 확인하세요.'},400)
+     return json(await pc.inspect(room))
+    }
     if(p==='/local/pc/models'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      const d=JSON.parse(body)
@@ -401,7 +407,10 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    if(admin)headers.set('oai-authenticated-user-id',isDev?devUid:uid)
    if(!admin&&p!=='/api/submit-cards'&&!JSON.parse(body.toString()||'{}').ticket)return json({error:'셋톡 실행 파일에서 열어 주세요.'},403)
    const r=await route(new Request(u,{method:req.method,headers,body:size?body:undefined}),env)
-   if(p==='/api/state'&&admin&&r.ok&&!req.headers['x-remote-device'])windowState.connected=true
+   if(p==='/api/state'&&admin&&r.ok&&!ticket&&!req.headers['x-remote-device']){
+    windowState.connected=true
+    res.setHeader('X-SetTalk-Working',pc.workingIds((isDev?devKey:key).slice(0,10).toUpperCase()).join(','))
+   }
    res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()))
   }catch(e){json({error:/[가-힣]/.test(e.message)?e.message:'요청을 처리하지 못했어요.'},400)}
  })

@@ -26,12 +26,12 @@ function reason(err){
 }
 const children=new Set()
 process.on("exit",()=>{for(const child of children)try{child.kill()}catch{}})
-function run(args,input='',cwd=process.cwd(),google=false){
+function run(args,input='',cwd=process.cwd(),google=false,timeout=150000){
  const [exe,...prefix]=google?['agy']:binary()
  return new Promise((ok,no)=>{
   const env={...process.env}
   for(const k of Object.keys(env))if(/KEY|TOKEN|SECRET|SETTALK|PASSWORD|CREDENTIAL|^AGY_|^GOOGLE_|^GEMINI_|^CLOUDSDK_|^OPENAI_|^ANTHROPIC_/i.test(k))delete env[k]
-  const child=spawn(exe,[...prefix,...args],{cwd,env,windowsHide:true,shell:false,stdio:'pipe',timeout:150000,killSignal:'SIGKILL'})
+  const child=spawn(exe,[...prefix,...args],{cwd,env,windowsHide:true,shell:false,stdio:'pipe',timeout,killSignal:'SIGKILL'})
   children.add(child);child.once('close',()=>children.delete(child))
   require('./cli-output.cjs').collect(child,args[0]==='login',reason).then(ok,no)
   child.stdin.on('error',()=>{});child.stdin.end(input)
@@ -180,20 +180,57 @@ async function testLogin(key){
  await run(['login','--status'],'',os.tmpdir(),true)
  }
 }
+const beats=new WeakMap(),checking=new Map(),executing=new Set()
+function workingIds(room){
+ return [...executing].filter(data=>data.room===room&&activeSeats.get(data.id)===data).map(data=>data.id)
+}
+function recordBeat(data,s){
+ if(s.id===data.id&&s.officeCode===data.room&&s.provider===data.provider)beats.set(data,Date.now())
+}
+async function inspectLogin(k){
+ if(checking.has(k))return checking.get(k)
+ const check=(async()=>{
+  try{
+   if(k==='agy')googleGuard()
+   const raw=await run(['login',k==='agy'?'--status':'status'],'',os.tmpdir(),k==='agy',9000)
+   const status=require('node:util').stripVTControlCharacters(raw)
+   if(/not (?:logged|signed|authenticated)|unauthenticated|(?:authenticated|loggedIn)["']?\s*[:=]\s*false|logged out|sign in required|unauthorized|expired|로그인 필요|미로그인/i.test(status))return 'auth'
+   if(k==='codex')return /logged in using chatgpt/i.test(status)?'ok':'auth'
+   return /logged in|signed in|authenticated\b|로그인됨|로그인 중|로그인 완료/i.test(status)?'ok':'unknown'
+  }catch(e){
+   if(/Use AI Credits/.test(e.message))return 'credits'
+   const code=e.category||reason(e)
+   return ['missing','auth','quota','timeout','network'].includes(code)?code:'unknown'
+  }
+ })()
+ checking.set(k,check)
+ try{return await check}finally{checking.delete(k)}
+}
+async function inspect(room){
+ const [codex,agy]=await Promise.all(['codex','agy'].map(inspectLogin))
+ const checked=Date.now(),seats=[]
+ for(const [id,data] of activeSeats){
+  if(data.room!==room)continue
+  const last=beats.get(data)||0
+  seats.push({id,provider:data.provider,live:!!last&&checked-last<45000,last})
+ }
+ return {checked,services:{codex,agy},seats}
+}
 async function runSeat(data){
  const {id,provider,ticket}=data,api=endpoint(ticket)
  activeSeats.set(id,data)
  while(activeSeats.get(id)===data){
   try{
    const s=await api('state')
-   if(s.id!==id||s.provider!==provider)break
+   if(s.id!==id||s.provider!==provider||s.officeCode!==data.room)break
+   recordBeat(data,s)
    if(activeSeats.get(id)!==data)break
    if(!runningProviders.has(provider)&&!s.off&&s.config&&(s.task?.canAct||s.questions?.some(q=>q.chat?.status==='waiting'))){
     const {model,effort}=s.config
-    if(!/^[a-z0-9][a-z0-9.-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
-    runningProviders.add(provider)
-    const beat=setInterval(()=>api('state').catch(()=>{}),20000)
-    try{await work(api,[{model,efforts:[effort]}],provider==='agy'?googleRun:run)}finally{clearInterval(beat);runningProviders.delete(provider)}
+    if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
+    runningProviders.add(provider);executing.add(data)
+    const beat=setInterval(()=>api('state').then(s=>recordBeat(data,s)).catch(()=>{}),20000)
+    try{await work(api,[{model,efforts:[effort]}],provider==='agy'?googleRun:run)}finally{clearInterval(beat);runningProviders.delete(provider);executing.delete(data)}
    }
    await wait(4500)
   }catch(e){if(e.revoked)break;await wait(10000)}
@@ -249,11 +286,11 @@ function resume(){
   }catch{}
  }
 }
-module.exports={busy:()=>children.size>0||runningProviders.size>0,local,resume,activeSeats,reason,googleModels,geminiArgs}
+module.exports={workingIds,inspect,busy:()=>children.size>0||runningProviders.size>0,local,resume,activeSeats,reason,googleModels,geminiArgs}
 
 module.exports.projectAsk=async function(person,prompt){
  const {model,effort}=person.config
- if(!/^[a-z0-9][a-z0-9.-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
+ if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
  const catalog=[{model,efforts:[effort]}]
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-dev-'))
  try{

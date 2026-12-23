@@ -7,10 +7,17 @@ function staffRank(a){
 }
 // One settings form shared by the directory, company menu and office.
 const workAreas=[4,8,1,2,6]
+function staffPresence(a){
+ if(!a||state.off||!connected(a))return 'offline'
+ return ['doing','cooperating'].includes(status(a))?'busy':'online'
+}
+function presenceName(a){
+ return {busy:'업무 중',online:'접속 중',offline:state.off?'퇴근':'접속 대기'}[staffPresence(a)]
+}
 function seatStatus(a){
  const name=a.kind==='chief'?'대표':a.name
- const stateName=a.kind==='chief'?'사장실':state.off?'퇴근':a.kind==='guest'&&!connected(a)?'접속 대기':duty(a)
- const tone=a.kind==='chief'?'chief':state.off||a.kind==='guest'&&!connected(a)?'off':status(a)
+ const stateName=a.kind==='chief'?'사장실':state.off?'퇴근':a.kind==='guest'?presenceName(a):duty(a)
+ const tone=a.kind==='chief'?'chief':a.kind==='guest'?({online:'idle',busy:'doing',offline:'off'})[staffPresence(a)]:state.off?'off':status(a)
  return {tone,stateName,title:name+' · '+(a.channel||a.role||'')+' · '+stateName}
 }
 function namePlate(a,i){
@@ -193,6 +200,7 @@ function updateCrewState(){
   const a=team.find(t=>t.id===el.dataset.staffState)
   if(!a)continue
   const {tone,stateName}=seatStatus(a)
+  el.dataset.presence=staffPresence(a);el.title=stateName
   el.replaceChildren();put(el,'i','','signal '+tone);put(el,'small',crewClock.label(a)||stateName)
  }
 }

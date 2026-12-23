@@ -17,7 +17,8 @@ export function routeMention(s,root,d){
  const exact=s.team.find(a=>a.name.toLowerCase()===name.toLowerCase())
  const alias={chatgpt:'codex',codex:'codex',gemini:'agy','제미나이':'agy','챗지피티':'codex'}[name.toLowerCase()]
  const service=alias&&s.team.find(a=>alive(a)&&a.chatVersion&&a.provider===alias)
- const member=service||exact||role&&findRole(s,name)
+ if(d.testSeat)check(exact?.id===d.testSeat&&alive(exact)&&eligible(exact)&&['codex','agy'].includes(exact.provider)&&exact.config,'직원 연결이 변경됐어요. 다시 확인하세요.')
+ const member=d.testSeat?exact:service||exact||role&&findRole(s,name)
  const engine=role&&['device','api'].includes(d.engine)?d.engine:null
  const target=engine?'instant-'+engine:member?.id
  const wantsReview=d.review===true&&(name==='기획'||!!member?.chatVersion)
@@ -61,7 +62,11 @@ export function answer(s,root,a,text,stage){
 export function finish(s,d,actor){
  const root=s.log.find(x=>x.id===d.id),c=root?.chat
  check(c&&c.status==='working'&&c.stage===d.stage&&c.target===(actor?.id||'instant-'+d.engine))
- if(d.failed){c.status='failed';return {}}
+ if(d.failed){
+  c.status='failed'
+  if(['missing','auth','model','timeout','network','quota','empty','output'].includes(d.reason))c.failure=d.reason
+  return {}
+ }
  check(typeof d.text==='string'&&d.text.trim().length>0)
  const raw=d.text.trim()
  const text=d.clipped||raw.length>5000?raw.slice(0,4960).replace(/[\uD800-\uDBFF]$/,'')+'\n[분량 초과 · 일부만 표시]':raw

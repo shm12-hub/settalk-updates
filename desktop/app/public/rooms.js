@@ -369,10 +369,14 @@ const conversations=(()=>{
   back.hidden=inbox
   back.title=staffView?'직원 목록':'채팅방 목록'
   back.onclick=()=>enter('inbox')
+  if($('rollCall')){
+   $('rollCall').hidden=!!(dm||room||desk||inbox)
+   if($('rollCall').hidden)$('rollResult').hidden=true
+  }
   $('channel').textContent=inbox?'채팅':room?'대화방':desk?'비서실':dm?byId(dm):'전체 채팅'
   window.syncNavigation?.()
   if(dm){lastKey='';return}
-  const key=JSON.stringify([active,staffView,[...unread],state.log?.at(-1)?.id,team.map(a=>[a.id,a.name,a.kind,a.pic,a.photoRevision]),extra.desk?.jobs.map(j=>[j.status,j.rev]),rooms.map(r=>[r.id,r.title,r.lines.length,r.time,r.status,r.open.map(m=>m.status),r.lines.at(-1)?.text?.slice(-50)])])
+  const key=JSON.stringify([active,staffView,[...unread],state.log?.at(-1)?.id,team.map(a=>[a.id,a.name,a.kind,a.pic,a.photoRevision,staffView?staffPresence(a):'']),extra.desk?.jobs.map(j=>[j.status,j.rev]),rooms.map(r=>[r.id,r.title,r.lines.length,r.time,r.status,r.open.map(m=>m.status),r.lines.at(-1)?.text?.slice(-50)])])
   if(key===lastKey)return
   lastKey=key
   if(inbox){
@@ -415,7 +419,12 @@ const conversations=(()=>{
      image.src=staffImage(mark);image.alt=''
     }else put(b,'span',mark,'talkFace')
     put(b,'strong',title)
-    put(b,'small',chatDate(last?.at||last?.time))
+    const stamp=put(b,'small',chatDate(last?.at||last?.time))
+    if(typeof mark==='object'){
+     stamp.textContent=presenceName(mark)
+     stamp.dataset.presence=staffPresence(mark)
+     stamp.title=chatDate(last?.at||last?.time)
+    }
     put(b,'span',chatDocs.preview(last?.text)||'대화 시작','snippet')
     b.classList.toggle('pendingTalk',attention);b.onclick=on
    }

@@ -6,7 +6,7 @@ function engineText(){
  if(loading)return loading
  if(engineChoice==='device'&&localReady)return '기기 AI'
  if(engineChoice.startsWith('api-')&&credentials.has(+engineChoice.slice(4)))return directApps[+engineChoice.slice(4)][3]+' · API'
- return team.some(a=>connected(a)&&a.chatVersion)?'구독 연결':team.some(a=>connected(a)&&!a.config)?'업무함 연결':'AI 연결'
+ return team.some(a=>connected(a)&&a.chatVersion)?'구독 직원':team.some(a=>connected(a)&&!a.config)?'업무함 연결':'AI 연결'
 }
 function updateEngine(){
  if(!state)return
@@ -111,6 +111,10 @@ async function sendChat(e){
  const attachment=chatDocs.attachment(msg)
  const clearSent=()=>chatDocs.sent(msg,to,raw,attachment)
  if(!text||$('send').disabled)return
+ if(!to&&isDesktopPC&&!attachment&&/^(?:@(?:전체|all)\s+)?\/?출석\s*(?:체크|확인)?(?:\s*해\s*줘)?[.!?]*$/i.test(raw)){
+  if(!$('rollCall').disabled){clearSent();await rollCall()}
+  return
+ }
  if(!to&&raw===text&&briefCommand(text)){msg.value='';return}
  const mode=$('intakeMode')
  const capture=!to&&isDesktopPC&&(/^(?:@비서|\/지시)\s+/.test(text)||mode&&!mode.hidden&&mode.dataset.mode!=='chat'&&!/^[@/]/.test(text))
@@ -156,7 +160,7 @@ function chatPhase(m){
  const name=esc(c.label)
  if(c.status==='done')return c.reviewRequested&&!c.reviewer?'초안 완료 · 연결된 검토 담당 없음':''
  if(c.status==='scheduled')return '예약 확인형 · 채팅은 자동 실행되지 않아요'
- if(c.status==='failed')return '실행 실패 · 자동 재시도 안 함'
+ if(c.status==='failed')return (pcLabels[c.failure]||'실행 실패')+' · 자동 재시도 안 함'
  const person=team.find(a=>a.id===c.target)
  if(c.status==='offline'||(c.engine==='guest'&&(!person||!connected(person))))return '연결 끊김 · <button type="button" data-retry="'+esc(m.id)+'">다시 요청하기</button>'
  if(c.status==='working'&&!chatActive(c)||c.status==='waiting'&&state.now-c.at>=(c.engine==='guest'?86400000:180000))return '응답 확인 만료'
@@ -213,6 +217,7 @@ function fillReports(){
 function initChat(){
  chatDocs.bind(msg,$('mention').parentElement,2000)
  if(isDesktopPC){
+  initRollCall()
   const b=document.createElement('button')
   b.type='button';b.id='intakeMode';b.hidden=true
   msg.before(b)
