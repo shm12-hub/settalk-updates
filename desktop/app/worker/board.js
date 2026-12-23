@@ -15,7 +15,19 @@ export function boardState(s,a){
  const mine=cards.filter(x=>x.assignee===a.id&&x.stage!=='done')
  return {cards:mine,notes:notes.filter(n=>mine.some(c=>c.project===n.project))}
 }
+export function validAreaNames(names){
+ return names&&typeof names==='object'&&!Array.isArray(names)&&Object.entries(names).every(([id,name])=>
+  ['1','2','4','6','8'].includes(id)&&typeof name==='string'&&name.length>0&&name.length<=16&&name===name.trim()&&!/[\p{Cc}\p{Cf}<>]/u.test(name))
+}
 export function boardAction(s,a,d){
+ if(d.action==='area-names'){
+  check(!a,'대표만 구역 이름을 변경할 수 있어요.')
+  check(d.version===(s.areaVersion||0),'다른 창에서 구역 이름을 저장했어요. 다시 열어 주세요.')
+  check(validAreaNames(d.names),'구역 이름은 1~16자로 입력하세요. 꺾쇠와 제어 문자는 사용할 수 없어요.')
+  s.areaNames={...d.names}
+  s.areaVersion=d.version+1
+  return
+ }
  const cards=s.cards??=[],notes=s.notes??=[]
  const get=id=>s.team.find(t=>t.id===id&&t.worker)
  const live=id=>s.team.find(t=>t.id===id&&available(t))

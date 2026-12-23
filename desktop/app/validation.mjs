@@ -1,3 +1,4 @@
+import {validAreaNames} from './worker/board.js'
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)
 const str=x=>typeof x==='string'
 const rows=(list,test=()=>true)=>Array.isArray(list)&&list.every(x=>obj(x)&&test(x))
@@ -19,6 +20,8 @@ function project(p){
 }
 export function validate(s,dev){
  check(obj(s)&&str(s.title)&&!!s.devOffice===dev,'사무실')
+ if(s.areaNames!==undefined)check(validAreaNames(s.areaNames),'배정 구역 이름')
+ if(s.areaVersion!==undefined)check(Number.isSafeInteger(s.areaVersion)&&s.areaVersion>=0,'배정 구역 버전')
  check(rows(s.team,a=>str(a.id)&&str(a.name)&&str(a.role)&&(!a.catalog||rows(a.catalog))&&(!a.lessons||rows(a.lessons)))&&unique(s.team),'직원')
  check(rows(s.log,m=>str(m.id)&&str(m.text)&&(!m.chat||obj(m.chat))),'대화')
  check(rows(s.jobs,j=>str(j.id)&&str(j.goal)&&rows(j.members)),'업무')

@@ -170,3 +170,12 @@ html[data-motion=off]::view-transition-group(*),html[data-motion=off]::view-tran
 #pcPanel [data-pc-person]:is([data-presence=online],[data-presence=busy])::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px}
 #chatSide #roomBar .talkItem small[data-presence=busy]{color:#bd2438}
 #chatSide #roomBar .talkItem small[data-presence=online]{color:#097155}
+#areaEditor{display:grid;gap:12px}
+#areaEditor p{margin:0 0 4px;font-size:14px;line-height:1.55;color:#50627a}
+#areaEditor .areaRow{display:grid;align-items:center;grid-template-columns:9px minmax(68px,auto) minmax(0,1fr);gap:10px;margin:0;font-weight:600;font-size:14px}
+#areaEditor .areaRow i{width:9px;height:9px;border-radius:50%}
+#areaEditor .areaRow input{min-width:0;width:100%;margin:0;padding:10px 12px;font-size:16px}
+#areaEditor .areaActions{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+#areaEditor .areaActions button{padding:10px 16px}
+#crew .areaEditLink{width:100%;margin:6px 0 10px;color:#174d9f;background:#eef5ff;padding:9px}
+#zones .zoneLabel[data-level]{max-width:min(11em,21%);overflow:hidden;text-overflow:ellipsis}

@@ -64,6 +64,10 @@ function staffHub(focusId){
  const setDirty=()=>{dirty=true;note.textContent='저장 전 변경 사항이 있어요.'}
  const leave=fn=>()=>{if(!dirty||confirm('변경 사항을 저장하지 않고 이동할까요?'))fn()}
  const button=(el,t,fn)=>{const b=put(el,'button',t);b.type='button';b.onclick=leave(fn);return b}
+ if(admin()){
+  const rename=button(form,'배정 구역 이름 변경',()=>editAreaNames(0,true))
+  rename.className='areaEditLink';box.before(rename)
+ }
  if(admin())button($('addCrew').parentElement,'AI 연결',()=>add())
  $('addCrew').onclick=leave(()=>hireStaff())
  memberOptions(lead,0,'업무마다 선택');lead.value=state.leader||''

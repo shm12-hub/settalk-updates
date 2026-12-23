@@ -534,7 +534,8 @@ function createOffice(list){
   if(z0===back)cabinet(x,back+.83,n)
   const plate=put($('zones'),'button',levels[n],'zoneLabel')
   plate.style.background=color
-  plate.title=n===8?'비서실 업무 지시 및 관리':n===5?'결재함':n===4?(devMode?'품질 검토':'경영 브리핑 · 검수 · 정산'):levels[n]+' 업무 보기'
+  if(workAreas.includes(n))labelArea(plate,n)
+  else plate.title='결재함'
   plate.onclick=()=>n===8?conversations.enter('secretary'):openBoard(n)
   signs.push({plate,point:z0===back?vec(x,4.02,back+.4):vec(x,.16,z1-.7)})
   const plan=plans[n]

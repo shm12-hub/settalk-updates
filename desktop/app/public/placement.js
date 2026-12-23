@@ -21,7 +21,7 @@
    return lead.id===self?null:{lead}
   }
   for(const sign of signs){
-   const level=levels.indexOf(sign.plate.textContent)
+   const level=Number(sign.plate.dataset.level)
    if(workAreas.includes(level)&&inside(e,sign.plate.getBoundingClientRect()))return {level,sign:sign.plate}
   }
   const ray=vec((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height,0).unproject(camera)
@@ -42,7 +42,7 @@
   if(!zone)return null
   const level=zone[0]
   if(level===drag.person.level)return null
-  return {level,sign:signs.find(s=>s.plate.textContent===levels[level])?.plate}
+  return {level,sign:signs.find(s=>Number(s.plate.dataset.level)===level)?.plate}
  }
  function clearTarget(){
   drag?.mark?.classList.remove('placementTarget')

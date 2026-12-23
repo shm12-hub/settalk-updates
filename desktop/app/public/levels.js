@@ -1,10 +1,72 @@
-const levels=devMode?['전체','기획','개발','운영','품질 검토','사장실','디자인','개발','비서실']:['전체','상품 조사','블로그','경영실','경영실','사장실','인스타그램','블로그','비서실']
+const defaultLevels=devMode?['전체','기획','개발','운영','품질 검토','사장실','디자인','개발','비서실']:['전체','상품 조사','블로그','경영실','경영실','사장실','인스타그램','블로그','비서실']
+const levels=[...defaultLevels]
+function updateAreaNames(){
+ for(const n of workAreas)levels[n]=state.areaNames?.[n]||defaultLevels[n]
+ levels[3]=levels[4];levels[7]=levels[2]
+ for(const plate of document.querySelectorAll('#zones [data-level]')){
+  const n=Number(plate.dataset.level)
+  if(plate.textContent!==levels[n])labelArea(plate,n)
+ }
+}
+function labelArea(plate,n){
+ plate.dataset.level=n
+ plate.textContent=levels[n]
+ const action=n===8?'비서실 열기':n===4?(devMode?'품질 검토':'경영 브리핑'):'업무 보기'
+ plate.title=levels[n]+' · '+action+(admin()?' · 우클릭으로 이름 변경':'')
+ plate.oncontextmenu=e=>{
+  if(!admin())return
+  e.preventDefault();e.stopPropagation()
+  editAreaNames(n)
+ }
+}
+function editAreaNames(focus=0,back=false){
+ if(!admin())return
+ const version=state.areaVersion||0,room=state.officeCode
+ show('배정 구역 이름','<form id="areaEditor"></form>')
+ const form=$('areaEditor')
+ put(form,'p',state.title+' · 이름을 바꿔도 직원 배치와 담당 업무는 유지돼요.')
+ const fields=new Map()
+ for(const n of workAreas){
+  const row=put(form,'label','','areaRow')
+  const dot=put(row,'i','')
+  dot.style.background=levelColors[n]
+  put(row,'span',defaultLevels[n])
+  const input=put(row,'input','')
+  input.id='areaName'+n;input.maxLength=16;input.required=true
+  input.value=levels[n];input.placeholder=defaultLevels[n]
+  input.setAttribute('aria-label',defaultLevels[n]+' 구역 이름')
+  fields.set(n,input)
+ }
+ const actions=put(form,'div','','areaActions')
+ const reset=put(actions,'button','기본 이름 복원')
+ reset.type='button';reset.onclick=()=>{for(const [n,input] of fields)input.value=defaultLevels[n]}
+ const save=put(actions,'button','저장','primary')
+ save.type='submit'
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(save.disabled)return
+  const names={}
+  for(const [n,input] of fields){
+   const name=input.value.trim().normalize('NFC')
+   if(!name){input.focus();return err(Error('구역 이름을 입력해 주세요.'))}
+   if(name!==defaultLevels[n])names[n]=name
+  }
+  save.disabled=true
+  try{
+   await boardPost({action:'area-names',names,version,expectedOffice:room})
+   if(form.isConnected&&modal.open){modal.close();if(back)staffHub()}
+  }catch(ex){if(form.isConnected)err(ex)}
+  finally{save.disabled=false}
+ }
+ fields.get(focus||workAreas[0]).select()
+}
 const levelColors=['#3182f6','#178478','#316ab3','#ad6d3c','#4b6d97','#31455f','#a25683','#7258ae','#695093']
 let visibleTeam=[],projectFilter='',floorFilter=0,boardMode='list'
 const stages={todo:'할 일',doing:'진행 중',review:'검토 요청',approve:'대표 승인',done:'완료'}
 const chief={id:'me',name:'대표',role:'사장실',kind:'chief',pic:6,level:5}
 function locate(){resetView();render()}
 function levelsView(){
+ updateAreaNames()
  visibleTeam=state.off?[chief]:[...team.filter(a=>a.kind==='guest'||a.kind==='demo'),...apiSeats,...instantSeats(),chief]
  const bar=$('levels')
  if(!bar.childElementCount){
@@ -38,7 +100,7 @@ const boardPost=async data=>{await api('board',data);await refresh()}
 const boardCards=()=>state.cards.filter(c=>(!projectFilter||c.project===projectFilter)&&(!floorFilter||floorFilter===5&&c.stage==='approve'||c.level===floorFilter)).sort((a,b)=>Number(b.priority)-Number(a.priority)||b.at-a.at)
 function openBoard(f=0){floorFilter=f===4?0:f;projectFilter='';boardMode=f===4?'brief':'list';boardHome()}
 function boardHome(){
- show(boardMode==='notes'?'공유 자료실':boardMode==='brief'?'경영 브리핑':floorFilter===5?'사장실 · 결재함':floorFilter?levels[floorFilter]+' 업무':'전사 업무 보드','<div id="board"><div id="boardBar"></div><div id="columns"></div></div>')
+ show(boardMode==='notes'?'공유 자료실':boardMode==='brief'?esc(levels[4])+' · 업무 브리핑':floorFilter===5?'사장실 · 결재함':floorFilter?esc(levels[floorFilter])+' 업무':'전사 업무 보드','<div id="board"><div id="boardBar"></div><div id="columns"></div></div>')
  const bar=$('boardBar')
  const projects=put(bar,'select','');projects.setAttribute('aria-label','프로젝트 선택')
  projects.add(new Option('전체 프로젝트',''))
