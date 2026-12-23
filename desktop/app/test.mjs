@@ -63,7 +63,7 @@ try{
  await assert.rejects(update(tmp,async()=>JSON.stringify({isPrivate:false})),/공개/)
  const mock=async args=>{
   if(args[0]==='repo')return JSON.stringify({isPrivate:true,viewerPermission:'ADMIN',nameWithOwner:'demo/private'})
-  if(args[1]==='view')return JSON.stringify({tagName:'v4.8.8',assets:[{name:'SetTalk-Portable.zip',size:8,digest:'sha256:'+createHash('sha256').update('MZsample').digest('hex')}]})
+  if(args[1]==='view')return JSON.stringify({tagName:'v4.8.9',assets:[{name:'SetTalk-Portable.zip',size:8,digest:'sha256:'+createHash('sha256').update('MZsample').digest('hex')}]})
   fs.writeFileSync(path.join(args.at(-1),'SetTalk-Portable.zip'),'MZsample')
  }
  await assert.rejects(update(tmp,mock),/준비 실패/)

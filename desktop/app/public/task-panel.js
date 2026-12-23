@@ -6,6 +6,7 @@ function syncTask(){
  const job=state.job
  activeMembers=new Map(job?.running?job.members.map(m=>[m.id,m]):[])
  for(const c of state.cards)if(c.assignee&&!activeMembers.has(c.assignee)&&['todo','doing','review'].includes(c.stage))activeMembers.set(c.assignee,{status:c.stage==='doing'?'작성 중':c.stage==='review'?'검토 요청':'수락 대기'})
+ for(const m of state.log)for(const c of m.broadcast||[])if(chatActive(c))activeMembers.set(c.target,{status:"작성 중",chat:true})
  for(const m of state.log)if(chatActive(m.chat)){
   const target=m.chat.target==='instant-api'?apiSeats.find(a=>a.name===m.chat.label)?.id:m.chat.target
   activeMembers.set(target,{status:'작성 중',chat:true})

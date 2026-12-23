@@ -100,7 +100,7 @@ export function storage(dir,space){
   for(const a of s.team){a.last=0;delete a.priorLast;delete a.received;a.hash=random()}
   for(const p of [s.pilot,...(s.reports||[])])for(const t of p?.steps||[])if(t.cardKey&&!move){delete t.cardKey;t.imageMissing=true}
   for(const j of s.jobs)if(j.running){j.running=false;j.phase='이전으로 중지'}
-  for(const m of s.log)if(['working','waiting'].includes(m.chat?.status))m.chat.status='failed'
+  for(const m of s.log)for(const c of m.broadcast||[m.chat])if(['working','waiting'].includes(c?.status))c.status='failed'
   for(const m of s.huddle||[])if(m.status==='작성 중')m.status='대기'
   if(s.pilot?.flow)s.pilot.flow.repeat=false
   try{previewRestore(structuredClone(s),key)}catch{throw Error('백업에서 사무실을 열 수 없어요. 원본 파일을 확인하세요.')}
@@ -309,7 +309,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      const flags=await Promise.all([mainChat,devChat,projects].map(fn=>fn({op:'busy'})))
      const occupied=[main,dev].some(space=>{
       const s=space?.readOffice()
-      return space?.publishing||space?.sync?.busy?.()||s?.jobs?.some(j=>j.running)||s?.log?.some(m=>m.chat?.status==='working')||s?.huddle?.some(m=>m.status==='작성 중')
+      return space?.publishing||space?.sync?.busy?.()||s?.jobs?.some(j=>j.running)||s?.log?.some(m=>(m.broadcast||[m.chat]).some(c=>c?.status==='working'))||s?.huddle?.some(m=>m.status==='작성 중')
      })
      if(restarting||profiles.busy()||occupied||desk.working()||pc.busy()||flags.some(Boolean))throw Error('실행 중인 업무나 동기화가 끝난 뒤 다시 시도하세요.')
      appBrowser()

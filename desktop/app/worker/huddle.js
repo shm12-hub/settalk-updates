@@ -237,7 +237,7 @@ function resume(s,m){
 // Renew interrupted draft tickets so late CLI replies cannot finish a newer attempt.
 export function interruptWork(s){
  let changed=false
- for(const m of s.log)if(m.chat?.status==='working'){m.chat.status='failed';changed=true}
+ for(const m of s.log)for(const c of m.broadcast||[m.chat])if(c?.status==='working'){c.status='failed';changed=true}
  const j=s.jobs[0]
  if(j?.running)for(const a of j.members)if(a.accepted){a.accepted=false;a.status='재배정 필요';changed=true}
  const ids=new Map(),p=s.pilot

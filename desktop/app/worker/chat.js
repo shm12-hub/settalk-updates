@@ -10,7 +10,25 @@ function findRole(s,role,skip){
 function next(s,root,target,stage){
  root.chat={...root.chat,stage,target,status:'waiting',at:Date.now()}
 }
+// One message, with a separate state machine for each confirmed recipient.
+export function forMember(root,id){
+ if(!root?.broadcast)return root
+ const chat=root.broadcast.find(c=>c.target===id)
+ if(!chat)return null
+ const {broadcast,...message}=root
+ return {...message,chat}
+}
 export function routeMention(s,root,d){
+ if(d.broadcast){
+  const ids=d.broadcast
+  check(!root.to&&!d.engine&&!d.testSeat&&Array.isArray(ids)&&ids.length>0&&ids.length<=s.team.length&&new Set(ids).size===ids.length,'수신 직원을 확인하세요.')
+  root.broadcast=ids.map(target=>{
+   const a=s.team.find(m=>m.id===target)
+   check(a&&alive(a)&&eligible(a)&&(!['codex','agy'].includes(a.provider)||a.config),'직원 연결이 바뀌었어요. 다시 확인해 주세요.')
+   return {target,engine:'guest',role:a.role,label:a.name,status:'waiting',at:Date.now(),stage:'draft',attendance:d.attendance===true}
+  })
+  return
+ }
  const name=root.text.match(/^@([^\s,!?，。]+)/)?.[1]
  if(!name||root.to||['전체','all'].includes(name.toLowerCase()))return
  const role=roles.includes(name)
@@ -30,6 +48,7 @@ export function routeMention(s,root,d){
 }
 export function chatQuestion(s,root){
  const c=root.chat
+ if(c.attendance)return {...root,text:root.text+'\n출석 확인 요청입니다. '+c.label+' 이름으로 출석 여부만 한 줄로 답하세요.'}
  if(c.stage!=='review')return root
  const draft=s.log.find(x=>x.replyTo===root.id&&x.phase==='draft')
  return {...root,text:'다음 초안을 검토하고 개선점을 답하세요. 추가 인계는 하지 마세요.\n요청\n'+root.text+'\n초안\n'+(draft?.text||'')}
@@ -39,7 +58,7 @@ export function pending(root,id){
  return c&&c.target===id&&['waiting','working'].includes(c.status)&&Date.now()-c.at<(c.status==='working'?180000:86400000)
 }
 export function begin(s,d,actor){
- const root=s.log.find(x=>x.id===d.id),c=root?.chat
+ const root=forMember(s.log.find(x=>x.id===d.id),actor?.id),c=root?.chat
  check(c&&pending(root,actor?.id||'instant-'+d.engine)&&c.status==='waiting'&&c.stage===d.stage)
  c.status='working';c.at=Date.now()
  return {text:chatQuestion(s,root).text,role:c.stage==='review'?'검토':c.role}
@@ -60,7 +79,7 @@ export function answer(s,root,a,text,stage){
  return {review:root.chat.stage==='review'&&root.chat.status==='waiting',text:item.text}
 }
 export function finish(s,d,actor){
- const root=s.log.find(x=>x.id===d.id),c=root?.chat
+ const root=forMember(s.log.find(x=>x.id===d.id),actor?.id),c=root?.chat
  check(c&&c.status==='working'&&c.stage===d.stage&&c.target===(actor?.id||'instant-'+d.engine))
  if(d.failed){
   c.status='failed'

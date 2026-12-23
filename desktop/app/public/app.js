@@ -119,7 +119,7 @@ function render(){
  }
  paintReplies();conversations.paint()
  let list=state.log.filter(m=>dm?m.to&&(m.to===dm||m.from===dm):!m.to)
- let stamp=dm+team.length+':'+list.at(-1)?.id+':'+JSON.stringify(list.filter(m=>m.chat).map(m=>chatPhase(m)))+':'+team.map(a=>a.photoRevision||'').join('|')
+ let stamp=dm+team.length+':'+list.at(-1)?.id+':'+JSON.stringify(list.filter(m=>m.chat||m.broadcast).map(m=>chatPhase(m)))+':'+team.map(a=>a.photoRevision||'').join('|')
  if(last===stamp)return chatStatus(list,a)
  let bottom=!last||logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<70
  if(last&&!muted&&list.at(-1)?.from!==state.me&&last.split(':')[1]!==list.at(-1)?.id){let o=ac.createOscillator(),g=ac.createGain();o.connect(g).connect(ac.destination);o.frequency.value=680;g.gain.value=.06;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.2);o.start();o.stop(ac.currentTime+.21)}
@@ -150,7 +150,7 @@ async function refresh(){
    const old=state.now;state.now=next.now
    const changed=String(state.pcWorking)!==String(next.pcWorking)
    state.pcWorking=next.pcWorking
-   if(changed||state.log.some(m=>m.chat&&['waiting','working'].includes(m.chat.status))||old>state.now||Math.floor(old/60000)!==Math.floor(state.now/60000)||team.some(a=>a.kind==='guest'&&old-a.last<=60000&&!connected(a)))render()
+   if(changed||state.log.some(m=>(m.broadcast||[m.chat]).some(c=>['waiting','working'].includes(c?.status)))||old>state.now||Math.floor(old/60000)!==Math.floor(state.now/60000)||team.some(a=>a.kind==='guest'&&old-a.last<=60000&&!connected(a)))render()
   }else{if(state?.officeCode&&state.officeCode!==next.officeCode){location.reload();return}state=next;team=state.team;render()}
   if(location.search==='?legacy=1'&&window.openRevenue&&state.pilot&&!state.pilot.archived&&!state.pilot.steps[0].crew){
    history.replaceState(null,'',location.pathname);window.openRevenue()

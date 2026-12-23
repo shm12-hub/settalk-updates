@@ -16,7 +16,7 @@ const restartEvent=Symbol('restart')
 export const recoverOffice=(db,uid)=>office(db,uid,restartEvent,{})
 import {interruptWork,advanceRoom,handleRoom,roomQuestions,roomView,workRules} from './huddle.js'
 import {advance as advancePilot,company,rename,returnStage} from './company.js'
-import {begin,finish,routeMention,pending,chatQuestion,answer,trimChat} from './chat.js'
+import {forMember,begin,finish,routeMention,pending,chatQuestion,answer,trimChat} from './chat.js'
 import {advanceDev,devAction} from './development.js'
 function advance(s){const roomChanged=advanceRoom(s);return (s.devOffice?advanceDev(s):advancePilot(s))||roomChanged}
 const plugin=Symbol('plugin')
@@ -129,7 +129,8 @@ function simulate(j){
 function questions(s,a){
  if(a.kind!=='guest')return []
  const answered=new Set(s.log.filter(m=>m.from===a.id&&m.replyTo).map(m=>m.replyTo))
- const list=s.log.filter(m=>{
+ const list=s.log.map(m=>forMember(m,a.id)).filter(m=>{
+  if(!m)return false
   if(m.cancelled||m.from!=='me'||answered.has(m.id)||m.time<a.since)return false
   if(m.chat)return pending(m,a.id)
   if(['codex','agy'].includes(a.provider))return false
@@ -354,6 +355,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
   trimChat(s);return done(result)
  }
  if(path==='send'){
+  if(d.broadcast)ensure(host&&!d.orderId&&!d.replyTo&&d.expectedOffice===room.slice(0,10).toUpperCase())
   const a=actor||owner,to=d.to||''
   ensure(!to||to!==a.id&&(host?s.team.some(b=>b.id===to):to==='me'))
   const replyTo=d.replyTo

@@ -77,7 +77,7 @@ async function testSeat(a,b){
 }
 function initRollCall(){
  const button=document.createElement('button')
- button.id='rollCall';button.type='button';button.textContent='출석체크'
+ button.id='rollCall';button.type='button';button.textContent='접속 확인';button.title='답장을 받으려면 전체 채팅에 출석체크를 입력하세요.'
  $('members').before(button)
  const box=document.createElement('div')
  box.id='rollResult';box.hidden=true;box.setAttribute('aria-live','polite')

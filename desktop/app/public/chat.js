@@ -111,8 +111,16 @@ async function sendChat(e){
  const attachment=chatDocs.attachment(msg)
  const clearSent=()=>chatDocs.sent(msg,to,raw,attachment)
  if(!text||$('send').disabled)return
- if(!to&&isDesktopPC&&!attachment&&/^(?:@(?:전체|all)\s+)?\/?출석\s*(?:체크|확인)?(?:\s*해\s*줘)?[.!?]*$/i.test(raw)){
-  if(!$('rollCall').disabled){clearSent();await rollCall()}
+ const attendance=/^(?:@(?:전체|all)\s+)?(?:테스트\s*\d*\s*)?\/?출석\s*(?:체크|확인)?(?:\s*해\s*줘)?(?:\s*\d+)?[.!?]*$/i.test(raw)
+ if(!to&&isDesktopPC&&!attachment&&(attendance||/^@(?:전체|all)(?=[\s,!?，。]|$)/i.test(raw))){
+  const people=team.filter(a=>connected(a)&&a.worker&&(!['codex','agy'].includes(a.provider)||a.config&&a.chatVersion===1))
+  if(state.off||!people.length){err(Error(state.off?'먼저 출근하세요.':'답장할 수 있는 직원이 없어요. AI 연결에서 로그인과 모델을 확인하세요.'));return}
+  if(!confirm(people.length+'명에게 각각 답장을 요청할까요? 직원별로 AI 구독 사용량이 차감될 수 있어요.\n'+people.map(a=>a.name).join(', ')))return
+  $('send').disabled=true
+  try{
+   await api('send',{text,broadcast:people.map(a=>a.id),attendance,expectedOffice:state.officeCode})
+   clearSent();last='';await refresh()
+  }catch(error){err(error)}finally{$('send').disabled=false}
   return
  }
  if(!to&&raw===text&&briefCommand(text)){msg.value='';return}
@@ -155,6 +163,15 @@ async function sendChat(e){
  finally{processing=false;updateEngine();await refresh()}
 }
 function chatPhase(m){
+ if(m.broadcast){
+  const done=m.broadcast.filter(c=>c.status==='done').length
+  const lines=m.broadcast.filter(c=>c.status!=='done').map(c=>{
+   const a=team.find(a=>a.id===c.target)
+   const phase=c.status==='failed'?(pcLabels[c.failure]||'실행 실패'):!a||!connected(a)?'연결 끊김':chatActive(c)?'답변 중':state.now-c.at>=(c.status==='working'?180000:86400000)?'응답 확인 만료':state.waiting.some(([id,t,got])=>id===m.id&&t===c.target&&got)?'업무함 수신':'전달 대기'
+   return esc(c.label)+' · '+phase
+  })
+  return ['답장 '+done+'/'+m.broadcast.length+'명',...lines].join('<br>')
+ }
  const c=m.chat
  if(!c)return ''
  const name=esc(c.label)
