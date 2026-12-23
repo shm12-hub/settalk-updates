@@ -2,7 +2,7 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import fs from 'node:fs'
 import path from 'node:path'
-import {createHash} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 
 // Only migrate our own installed shortcut. Never target a disposable updates/pkg-* directory.
 export const migrateScript=String.raw`
@@ -15,30 +15,66 @@ $base=$env:SETTALK_INSTALL_APP
 $node=$env:SETTALK_NODE_FILE
 $boot=Join-Path $base 'boot.mjs'
 $gui=Join-Path $base 'SetTalk.exe'
-if($sc.TargetPath -eq $gui -and [IO.File]::Exists($gui)){exit 0}
-if($sc.TargetPath -ne $node -or $sc.Arguments.Trim().Trim([char]34) -ne $boot){exit 3}
+$arg=$sc.Arguments.Trim().Trim([char]34)
+if($sc.TargetPath -ne $gui -and ($sc.TargetPath -ne $node -or $arg -ne $boot)){exit 3}
 $src=$env:SETTALK_GUI_FILE
 if(![IO.File]::Exists($gui)){[IO.File]::Copy($src,$gui,$false)}
 if((Get-FileHash -LiteralPath $gui).Hash -ne (Get-FileHash -LiteralPath $src).Hash){exit 4}
+if($sc.TargetPath -eq $gui -and $arg -eq $node){exit 0}
 $sc.TargetPath=$gui
 $sc.Arguments=([char]34).ToString()+$node+[char]34
 $sc.WorkingDirectory=$base
 $sc.IconLocation=$gui+',0'
 $sc.Save()
-if($ws.CreateShortcut($link).TargetPath -ne $gui){exit 5}
+$check=$ws.CreateShortcut($link)
+if($check.TargetPath -ne $gui -or $check.Arguments.Trim().Trim([char]34) -ne $node){exit 5}
 `
-export async function upgradeShortcut(home,{platform=process.platform,env=process.env,node=process.execPath,run=promisify(execFile)}={}){
+// Auto-updates run from a signed stage, but SetTalk.exe starts the original installed boot file.
+// Only adjust the child launch options in known stock files. Preserve each version's rollback code.
+const hash=b=>createHash('sha256').update(b).digest('hex')
+const original='21ab9cc113f221122ddf8d7e7f7b2ba27b897c1b8ecee5dd16e1641cb31c9ed5'
+const known=new Set([original,
+ 'e7808fa90385264228be3275fb006833dba80d7c32399a81512a634706650431',
+ '96cbaa601c8af53943d66e38b13a9c02e790566f693ea57b64c479130c4637d5',
+ 'a991e6117ab0b93437e6e6143292cd847a3d75eabb2f9807c7ac29b7d4922a55'])
+const options="cwd,windowsHide:true,stdio:process.platform==='win32'&&!process.stdout.isTTY?'ignore':'inherit'"
+export function repairBoot(base){
+ const file=path.join(base,'boot.mjs')
+ if(!fs.lstatSync(file).isFile())return 'custom'
+ const source=fs.readFileSync(file,'utf8'),digest=hash(source)
+ if(source.includes(options))return 'ready'
+ if(!known.has(digest))return 'custom'
+ const fixed=source.replace(/cwd,(windowsHide:true,)?stdio:'inherit'/,options)
+ if(!fixed.includes(options))throw Error('시작 코드 확인 실패')
+ // Deltas always need the original 4.0.3 bytes, even on installs predating baseline/.
+ const baseline=path.join(base,'..','baseline','boot.mjs')
+ if(digest===original&&!fs.existsSync(baseline)){
+  fs.mkdirSync(path.dirname(baseline),{recursive:true})
+  fs.copyFileSync(file,baseline,fs.constants.COPYFILE_EXCL)
+ }
+ if(hash(fs.readFileSync(baseline))!==original)throw Error('기본 설치 파일 확인 실패')
+ const backup=file+'.before-484'
+ if(!fs.existsSync(backup))fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL)
+ if(hash(fs.readFileSync(backup))!==digest)throw Error('시작 코드 백업 실패')
+ const tmp=file+'.'+randomUUID()+'.tmp'
+ try{
+  fs.writeFileSync(tmp,fixed,{flag:'wx',flush:true})
+  if(hash(fs.readFileSync(file))!==digest)throw Error('시작 코드 변경 감지')
+  fs.renameSync(tmp,file)
+ }finally{fs.rmSync(tmp,{force:true})}
+ return 'repaired'
+}
+export async function upgradeShortcut(home,{platform=process.platform,env=process.env,node=process.execPath,repair=repairBoot,run=promisify(execFile)}={}){
  if(platform!=='win32'||!env.SETTALK_BASE||!env.LOCALAPPDATA||!env.SystemRoot)return
  const base=path.win32.normalize(env.SETTALK_BASE)
  const parent=path.win32.join(env.LOCALAPPDATA,'SetTalkPersonal')
  if(path.win32.basename(base).toLowerCase()!=='app'||path.win32.dirname(path.win32.dirname(base)).toLowerCase()!==parent.toLowerCase())return
- const marker=path.join(home,'gui-'+createHash('sha256').update(base).digest('hex').slice(0,16))
- if(fs.existsSync(marker))return 'ready'
  try{
+  const status=repair(base)
+  if(status==='custom')return 'custom'
   await run(path.win32.join(env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
    ['-NoLogo','-NonInteractive','-NoProfile','-Command',migrateScript],
    {windowsHide:true,timeout:15000,env:{SystemRoot:env.SystemRoot,windir:env.SystemRoot,ProgramFiles:env.ProgramFiles,ProgramData:env.ProgramData,PATH:env.PATH||env.Path,TEMP:env.TEMP,TMP:env.TMP,USERPROFILE:env.USERPROFILE,APPDATA:env.APPDATA,LOCALAPPDATA:env.LOCALAPPDATA,SETTALK_INSTALL_APP:base,SETTALK_NODE_FILE:node,SETTALK_GUI_FILE:path.join(import.meta.dirname,'SetTalk.exe')}})
-  fs.writeFileSync(marker,'1')
-  return 'ready'
+  return status
  }catch(e){return e.code===3?'custom':'failed'}
 }

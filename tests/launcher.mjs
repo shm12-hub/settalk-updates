@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import {upgradeShortcut} from '../desktop/app/launcher.mjs'
+import {repairBoot,upgradeShortcut} from '../desktop/app/launcher.mjs'
 const binary=fs.readFileSync(new URL('../desktop/app/SetTalk.exe',import.meta.url))
 const pe=binary.readUInt32LE(60)
 assert.equal(binary.readUInt16LE(pe+4),0x8664)
@@ -14,7 +14,7 @@ try{
  const base=path.win32.join(root,'SetTalkPersonal','4.6.3-guid','app')
  const env={SystemRoot:'C:\\Windows',LOCALAPPDATA:root,SETTALK_BASE:base,SETTALK_RETURN:'never-copy'}
  let calls=0
- const options={platform:'win32',env,node:String.raw`C:\Program Files\nodejs\node.exe`,run:async(file,args,o)=>{
+ const options={repair:()=>'ready',platform:'win32',env,node:String.raw`C:\Program Files\nodejs\node.exe`,run:async(file,args,o)=>{
   calls++
   assert(o.windowsHide&&args.includes('-NonInteractive'))
   assert.equal(o.env.SETTALK_INSTALL_APP,base)
@@ -28,6 +28,22 @@ try{
  assert.equal(await upgradeShortcut(home,options),'failed')
  assert.equal(await upgradeShortcut(home,options),'ready')
  assert.equal(await upgradeShortcut(home,options),'ready')
- assert.equal(calls,3)
+ assert.equal(calls,4)
+ const install=path.join(home,'app')
+ fs.mkdirSync(install)
+ const file=path.join(install,'boot.mjs')
+ const stock=fs.readFileSync(new URL('../desktop/app/boot.mjs',import.meta.url),'utf8')
+ const old=stock.replace("windowsHide:true,stdio:process.platform==='win32'&&!process.stdout.isTTY?'ignore':'inherit'","stdio:'inherit'")
+ fs.writeFileSync(file,old)
+ fs.mkdirSync(path.join(home,'baseline'))
+ fs.copyFileSync(new URL('../desktop/baseline/boot.mjs',import.meta.url),path.join(home,'baseline','boot.mjs'))
+ assert.equal(repairBoot(install),'repaired')
+ assert.equal(fs.readFileSync(file,'utf8'),stock)
+ assert.equal(fs.readFileSync(file+'.before-484','utf8'),old)
+ assert.equal(repairBoot(install),'ready')
+ fs.writeFileSync(file,'// custom')
+ assert.equal(repairBoot(install),'custom')
+ assert.equal(fs.readFileSync(file,'utf8'),'// custom')
+ console.log('PASS legacy console launch repair, backup, repeat run and custom boot protection')
  console.log('PASS Windows GUI subsystem, shortcut migration simulation, custom path, retry and repeat launch')
 }finally{fs.rmSync(home,{recursive:true,force:true})}

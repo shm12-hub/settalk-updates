@@ -181,7 +181,7 @@ function personalPanel(){
    result.textContent=''
    put(result,'p','서버 실행 '+Math.floor(data.uptime/60)+'분 · 메모리 '+data.rss+' MiB · PC 직원 '+data.seats+'명')
    put(result,'small',data.platform+' · Node '+data.node)
-   if(data.launcher)put(result,'small',data.launcher==='ready'?'셋톡 전용 실행 창 · 사용 중':data.launcher==='custom'?'공식 바로가기가 없거나 수정되어 기존 실행 방식을 유지했어요.':'바로가기 변경 실패 · 기존 실행 방식을 유지해요.')
+   if(data.launcher)put(result,'small',data.launcher==='repaired'?'시작 파일 복구 완료 · 셋톡을 완전히 종료하고 바탕화면에서 다시 실행하세요.':data.launcher==='ready'?'셋톡 전용 실행 파일과 바로가기 확인 완료':data.launcher==='custom'?'설치 폴더 또는 바로가기가 기본 구성과 달라요. 공식 설치 파일로 다시 설치하세요.':'바로가기 변경 실패 · 기존 실행 방식을 유지해요.')
    for(const c of data.checks)put(result,'small',c.label+(c.ok?' · 정상':' · 확인 필요'))
    if(!data.saved)put(result,'p','진단 기록을 저장하지 못했어요.')
    if(!data.events.length)put(result,'small','기록된 문제가 없어요.')
