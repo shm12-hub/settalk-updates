@@ -547,6 +547,7 @@ export async function office(DB,uid,path,d){
   }
   const moved=path==='state'&&advance(s)
   const result=dispatch(s,path,d,actor,room,keyHash,guest?null:DB.pcModels)
+  if(path==='chat-start'&&actor&&desk?.harness?.()&&result.value?.text)result.value.text='공통 업무 지침 · '+desk.harness()+'\n'+result.value.text
   const value=result.value,write=(result.write&&advance(s))||result.write||moved||migrated
   if(path==='state'&&desk&&actor&&!s.off){
    const q=desk.questions(actor)

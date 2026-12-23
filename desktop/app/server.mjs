@@ -4,6 +4,7 @@ import {stageRestart} from './restart.mjs'
 import {diagnostics} from './diagnostics.mjs'
 import {verifyBackup,retainVerified} from './update-backups.mjs'
 import {snapshotTo} from './snapshots.mjs'
+import {reference} from './integrations.mjs'
 import {secretary} from './secretary.mjs'
 import {dialogue} from './dialogue.mjs'
 import {controller} from './project.mjs'
@@ -252,7 +253,11 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     }
     if(p==='/local/secretary'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
-     return json(desk.command(JSON.parse(body)))
+     const data=JSON.parse(body)
+     if(data.op==='reference')return json(await reference(data))
+     if(data.op==='ig-connect')return json(await desk.ig.connect(data.token))
+     if(data.op==='ig-disconnect')return json(desk.ig.disconnect())
+     return json(desk.command(data))
     }
     if(p==='/local/room-feed'||p==='/local/offices'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)

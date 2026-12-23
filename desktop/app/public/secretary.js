@@ -154,14 +154,25 @@ const secretaryUI=(()=>{
    const name=p.staff.find(a=>a.id===current.chiefs?.[i])?.name
    return choice(el(box,'label',p.name+' · 비서실장'),[['','자동 선정'+(!id&&name?' · '+name:'')],...p.staff.map(a=>[a.id,a.name+(a.online?'':' (미접속)')])],id,'비서실장')
   })
-  const memo=el(el(box,'label','공통 업무 원칙'),'textarea')
+  const harness=el(el(box,'label','공통 업무 지침 · 하네스'),'textarea')
+  harness.value=current.harness||'';harness.rows=5;harness.maxLength=1500
+  harness.placeholder='두 사무실의 계획·제작·수정과 PC 직원 채팅에 적용할 원칙'
+  const checklist=el(el(box,'label','공통 합격 기준'),'textarea')
+  checklist.value=current.checklist||'';checklist.rows=4;checklist.maxLength=1500
+  button(box,'기본 지침과 기준 채우기',()=>{
+   if((harness.value||checklist.value)&&!confirm('편집 중인 지침과 기준을 기본 예시로 바꿀까요?'))return
+   harness.value='목표와 요구사항을 분석하고 작업 순서를 정한다. 자료의 근거와 불확실성을 구분한다. 개인정보와 인증정보를 제외한다. 성능, 비용과 예외 상황을 확인하고 제출 전 스스로 수정한다. 수행하지 않은 검증을 했다고 보고하지 않는다.'
+   checklist.value='목표와 필수 항목 충족, 근거와 수치 일치, 중복·모순·비밀정보 없음, 읽기 쉬운 표현. 개발은 오류 처리와 검증 결과, 게시물은 출처와 공개 적합성을 확인한다. 차단 결함이 하나라도 있으면 반려한다.'
+  },'option')
+  el(box,'small','독립 검토에는 결과물과 합격 기준만 전달해요. 지침은 다음 업무부터 적용돼요.')
+  const memo=el(el(box,'label','작성자 전용 메모'),'textarea')
   memo.value=current.memo;memo.maxLength=500;memo.rows=4;memo.placeholder='예) 보고는 결론과 근거 3줄로'
   el(box,'small','작성·지원 담당자에게만 공유해요. 검수 조건은 배정 옵션에 적어 주세요.')
   const metrics=el(box,'details')
   el(metrics,'summary','직원별 첫 검수 통과 실적')
   el(metrics,'small','확정한 검수 업무 기준 · 역할이 비슷할 때 배정에 반영해요.')
   for(const p of current.people)for(const a of p.staff)el(metrics,'p',p.name+' · '+a.name+'  '+(a.record?a.record.first+'/'+a.record.approved+'건':'기록 없음'))
-  button(box,'저장',()=>run({op:'prefs',heads:heads.map(x=>x.value),memo:memo.value.trim()},()=>modal.close()),'primary full')
+  button(box,'저장',()=>run({op:'prefs',harness:harness.value.trim(),checklist:checklist.value.trim(),heads:heads.map(x=>x.value),memo:memo.value.trim()},()=>modal.close()),'primary full')
  }
  function submit(){
   const goal=$('deskText').value.trim()
@@ -198,6 +209,7 @@ const secretaryUI=(()=>{
    const j=data.jobs.find(j=>j.id===r.lastJob)
    const status=el(box,'div','','individualStatus')
    el(status,'strong',r.enabled?'자동 실행 중':'수동 실행')
+   if(r.issue&&!r.next)el(status,'small',r.issue)
    if(r.next)el(status,'small',(r.issue?r.issue+' · 재확인 ':'다음 실행 ')+new Date(r.next).toLocaleString('ko-KR'))
    if(j)button(status,'최근 업무 · '+j.status,()=>{selected=j.id;last='';modal.close();paint(true,data)},'option')
    if(r.enabled||j&&!j.closed)button(status,'예약 및 진행 업무 중지',()=>{if(confirm('이 직원의 반복 예약과 남은 단계를 중지할까요? 이미 전달된 요청은 끝날 수 있어요.'))refreshRule('individual-stop')},'option')
@@ -220,9 +232,62 @@ const secretaryUI=(()=>{
     const row=field(''),input=el(row,'input');input.type='checkbox';input.checked=!!value;row.append(title);return input
    }
    const peers=toggle('같은 사무실 동료에게 질문 허용',r?.peers)
+   const review=toggle('독립 검토와 반려 시 자동 수정',r?.review)
    const enabled=toggle('자동 실행 켜기',r?.enabled)
-   el(box,'small','저장 후 선택한 간격이 지나면 시작해요. PC 실행과 직원 접속이 필요해요. 1건당 최대 8회 배정하며 구독 사용량이 발생할 수 있어요. 외부 게시 없이 텍스트 결과만 작성해요.')
-   const save=()=>run({...ref,op:'individual-save',planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
+   const continuous=toggle('상시 자율 · 완료 직후 다음 업무 시작',r?.continuous)
+   el(box,'small','상시 모드는 주기와 총 실행 횟수 제한 없이 반복해요. 검토에 별도 PC 직원이 필요해요. 오류나 반려 3회 후에는 확인을 기다려요. PC와 셋톡을 켜 두세요.')
+   let account=data.instagram,post,images,reference
+   const linkBox=el(box,'details','','integration')
+   if(scope===1){
+    el(linkBox,'summary','개발 자료 · GitHub / Google Drive')
+    const source=choice(linkBox,[['github','GitHub'],['drive','Google Drive']],'github','자료 출처')
+    const link=el(linkBox,'input');link.type='url';link.placeholder='파일 공유 링크'
+    const token=el(linkBox,'input');token.type='password';token.autocomplete='off';token.placeholder='읽기 토큰 · 공개 GitHub는 생략'
+    el(linkBox,'small','GitHub 파일 또는 Drive 문서·슬라이드·시트 첫 탭·텍스트를 가져와요. 토큰은 저장하지 않아요. 아래 내용은 설정 저장 후 AI에 전달되니 민감한 부분을 지우세요.')
+    const note=el(linkBox,'small')
+    const loadFile=button(linkBox,'미리보기 가져오기',async()=>{
+     loadFile.disabled=true;note.textContent='자료 확인 중…'
+     try{
+      const v=await localAction('secretary',{op:'reference',source:source.value,link:link.value.trim(),token:token.value.trim()})
+      reference.value=v.text;reference.dispatchEvent(new Event('input'))
+      note.textContent=v.more?'앞 8,000자만 가져왔어요.':'가져왔어요. 설정 저장 시 이 사본을 사용해요.'
+     }catch(e){note.textContent=e.message}finally{token.value='';loadFile.disabled=false}
+    },'option')
+    reference=el(linkBox,'textarea');reference.maxLength=8000;reference.rows=7;reference.value=r?.reference||'';reference.placeholder='업무에 포함할 자료'
+    if(reference.value)linkBox.open=true
+   }else{
+    el(linkBox,'summary','Instagram · 사진 자동 게시')
+    const note=el(linkBox,'strong')
+    const token=el(linkBox,'input');token.type='password';token.autocomplete='off';token.placeholder='Instagram Login 액세스 토큰'
+    el(linkBox,'small','게시 권한이 있는 프로 계정 하나를 이 PC에 연결해요. 토큰은 Windows 사용자 계정으로 암호화해요.')
+    const connect=button(linkBox,'계정 확인 및 연결',async()=>{
+     connect.disabled=true
+     try{account=await localAction('secretary',{op:'ig-connect',token:token.value.trim()});post.checked=false;display()}
+     catch(e){err(e)}finally{token.value='';connect.disabled=false}
+    },'option')
+    const remove=button(linkBox,'계정 연결 해제',async()=>{
+     if(!confirm('이 PC의 Instagram 연결을 해제할까요?'))return
+     try{await localAction('secretary',{op:'ig-disconnect'});account=null;post.checked=false;display()}catch(e){err(e)}
+    },'option')
+    images=el(linkBox,'textarea');images.rows=3;images.value=r?.images?.join('\n')||'';images.placeholder='공개 JPG 주소를 한 줄에 하나씩 입력'
+    post=toggle('독립 검토 통과 후 Instagram에 자동 게시',r?.post)
+    linkBox.append(post.parentNode)
+    el(linkBox,'small','최종 텍스트가 그대로 캡션이 돼요. 사진은 직접 검토한 공개 이미지로만 지정하세요. 위에서부터 한 장씩 사용하고 소진 시 멈춰요.')
+    function display(){note.textContent=account?'@'+account.name:'미연결';remove.hidden=!account;post.disabled=!account}
+    display();linkBox.open=!!r?.post
+   }
+   function syncMode(){
+    if(continuous.checked)enabled.checked=true
+    interval.disabled=continuous.checked;enabled.disabled=continuous.checked
+    review.disabled=continuous.checked||!!post?.checked
+    if(review.disabled)review.checked=true
+   }
+   continuous.onchange=syncMode;if(post)post.onchange=syncMode;syncMode()
+   const save=()=>{
+    if(continuous.checked&&!confirm('중지할 때까지 다음 업무를 계속 실행하며 구독 사용량이 발생해요. 켤까요?'))return
+    if(post?.checked&&!confirm('@'+account.name+'에 검토 통과 후 추가 승인 없이 사진과 캡션을 게시할까요?'))return
+    run({...ref,op:'individual-save',planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,review:review.checked,reference:reference?.value,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
+   }
    button(box,'설정 저장',save,'primary full')
    if(r){
     const launch=button(box,'저장한 설정으로 지금 실행',()=>run({...ref,op:'individual-run'},fresh=>{selected=fresh.individual.find(x=>x.scope===scope&&x.owner===owner).lastJob;modal.close()}),'option')
@@ -243,7 +308,7 @@ const secretaryUI=(()=>{
    const box=$('deskManage')
    button(box,'개별 오케스트레이션',()=>individual(),'option')
    button(box,'반복 업무',()=>repeat(),'option')
-   button(box,'비서실장 · 업무 원칙',settings,'option')
+   button(box,'비서실장 · 공통 업무 지침(하네스)',settings,'option')
   })
   const feed=el(pane,'div');feed.id='deskFeed';feed.setAttribute('aria-live','polite')
   const foot=el(pane,'div','','deskFoot')
@@ -310,6 +375,7 @@ const secretaryUI=(()=>{
   const card=el(feed,'article','','deskCard')
   el(card,'small',(j.high?'긴급 · ':'')+j.status+' · '+j.used+'/'+j.cap+'회 배정')
   el(card,'strong',j.goal)
+  if(j.post)el(card,'small',j.post.media?'Instagram 게시 ID · '+j.post.media:j.closed||'Instagram · 검토 후 게시')
   if(j.source)el(card,'small',(j.individual?'개별 · '+j.ownerName:j.source==='repeat'?'반복 업무':'팀 채팅')+' · '+current.people[j.spaces[0]].name)
   if(j.skills?.length){
    const info=el(card,'details')
@@ -320,7 +386,7 @@ const secretaryUI=(()=>{
   if(j.criteria||j.must||j.format==='json'||j.isolate&&j.review){
    const rules=el(card,'details');rules.dataset.item='rules'
    el(rules,'summary','합격 기준'+(j.review?' · 독립 검수':''))
-   el(rules,'p',[j.criteria||'지시 내용 충족',j.must&&'필수 문구 · '+j.must,j.format==='json'&&'JSON 객체',j.strict&&'다른 모델 필수',j.review&&'한도 내 자동 수정 최대 3회'].filter(Boolean).join('\n'))
+   el(rules,'p',[j.criteria||'지시 내용 충족',j.checklist,j.must&&'필수 문구 · '+j.must,j.format==='json'&&'JSON 객체',j.strict&&'다른 모델 필수',j.review&&'한도 내 자동 수정 최대 3회'].filter(Boolean).join('\n'))
   }
   if(j.pause)el(card,'small','새 배정을 멈췄어요. 시작된 요청은 응답을 기다려요.')
   const finished=j.tasks.filter(t=>t.phase===5).length
