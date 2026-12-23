@@ -389,7 +389,13 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     if(p==='/local/usage')return json(env.usage())
     if(p==='/local/export')return json(env.backup())
     if(p==='/local/import'){const result=env.restore(JSON.parse(body));saveCopy(isDev?'개발 사무실':'기본 사무실',env.snapshot);return json(result)}
-    if(p==='/local/quit'){json({ok:true});setTimeout(()=>{main.close();dev?.close();process.exit()},250);return}
+    if(p==='/local/quit'){
+     if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     if(JSON.parse(body.toString()||'{}').install&&(desk.working()||pc.busy()||profiles.busy()||[main,dev].some(e=>e?.publishing||e?.sync?.busy?.())))return json({ok:false,busy:true})
+     restarting=true;desk.freeze();profiles.close()
+     json({ok:true})
+     setTimeout(()=>{main.close();dev?.close();process.exit()},250);return
+    }
     if(p==='/local/pc/status'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      const room=(isDev?devKey:key).slice(0,10).toUpperCase()

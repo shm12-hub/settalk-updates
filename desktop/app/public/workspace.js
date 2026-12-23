@@ -2,6 +2,7 @@
 ;(()=>{
  try{localStorage.lastOffice=String(Number(devMode))}catch{}
  Object.assign(paths,{
+  close:'M12 3v9 M7 5a9 9 0 1 0 10 0',
   board:'M4 5h16v14H4z M9 5v14m6-14v14 M6 9h1m4 3h2m4-3h1',
   desk:'M4 7h16v13H4z M9 7V4h6v3 M4 12q8 4 16 0 M12 12v3',
   search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
@@ -87,6 +88,7 @@
   if(admin()||isDesktopPC)item('설정','settings',admin()?settings:personalPanel,' 알림 사무실 이름')
   if(isDesktopPC)item(devMode?'PC 설정':'기기 연결 · 백업','link',personalPanel,' 백업 연결 동기화 사진 종료',true)
   if(isDesktopPC){const update=item('업데이트 및 재시작','update',()=>applyUpdate(update),' 버전')}
+  if(isDesktopPC)item('셋톡 완전히 종료','close',quitSetTalk,' 백그라운드 종료 끄기')
   item('전체 채팅','chat',go(()=>conversations.enter('')),' 팀 대화',true)
   item('새 채팅방','plus',go(()=>conversations.newRoom()),' 그룹',true)
   item('사무실','office',go(()=>$('home').click()),'',true)

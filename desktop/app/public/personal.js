@@ -191,10 +191,15 @@ function personalPanel(){
  health.ontoggle=()=>{if(health.open)checkHealth()}
  put(health,'button','저장소 · 화면 파일 점검','option').onclick=()=>checkHealth(true)
  updatePanel(panel)
- put(panel,'button','셋톡 완전히 종료','option').onclick=async()=>{
-  if(!confirm('PC에서 실행 중인 직원도 중단됩니다. 종료할까요?'))return
-  await localAction('quit');document.body.textContent='셋톡을 종료했어요. 창을 닫아 주세요.';window.close()
- }
+ put(panel,'button','셋톡 완전히 종료','option').onclick=quitSetTalk
+}
+async function quitSetTalk(){
+ if(!confirm('창만 닫으면 셋톡이 백그라운드에서 계속 실행됩니다. 두 사무실의 직원과 자동 업무를 중단하고 완전히 종료할까요?'))return
+ try{
+  await localAction('quit')
+  document.body.textContent='셋톡을 종료하고 있어요. 이 창을 닫아 주세요.'
+  window.close()
+ }catch(e){alert('종료를 확인하지 못했어요. '+e.message)}
 }
 
 function profilePanel(){
