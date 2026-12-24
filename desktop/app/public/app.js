@@ -445,16 +445,20 @@ function teamDesk(base,x,z,i){
 }
 function createOffice(list){
  const base=furnishing
- const groups=defaultLevels.map(()=>[]);floorZones=[]
+ const groups=Array.from({length:10},()=>[]);floorZones=[]
  list.forEach((a,i)=>{
   const level=a.level===3?4:a.level===7?2:a.level
   groups[level===5?5:physicalRooms[pageRooms().indexOf(level)]].push(i)
  })
  const plans=groups.map(indices=>planSeats(list,indices))
- const frontIds=[1,2,6],lounge=8.9,wing=14
- const frontMin=frontIds.reduce((w,n)=>w+plans[n].width,0)
- const rearMin=plans[4].width+plans[8].width+plans[5].width+wing
- const north=Math.max(13,...[4,8,5].map(n=>plans[n].span+10))
+ // Keep the reception and meeting suite together. Grow the studios toward the courtyard.
+ const frontIds=[1,2,3,6].filter(roomAt)
+ const rearIds=[4,7,9,8,5].filter(roomAt)
+ const lounge=9.6,wing=11.6
+ const footprint=n=>Math.max(n===5?9.4:10.6,plans[n].width+1.25)
+ const required=ids=>ids.reduce((sum,n)=>sum+footprint(n),0)
+ const frontMin=required(frontIds),rearMin=required(rearIds)+wing
+ const north=Math.max(15,...rearIds.map(n=>plans[n].span+10))
  const south=Math.max(18,...frontIds.map(n=>plans[n].span+10.6))
  // Keep both axes identical. Each lead owns a permanent column, never a wrapped row.
  roomW=roomD=Math.max(54,frontMin,rearMin,north+south+16)
@@ -462,10 +466,9 @@ function createOffice(list){
  const rear=north+spare*.4,front=south+spare*.6
  const L=-roomW/2,edge=-L,back=-roomD/2,end=-back
  const split=back+rear+2,top=end-front,mid=0,commons=split+7.4
- const bayWidth=n=>plans[n].width+(roomW-frontMin)/frontIds.length
- const extra=(roomW-rearMin)/3
- const divider=L+plans[4].width+extra,chiefWall=divider+plans[8].width+extra,R=chiefWall+plans[5].width+extra
- hall=split
+ const R=edge-wing
+ const bayWidth=n=>footprint(n)+(roomW-frontMin)/frontIds.length
+ const extra=(roomW-rearMin)/rearIds.length
  function slab(l,r,from,to){
   const center=(l+r)/2,len=to-from
   B(base,center,-.29,(from+to)/2,r-l,.5,len,'#aa7453',.075)
@@ -521,19 +524,14 @@ function createOffice(list){
   const glass=new T.Mesh(plane,new T.MeshBasicMaterial({color:'#8fcee1',opacity:.25,transparent:true,side:T.DoubleSide,depthWrite:false}))
   glass.position.set(x,1.68,z);glass.rotation.y=pi/2;glass.scale.set(len,1.12,1);base.add(glass)
  }
- for(const x of [divider,chiefWall,R]){
-  partition(x,back+rear*.37,rear*.7,5)
-  flora(base,x,0,split-2.27,.83)
- }
-
  homes=[];teamViews.clear();teamSeats=[];signs=[];$('zones').replaceChildren()
  function zone(n,left,right,z0,z1){
   const x=(left+right)/2,z=(z0+z1)/2,w=right-left,deep=z1-z0
   const actual=roomAt(n)
   if(actual&&actual!==5)floorZones.push([actual,left,right,z0,z1])
   const color=levelColors[n],indices=groups[n]
-  const rug=['','#bdd6ca','#bdcfdd','#dfcbb3','#c1d3d3','#537083','#e3c6c0','#cfc6de','#d6cee8'][n]
-  B(base,x,.016,z,w-.84,.04,deep-.8,rug,.02)
+  const rug=['','#bdd6ca','#bdcfdd','#dfcbb3','#c1d3d3','#537083','#e3c6c0','#cfc6de','#d6cee8','#cbe3da'][n]
+  B(base,x,.016,z,w-.84,.04,deep-1.4,rug,.02)
   B(base,x,.042,z1-.55,w-1.15,.015,.09,color,.005)
   if(z0===back)cabinet(x,back+.83,n)
   const plate=put($('zones'),'button',levels[n],'zoneLabel')
@@ -588,9 +586,14 @@ function createOffice(list){
    cabinet(right-1.93,z+.22,n)
   }
  }
- zone(4,L,divider,back,split-1.45)
- zone(8,divider,chiefWall,back,split-1.45)
- zone(5,chiefWall,R,back,split-1.45)
+ let cursor=L
+ for(const n of rearIds){
+  const right=cursor+footprint(n)+extra
+  zone(n,cursor,right,back,split-1.45)
+  partition(right,back+rear*.35,rear*.68,n)
+  flora(base,right,0,split-2.38,.88)
+  cursor=right
+ }
  // Shared meeting room.
  const east=R+wing/2
 
@@ -694,7 +697,7 @@ function createOffice(list){
  flora(bar,2.14,1.27,0,.75)
  // Low shared islands leave a clear aisle on each side of the lounge.
  for(const side of [-1,1]){
-  const center=side*roomW*.305
+  const center=side*roomW*.32
   const island=group(base,center,0,commons)
   B(island,0,.017,0,12.8,.047,9.4,side<0?'#d6dfcc':'#d0dedf')
   for(const a of [-1,1]){
@@ -703,15 +706,18 @@ function createOffice(list){
    flora(island,a*5.28,.05,3.28,.88)
   }
   if(side<0){
-   for(const a of [-1,1]){
-    const bench=group(island,a*3.56,0,.85)
-    bench.rotation.y=-a*pi/2
-    B(bench,0,.52,0,4.6,.87,1.64,'#885136',.14)
-    B(bench,0,1.01,-.74,4.62,1.28,.37,'#ab6241',.15)
-    for(const k of [-1,1])B(bench,k*1.12,.99,.11,2.14,.29,1.23,'#e8a967',.13)
+   // A planted reading court with a curved timber bench.
+   C(island,0,.10,.4,3.45,.15,'#eee8d6')
+   C(island,0,.43,.4,1.79,.7,'#ba8357')
+   C(island,0,.8,.4,1.66,.09,'#648e68')
+   flora(island,0,.83,.4,1.65)
+   for(let i=0;i<12;i++){
+    const a=Math.PI*i/6
+    const seat=group(island,Math.sin(a)*2.3,0,.4+Math.cos(a)*2.3)
+    seat.rotation.y=a
+    B(seat,0,.46,0,1.08,.81,.88,oak,.07)
+    B(seat,0,.91,0,1.12,.12,.94,i%3===0?'#479487':honey,.05)
    }
-   C(island,0,.42,.85,.54,.79,navy);C(island,0,.89,.85,1.6,.16,milk)
-   library(island,-.65,.98,.85)
   }else{
    B(island,0,1,.72,7.3,.18,2.43,honey,.08)
    for(const a of [-1,1]){
@@ -729,7 +735,7 @@ function createOffice(list){
  for(const n of frontIds){
 
   const left=start,right=start+bayWidth(n)
-  if(n!==1){partition(left,top+front*.45,front*.7,n);flora(base,left,0,end-1.12,.7)}
+  if(n!==frontIds[0]){partition(left,top+front*.45,front*.7,n);flora(base,left,0,end-1.12,.7)}
   zone(n,left,right,top,end)
   studio(n,(left+right)/2,top+(!groups[n].length?front*.19:1.12),right-left,!groups[n].length)
   if(!groups[n].length&&n===6){

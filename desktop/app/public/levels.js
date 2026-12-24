@@ -1,15 +1,16 @@
 const defaultLevels=devMode?['전체','기획','개발','운영','품질 검토','사장실','디자인','개발','비서실']:['전체','상품 조사','블로그','경영실','경영실','사장실','인스타그램','블로그','비서실']
 const levels=[...defaultLevels]
 let roomPage=0
-const physicalRooms=[4,8,1,2,6]
-const pageRooms=()=>workAreas.slice(roomPage*5,roomPage*5+5)
+const physicalRooms=[4,8,1,2,6,3,7,9]
+const floorSize=physicalRooms.length
+const pageRooms=()=>workAreas.slice(roomPage*floorSize,(roomPage+1)*floorSize)
 const roomAt=n=>n===5?5:pageRooms()[physicalRooms.indexOf(n)]
 function updateAreaNames(){
  const extra=Object.keys(state.areaNames||{}).map(Number).filter(n=>n>=10)
  workAreas.splice(5,Infinity,...extra)
- roomPage=Math.min(roomPage,Math.floor((workAreas.length-1)/5))
+ roomPage=Math.min(roomPage,Math.floor((workAreas.length-1)/floorSize))
  levels.length=9
- for(const n of extra)levelColors[n]=levelColors[physicalRooms[workAreas.indexOf(n)%5]]
+ for(const n of extra)levelColors[n]=levelColors[physicalRooms[workAreas.indexOf(n)%floorSize]]
  for(const n of workAreas)levels[n]=state.areaNames?.[n]||defaultLevels[n]
  levels[3]=levels[4];levels[7]=levels[2]
  for(const plate of document.querySelectorAll('#zones [data-level]')){
@@ -39,7 +40,7 @@ function editAreaNames(focus=0,back=false){
   const row=put(form,'label','','areaRow')
   const dot=put(row,'i','')
   dot.style.background=levelColors[n]||'#316ab3'
-  const label=defaultLevels[n]||(Math.floor(fields.size/5)+1)+'층 · 팀 '+(fields.size%5+1)
+  const label=defaultLevels[n]||(Math.floor(fields.size/floorSize)+1)+'층 · 팀 '+(fields.size%floorSize+1)
   put(row,'span',label)
   const input=put(row,'input','')
   input.id='areaName'+n;input.maxLength=16;input.required=true
@@ -81,14 +82,14 @@ function editAreaNames(focus=0,back=false){
   save.disabled=true
   try{
    await boardPost({action:'area-names',names,version,expectedOffice:room})
-   if(added){roomPage=Math.floor((fields.size-1)/5);render()}
+   if(added){roomPage=Math.floor((fields.size-1)/floorSize);render()}
    if(form.isConnected&&modal.open){modal.close();if(back)staffHub()}
   }catch(ex){if(form.isConnected)err(ex)}
   finally{save.disabled=false}
  }
  if(focus===-1)more.click();else fields.get(focus||workAreas[0]).select()
 }
-const levelColors=['#3182f6','#178478','#316ab3','#ad6d3c','#4b6d97','#31455f','#a25683','#7258ae','#695093']
+const levelColors=['#3182f6','#178478','#316ab3','#ad6d3c','#4b6d97','#31455f','#a25683','#7258ae','#695093','#33756b']
 let visibleTeam=[],projectFilter='',floorFilter=0,boardMode='list'
 const stages={todo:'할 일',doing:'진행 중',review:'검토 요청',approve:'대표 승인',done:'완료'}
 const chief={id:'me',name:'대표',role:'사장실',kind:'chief',pic:6,level:5}
@@ -108,11 +109,11 @@ function levelsView(){
   pages.style.cssText='width:auto;max-width:110px;min-width:58px;margin:0;padding:5px;border-radius:12px'
   pages.onchange=()=>{roomPage=+pages.value;resetView();render()}
  }
- pages.hidden=workAreas.length<=5
+ pages.hidden=workAreas.length<=floorSize
  if(pages.dataset.rev!==String(state.areaVersion||0)){
   pages.dataset.rev=String(state.areaVersion||0)
   pages.replaceChildren()
-  for(let i=0;i<workAreas.length;i+=5)pages.add(new Option((i/5+1)+'층 · '+workAreas.slice(i,i+5).map(n=>levels[n]).join(' / '),i/5))
+  for(let i=0;i<workAreas.length;i+=floorSize)pages.add(new Option((i/floorSize+1)+'층 · '+workAreas.slice(i,i+floorSize).map(n=>levels[n]).join(' / '),i/floorSize))
  }
  pages.value=String(roomPage)
  const p=state.pilot,active=p&&!p.archived,done=active?p.steps.filter(t=>t.status==='완료').length:0
