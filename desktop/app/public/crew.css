@@ -112,3 +112,14 @@
 .channelOwners>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .channelOwners span{color:#365876}
 #seats .seat.teamHead:hover small,#seats .seat.teamHead:focus-visible small{max-width:none;flex:none}
+
+dialog.staffDetail{width:min(470px,94vw);max-height:90dvh;background:#fff;border:0;border-radius:24px;padding:18px;color:#162e49;overflow:auto}
+.staffDetail::backdrop{background:#20375466;backdrop-filter:blur(6px)}
+.detailTop{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.staffDetail :is(.crewTools,.clockRow,#crewClockNote,.areaEditLink,#crewMore,.crewCard[hidden],.searchEmpty),.staffDetail summary:after{display:none!important}
+.staffDetail .crewCard>summary{cursor:default}
+.staffDetail textarea,#hireGuide{width:100%;resize:vertical;min-height:100px;padding:12px;border:1px solid #cedaea;border-radius:12px;font:inherit}
+.employeeMenu{position:fixed;z-index:9999;background:#fff;border:1px solid #dce7f5;border-radius:17px;box-shadow:0 6px 28px #152f5338;padding:8px;text-align:center}
+.employeeMenu strong{display:block;font-size:13px;margin-bottom:5px}
+.employeeMenu button,.detailTop button{padding:9px 12px;background:#edf4ff;color:#145ab5;border-radius:11px;margin:2px}
+.employeeMenu button:last-child{background:#2169d8;color:white}

@@ -1,3 +1,4 @@
+import {guard} from '../sensitive.mjs'
 import {instructions} from '../harness.mjs'
 const profilePhotos=Symbol('profilePhotos')
 export const applyProfilePhotos=(db,uid,updates)=>office(db,uid,profilePhotos,{updates})
@@ -425,7 +426,9 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
   if(!s.devOffice)a.level=channelFloor(a)
   s.team.push(a)
   s.org??={}
-  s.org[id]={rank:d.rank==='팀장'?'팀장':'직원',parent:'',guide:''}
+  const guide=d.guide??''
+  ensure(typeof guide==='string'&&guide.length<=1500,'개인 업무지침은 1500자까지 입력하세요.')
+  s.org[id]={rank:d.rank==='팀장'?'팀장':'직원',parent:'',guide:guard(guide.trim())}
   s.staffVersion=(s.staffVersion||0)+1
   return done({id})
  }

@@ -114,7 +114,7 @@ function render(){
  if(key!==layout){
  layout=key;scene(visibleTeam)
  $('seats').innerHTML=visibleTeam.filter(b=>b.kind!=='owner').map(namePlate).join('')
- document.querySelectorAll('.seat').forEach(b=>b.onclick=()=>visibleTeam[b.dataset.i].id==='me'?openBoard(5):visibleTeam[b.dataset.i].kind==='device'?engineMenu():visibleTeam[b.dataset.i].kind==='direct'?chooseApp(visibleTeam[b.dataset.i].app):openChat(visibleTeam[b.dataset.i].id))
+ document.querySelectorAll('.seat').forEach(b=>b.onclick=()=>visibleTeam[b.dataset.i].id==='me'?openBoard(5):visibleTeam[b.dataset.i].kind==='device'?engineMenu():visibleTeam[b.dataset.i].kind==='direct'?chooseApp(visibleTeam[b.dataset.i].app):employeeMenu(b,visibleTeam[b.dataset.i]))
 
  }
  paintReplies();conversations.paint()
