@@ -216,7 +216,7 @@ const conversations=(()=>{
   if(!v&&!target)return
   if(!v||v.key!==key){
    const sign=(target?.slot%2)?1:-1,meeting=target?.spot==='회의실'
-   const tx=meeting?width/2-7+sign*1.64:sign*2.24
+   const tx=meeting?dest.east+sign*1.64:sign*2.24
    const tz=meeting?dest.meeting+(Math.floor(target?.slot/2)-1)*1.46:hall+8.3+(target?.slot<2?-.91:.91)
    const start=[x,z]
    let points=rest?[[x,z],[exit,z]]:[start,[x,z-1.35],[exit,z-1.35]]
@@ -334,7 +334,7 @@ const conversations=(()=>{
       const next=await localAction('room-feed',{rev:extra.rev})
       if(before===generation){
        if(!next.unchanged){
-        extra=next;extraOffices=extra.offices||[];officeTitles=extra.titles||[];officePicker();paint()
+        extra=next;extraOffices=extra.offices||[];officeTitles=extra.titles||[];officePicker();paint();if($('reports'))fillReports()
        }
        notice(extra.warnings?.join(' · ')||'')
       }
@@ -529,5 +529,5 @@ const conversations=(()=>{
    }catch(e){err(e)}finally{btn.disabled=false}
   }
  }
- return {init,paint,enter,updateDesk(data){generation++;extra.rev="";extra.desk=data;paint()},async seeDialogue(){try{const seq=++generation,next=await localAction('room-feed');if(seq!==generation)return;if(!next.dialogue)throw Error('대화 기록을 확인하세요.');generation++;extra=next;modal.close();enter('dialogue'+extra.dialogue.id)}catch(e){err(e)}},collect,move,dest,ownTitle,listRooms,ask,newRoom,reset(){active='';lastKey=''},motion:()=>targets.size||routes.size,clear:()=>routes.clear()}
+ return {deskJobs:()=>extra.desk?.jobs||[],init,paint,enter,updateDesk(data){generation++;extra.rev="";extra.desk=data;paint()},async seeDialogue(){try{const seq=++generation,next=await localAction('room-feed');if(seq!==generation)return;if(!next.dialogue)throw Error('대화 기록을 확인하세요.');generation++;extra=next;modal.close();enter('dialogue'+extra.dialogue.id)}catch(e){err(e)}},collect,move,dest,ownTitle,listRooms,ask,newRoom,reset(){active='';lastKey=''},motion:()=>targets.size||routes.size,clear:()=>routes.clear()}
 })()

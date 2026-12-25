@@ -110,11 +110,11 @@ function render(){
  msg.maxLength=2000;msg.placeholder=a?a.name+'에게 메시지 보내기':'팀에 메시지 보내기...'
  intakeMode()
 
- let key=JSON.stringify([pageRooms(),visibleTeam.map(a=>[a.id,a.name,a.role,staffRank(a),state.org?.[a.id]?.parent,status(a),duty(a),a.photoRevision]),team.map(b=>[b.id,b.level,b.role,status(b),connected(b),jobFor(b)?.status,jobFor(b)?.delivered]),dm])
+ let key=JSON.stringify([studioOrder(),visibleTeam.map(a=>[a.id,a.name,a.role,staffRank(a),state.org?.[a.id]?.parent,status(a),duty(a),a.photoRevision]),team.map(b=>[b.id,b.level,b.role,status(b),connected(b),jobFor(b)?.status,jobFor(b)?.delivered]),dm])
  if(key!==layout){
  layout=key;scene(visibleTeam)
  $('seats').innerHTML=visibleTeam.filter(b=>b.kind!=='owner').map(namePlate).join('')
- document.querySelectorAll('.seat').forEach(b=>b.onclick=()=>visibleTeam[b.dataset.i].id==='me'?openBoard(5):visibleTeam[b.dataset.i].kind==='device'?engineMenu():visibleTeam[b.dataset.i].kind==='direct'?chooseApp(visibleTeam[b.dataset.i].app):employeeMenu(b,visibleTeam[b.dataset.i]))
+ document.querySelectorAll('.seat').forEach(b=>b.onclick=()=>visibleTeam[b.dataset.i].id==='me'?reports():visibleTeam[b.dataset.i].kind==='device'?engineMenu():visibleTeam[b.dataset.i].kind==='direct'?chooseApp(visibleTeam[b.dataset.i].app):employeeMenu(b,visibleTeam[b.dataset.i]))
 
  }
  paintReplies();conversations.paint()
@@ -445,30 +445,36 @@ function teamDesk(base,x,z,i){
 }
 function createOffice(list){
  const base=furnishing
- const groups=Array.from({length:10},()=>[]);floorZones=[]
+ const groups=Array.from({length:Math.max(...workAreas)+1},()=>[]);floorZones=[]
  list.forEach((a,i)=>{
   const level=a.level===3?4:a.level===7?2:a.level
-  groups[level===5?5:physicalRooms[pageRooms().indexOf(level)]].push(i)
+  groups[level].push(i)
  })
  const plans=groups.map(indices=>planSeats(list,indices))
- // Keep the reception and meeting suite together. Grow the studios toward the courtyard.
- const frontIds=[1,2,3,6].filter(roomAt)
- const rearIds=[4,7,9,8,5].filter(roomAt)
- const lounge=9.6,wing=11.6
- const footprint=n=>Math.max(n===5?9.4:10.6,plans[n].width+1.25)
- const required=ids=>ids.reduce((sum,n)=>sum+footprint(n),0)
- const frontMin=required(frontIds),rearMin=required(rearIds)+wing
- const north=Math.max(15,...rearIds.map(n=>plans[n].span+10))
- const south=Math.max(18,...frontIds.map(n=>plans[n].span+10.6))
- // Keep both axes identical. Each lead owns a permanent column, never a wrapped row.
- roomW=roomD=Math.max(54,frontMin,rearMin,north+south+16)
- const spare=Math.max(0,roomW-north-south-16)
- const rear=north+spare*.4,front=south+spare*.6
+ const footprint=n=>Math.max(10.6,plans[n].width+1.25)
+ const ordered=studioOrder(),rows=[]
+ // Extend the wings in pairs before adding another band of team rooms.
+ const cols=Math.max(5,Math.ceil(Math.sqrt(ordered.length*1.75)))
+ const wings=Math.max(0,Math.min(Math.floor((cols-3)/2),Math.ceil((ordered.length-5)/2)))
+ const west=[4,...ordered.splice(-wings||ordered.length,wings)]
+ const eastRooms=ordered.splice(-wings||ordered.length,wings)
+ const spanOf=ids=>ids.reduce((sum,n)=>sum+footprint(n),0)
+ const count=Math.ceil(ordered.length/cols)
+ for(let i=0;i<count;i++){
+  const ids=ordered.slice(Math.round(i*ordered.length/count),Math.round((i+1)*ordered.length/count))
+  if(i%2)ids.reverse()
+  rows.push({ids,width:ids.reduce((w,n)=>w+footprint(n),0),depth:Math.max(15,...ids.map(n=>plans[n].span+10.6))})
+ }
+ const lounge=9.6,suite=Math.max(14,footprint(8),footprint(5))
+ const rear=Math.max(21,plans[8].span+plans[5].span+20,...[...west,...eastRooms].map(n=>plans[n].span+11))
+ const south=rows.reduce((d,row)=>d+row.depth+2,0)
+ roomW=Math.max(52,2*Math.max(12+spanOf(eastRooms),spanOf(west))+suite,...rows.map(row=>row.width))
+ roomD=rear+16+south
+ const sideWidth=(roomW-suite)/2,wing=(sideWidth-spanOf(eastRooms)-12)/(eastRooms.length+1)+12
  const L=-roomW/2,edge=-L,back=-roomD/2,end=-back
- const split=back+rear+2,top=end-front,mid=0,commons=split+7.4
- const R=edge-wing
- const bayWidth=n=>footprint(n)+(roomW-frontMin)/frontIds.length
- const extra=(roomW-rearMin)/rearIds.length
+ const split=back+rear+2,mid=0,commons=split+7.4
+ hall=split
+ const R=suite/2
  function slab(l,r,from,to){
   const center=(l+r)/2,len=to-from
   B(base,center,-.29,(from+to)/2,r-l,.5,len,'#aa7453',.075)
@@ -527,10 +533,10 @@ function createOffice(list){
  homes=[];teamViews.clear();teamSeats=[];signs=[];$('zones').replaceChildren()
  function zone(n,left,right,z0,z1){
   const x=(left+right)/2,z=(z0+z1)/2,w=right-left,deep=z1-z0
-  const actual=roomAt(n)
+  const actual=n
   if(actual&&actual!==5)floorZones.push([actual,left,right,z0,z1])
   const color=levelColors[n],indices=groups[n]
-  const rug=['','#bdd6ca','#bdcfdd','#dfcbb3','#c1d3d3','#537083','#e3c6c0','#cfc6de','#d6cee8','#cbe3da'][n]
+  const rug=['','#bdd6ca','#bdcfdd','#dfcbb3','#c1d3d3','#537083','#e3c6c0','#cfc6de','#d6cee8','#cbe3da'][n]||['#bdd6ca','#dfcbb3','#cfc6de','#c1d3d3'][n%4]
   B(base,x,.016,z,w-.84,.04,deep-1.4,rug,.02)
   B(base,x,.042,z1-.55,w-1.15,.015,.09,color,.005)
   if(z0===back)cabinet(x,back+.83,n)
@@ -538,11 +544,11 @@ function createOffice(list){
   plate.style.background=color
   if(!actual){plate.textContent='＋ 팀 추가';plate.disabled=!admin()}
   else if(workAreas.includes(actual))labelArea(plate,actual)
-  else plate.title='결재함'
-  plate.onclick=()=>!actual?editAreaNames(-1):actual===8?conversations.enter('secretary'):openBoard(actual)
+  else plate.title='사장실 · 보고와 결재'
+  plate.onclick=()=>actual===5?reports():actual===8?conversations.enter('secretary'):openBoard(actual)
   signs.push({plate,point:z0===back?vec(x,4.02,back+.4):vec(x,.16,z1-.7)})
   const plan=plans[n]
-  const rowZ=z0===back?z+.2-plan.span/2:z0+6.4
+  const rowZ=z0===back?z+.2-plan.span/2:z0+(n===8?4.5:6.4)
   // North-facing row stays fixed while new colleagues fill the seats below.
   const originZ=plan.pods.some(p=>p.lead!==null)?(z0===back?z0+5.6:rowZ):z+(z0===back?.2:.42)-plan.span/2
   for(const p of plan.pods){
@@ -586,16 +592,29 @@ function createOffice(list){
    cabinet(right-1.93,z+.22,n)
   }
  }
- let cursor=L
- for(const n of rearIds){
-  const right=cursor+footprint(n)+extra
-  zone(n,cursor,right,back,split-1.45)
-  partition(right,back+rear*.35,rear*.68,n)
-  flora(base,right,0,split-2.38,.88)
-  cursor=right
+ // Reception shares a central doorway with the executive office.
+ const door=back+10+plans[5].span
+ function northRooms(ids,left,padding){
+  for(const id of ids){
+   const right=left+footprint(id)+padding
+   zone(id,left,right,back,split-1.45)
+   if(Math.abs(right+R)>.01)partition(right,back+rear*.39,rear*.76,id)
+   left=right
+  }
  }
+ northRooms(west,L,(sideWidth-spanOf(west))/west.length)
+ northRooms(eastRooms,R,wing-12)
+ zone(5,-R,R,back,door)
+ zone(8,-R,R,door,split-1.45)
+ for(const side of [-1,1]){
+  partition(side*R,back+rear*.46,rear*.91,8)
+  B(base,side*(R+1.8)/2,.56,door,R-1.8,1.12,.22,milk)
+  B(base,side*(R+1.8)/2,1.15,door,R-1.8,.11,.25,oak)
+  flora(base,side*(R-.95),0,door+1.1,.72)
+ }
+ if(!groups[8].length)desk(0,(door+split-1.45)/2,undefined,base)
  // Shared meeting room.
- const east=R+wing/2
+ const east=edge-wing/2;conversations.dest.east=east
 
 
  B(base,east,.022,back+(rear+.55)/2,wing-.44,.05,rear+.55,'#ccd9de')
@@ -731,11 +750,15 @@ function createOffice(list){
    flora(island,0,1.13,.72,.48)
   }
  }
+ let top=split+14
+ for(const {ids:frontIds,width,depth:front} of rows){
  let start=L
+ const end=top+front
+ const bayWidth=n=>footprint(n)+(roomW-width)/frontIds.length
  for(const n of frontIds){
 
   const left=start,right=start+bayWidth(n)
-  if(n!==frontIds[0]){partition(left,top+front*.45,front*.7,n);flora(base,left,0,end-1.12,.7)}
+  if(n!==frontIds[0]){partition(left,top+front*.45,front*.49,n);flora(base,left,0,end-1.12,.7)}
   zone(n,left,right,top,end)
   studio(n,(left+right)/2,top+(!groups[n].length?front*.19:1.12),right-left,!groups[n].length)
   if(!groups[n].length&&n===6){
@@ -758,6 +781,8 @@ function createOffice(list){
    }
   }
   start=right
+ }
+ top=end+2
  }
 
 
@@ -801,7 +826,7 @@ function employee(n,i){
  return {root,body,face,arms,legs,shadow,i,point:vec(),heading:0}
 }
 function scene(all){
- let list=all,key=pageRooms().join(',')+JSON.stringify(list.map(a=>[a.id,a.name,a.level,staffRank(a),state.org?.[a.id]?.parent]))
+ let list=all,key=studioOrder().join(',')+JSON.stringify(list.map(a=>[a.id,a.name,a.level,staffRank(a),state.org?.[a.id]?.parent]))
  if(key===identity&&cast)return
  identity=key;conversations.clear()
  if(cast){furniture.dispose();world.remove(furnishing);furnishing.traverse(o=>{if(o.isMesh)o.material.dispose()});actors.dispose();world.remove(cast);people.forEach(a=>a.shadow.material.dispose())}
@@ -819,8 +844,14 @@ const ease=x=>(x=clamp(x,0,1),x*x*(3-2*x))
 // Only animate records received while this office is open.
 let motionLog=null,motionJob='',motionCount=0
 const cues=new Map()
+let lastDelivery,relay
 function syncMotion(){
  const log=state.log,job=state.job,now=performance.now()
+ const delivery=state.deliveries?.[0]
+ if(lastDelivery!==undefined&&delivery&&delivery.key!==lastDelivery&&!paused&&!document.hidden&&state.now-delivery.at<6000){
+  relay={...delivery,start:now}
+ }
+ lastDelivery=delivery?.key||''
  const fresh=motionLog!==null&&!paused&&!document.hidden
  const events=job?.events||[]
  const recent=e=>state.now-e.time<5000
@@ -833,7 +864,7 @@ function syncMotion(){
   if(work&&!peer)return
   const u=visibleTeam.findIndex(a=>a.id===from),v=peer?visibleTeam.indexOf(peer):-1
   const walk=work&&u>=0&&v>=0&&homes[u]&&homes[v]&&visibleTeam[u].level===visibleTeam[v].level&&!homes[u][2]&&!homes[v][2]&&homes[u][1]===homes[v][1]&&Math.abs(homes[u][0]-homes[v][0])<6
-  const report=work&&to==='me'&&from!=='me'&&u>=0&&v>=0
+  const report=work&&to==='me'&&from!=='me'&&u>=0&&v>=0&&!state.deliveries
   const c={from,to:peer?.id,job:work,walk,report,start:now,end:now+(report?9600:walk?6600:2600)}
   cues.set(from,c)
   if(peer)cues.set(to,c)
@@ -943,7 +974,7 @@ function focusTeam(){
  if(!area)return returnHome()
  const w=roomEl.clientWidth,h=roomEl.clientHeight,s=Math.sin(1.02)
  if(!w||!h)return
- const fit=Math.min(w/(roomW+.85),h/((roomD+.85)*s+5.15*Math.cos(1.02)))
+ const fit=Math.min(Math.max(1,w-16)/(roomW+.85),Math.max(1,h-32)/((roomD+.85)*s+5.15*Math.cos(1.02)))
  easeCamera({yaw:0,pitch:1.02,panX:-area.cx,panY:area.cz*s,zoom:Math.min(w/13,(h-40)/(area.depth*s+3))/fit})
 }
 function view(){
@@ -951,10 +982,12 @@ function view(){
  if(!w||!h)return false
  if(w!==width||h!==height){width=w;height=h;renderer.setSize(w,h,false)}
  let a=Math.abs(Math.cos(yaw)),b=Math.abs(Math.sin(yaw))
- unit=Math.min(w/((roomW+.85)*a+(roomD+.85)*b),h/(((roomD+.85)*a+(roomW+.85)*b)*Math.sin(pitch)+5.15*Math.cos(pitch)))*zoom
+ unit=Math.min(Math.max(1,w-16)/((roomW+.85)*a+(roomD+.85)*b),Math.max(1,h-32)/(((roomD+.85)*a+(roomW+.85)*b)*Math.sin(pitch)+5.15*Math.cos(pitch)))*zoom
  let hw=w/2/unit,hh=h/2/unit
  camera.left=-hw-panX;camera.right=hw-panX;camera.top=hh-panY;camera.bottom=-hh-panY
- camera.position.set(100*Math.sin(yaw)*Math.cos(pitch),1.65+100*Math.sin(pitch),100*Math.cos(yaw)*Math.cos(pitch))
+ const radius=Math.max(100,Math.hypot(roomW,roomD))
+ camera.far=radius*2.2
+ camera.position.set(radius*Math.sin(yaw)*Math.cos(pitch),1.65+radius*Math.sin(pitch),radius*Math.cos(yaw)*Math.cos(pitch))
  camera.lookAt(0,1.65,0);camera.updateProjectionMatrix();camera.updateMatrixWorld()
  return true
 }
@@ -973,7 +1006,7 @@ function frame(now){
  }
  if(!view())return
  for(const [id,c] of cues)if(paused||now>=c.end)cues.delete(id)
- const activeMotion=conversations.motion()||cues.size||visibleTeam.some(a=>['doing','cooperating'].includes(status(a)))
+ const activeMotion=relay||conversations.motion()||cues.size||visibleTeam.some(a=>['doing','cooperating'].includes(status(a)))
  // Keep the software renderer bounded when nobody is moving.
  const tick=paused||state.off?0:activeMotion?now:Math.floor(elapsed*(renderer.isWebGLRenderer?60:20))
  const redraw=[skyMinute,identity,layout,paused,zoom,yaw,pitch,panX,panY,width,height,tick].join('|')
@@ -981,6 +1014,10 @@ function frame(now){
  drawKey=redraw
  for(const sign of signs){
   const p=sign.point.clone().project(camera)
+  const maxWidth=Math.max(36,Math.floor(unit*10.3))+'px'
+  if(sign.plate.style.maxWidth!==maxWidth){
+   Object.assign(sign.plate.style,{maxWidth,overflow:'hidden',textOverflow:'ellipsis',fontSize:unit<9?'10px':'',padding:unit<9?'3px 5px':''})
+  }
   sign.plate.style.transform='translate3d('+width*(1+p.x)/2+'px,'+height*(1-p.y)/2+'px,0) translate(-50%,-50%)'
  }
  $('seats').classList.toggle('compact',unit<29)
@@ -1133,14 +1170,24 @@ $('stopTask').onclick=async()=>{try{if(state.job.members.some(m=>['cloud','gemin
 function handoff(now){
  const s=$('handoff')
  const c=[...cues.values()].find(e=>e.job&&cues.get(e.from)===e&&cues.get(e.to)===e&&now-e.start<1800)
- if(!c){if(s.childElementCount)s.replaceChildren();return}
- const source=c.from,target=c.to
+ if(relay&&(paused||now-relay.start>=3600))relay=null
+ if(!relay&&!c){if(s.childElementCount)s.replaceChildren();return}
  const point=id=>people.find(p=>visibleTeam[p.i]?.id===id)?.point
- const a=point(source),b=point(target)
+ let a,b,start
+ if(relay){
+  const zone=floorZones.find(([n])=>n===8)
+  const desk=point(relay.via)||(zone&&vec(0,2,(zone[3]+zone[4])/2).project(camera))
+  const first=now-relay.start<1800
+  a=first?point(relay.from):desk
+  b=first?desk:point('me')
+  start=relay.start+(first?0:1800)
+ }else{
+  a=point(c.from);b=point(c.to);start=c.start
+ }
  if(!a||!b){if(s.childElementCount)s.replaceChildren();return}
  if(!s.childElementCount)s.innerHTML='<path stroke="#7552eb" stroke-width="2.5" stroke-dasharray="5 6" fill="none" stroke-linecap="round"/><circle fill="#6841f3" stroke="white" stroke-width="2" r="5"/>'
  const x=width*(1+a.x)/2,y=height*(1-a.y)/2,u=width*(1+b.x)/2,v=height*(1-b.y)/2
- const mid=Math.min(y,v)-Math.min(80,Math.abs(x-u)*.3+30),t=clamp((now-c.start)/1800,0,1)
+ const mid=Math.min(y,v)-Math.min(80,Math.abs(x-u)*.3+30),t=clamp((now-start)/1800,0,1)
  s.firstChild.setAttribute('d','M'+x+' '+y+' Q'+(x+u)/2+' '+mid+' '+u+' '+v)
  s.lastChild.setAttribute('cx',x+(u-x)*t);s.lastChild.setAttribute('cy',y*(1-t)**2+2*(1-t)*t*mid+v*t*t)
 }

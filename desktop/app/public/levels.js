@@ -1,16 +1,18 @@
 const defaultLevels=devMode?['전체','기획','개발','운영','품질 검토','사장실','디자인','개발','비서실']:['전체','상품 조사','블로그','경영실','경영실','사장실','인스타그램','블로그','비서실']
 const levels=[...defaultLevels]
-let roomPage=0
-const physicalRooms=[4,8,1,2,6,3,7,9]
-const floorSize=physicalRooms.length
-const pageRooms=()=>workAreas.slice(roomPage*floorSize,(roomPage+1)*floorSize)
-const roomAt=n=>n===5?5:pageRooms()[physicalRooms.indexOf(n)]
+const roomPalette=[4,8,1,2,6,3,7,9]
+function studioOrder(){
+ const rank=n=>{
+  const name=levels[n].toLowerCase()
+  return [/조사|리서치|분석/,/기획|전략|서비스/,/디자인|ux|ui/,/프론트|front|화면/,/백엔드|back|서버|개발/,/데이터|db|인프라|보안/,/검토|테스트|품질|qa/].findIndex(re=>re.test(name))
+ }
+ return workAreas.filter(n=>n!==4&&n!==8).sort((a,b)=>(rank(a)<0?9:rank(a))-(rank(b)<0?9:rank(b)))
+}
 function updateAreaNames(){
  const extra=Object.keys(state.areaNames||{}).map(Number).filter(n=>n>=10)
  workAreas.splice(5,Infinity,...extra)
- roomPage=Math.min(roomPage,Math.floor((workAreas.length-1)/floorSize))
  levels.length=9
- for(const n of extra)levelColors[n]=levelColors[physicalRooms[workAreas.indexOf(n)%floorSize]]
+ for(const n of extra)levelColors[n]=levelColors[roomPalette[workAreas.indexOf(n)%roomPalette.length]]
  for(const n of workAreas)levels[n]=state.areaNames?.[n]||defaultLevels[n]
  levels[3]=levels[4];levels[7]=levels[2]
  for(const plate of document.querySelectorAll('#zones [data-level]')){
@@ -40,7 +42,7 @@ function editAreaNames(focus=0,back=false){
   const row=put(form,'label','','areaRow')
   const dot=put(row,'i','')
   dot.style.background=levelColors[n]||'#316ab3'
-  const label=defaultLevels[n]||(Math.floor(fields.size/floorSize)+1)+'층 · 팀 '+(fields.size%floorSize+1)
+  const label=defaultLevels[n]||'팀 '+(fields.size+1)
   put(row,'span',label)
   const input=put(row,'input','')
   input.id='areaName'+n;input.maxLength=16;input.required=true
@@ -82,7 +84,7 @@ function editAreaNames(focus=0,back=false){
   save.disabled=true
   try{
    await boardPost({action:'area-names',names,version,expectedOffice:room})
-   if(added){roomPage=Math.floor((fields.size-1)/floorSize);render()}
+   if(added){resetView();render()}
    if(form.isConnected&&modal.open){modal.close();if(back)staffHub()}
   }catch(ex){if(form.isConnected)err(ex)}
   finally{save.disabled=false}
@@ -96,26 +98,13 @@ const chief={id:'me',name:'대표',role:'사장실',kind:'chief',pic:6,level:5}
 function locate(){resetView();render()}
 function levelsView(){
  updateAreaNames()
- visibleTeam=state.off?[chief]:[...team.filter(a=>a.kind==='guest'||a.kind==='demo'),...apiSeats,...instantSeats(),chief].filter(a=>a===chief||pageRooms().includes(a.level===3?4:a.level===7?2:a.level))
+ visibleTeam=state.off?[chief]:[...team.filter(a=>a.kind==='guest'||a.kind==='demo'),...apiSeats,...instantSeats(),chief].filter(a=>a===chief||workAreas.includes(a.level===3?4:a.level===7?2:a.level))
  const bar=$('levels')
  if(!bar.childElementCount){
   $('floorActions').before(bar)
   put(bar,'button','협업실','projectLink').onclick=()=>window.openHuddle()
   if(devMode)put(bar,'button','프로젝트 코드','codeLink').onclick=()=>openProjectDesk()
  }
- let pages=$('roomPages')
- if(!pages){
-  pages=put(bar,'select','');pages.id='roomPages';pages.setAttribute('aria-label','층 전환')
-  pages.style.cssText='width:auto;max-width:110px;min-width:58px;margin:0;padding:5px;border-radius:12px'
-  pages.onchange=()=>{roomPage=+pages.value;resetView();render()}
- }
- pages.hidden=workAreas.length<=floorSize
- if(pages.dataset.rev!==String(state.areaVersion||0)){
-  pages.dataset.rev=String(state.areaVersion||0)
-  pages.replaceChildren()
-  for(let i=0;i<workAreas.length;i+=floorSize)pages.add(new Option((i/floorSize+1)+'층 · '+workAreas.slice(i,i+floorSize).map(n=>levels[n]).join(' / '),i/floorSize))
- }
- pages.value=String(roomPage)
  const p=state.pilot,active=p&&!p.archived,done=active?p.steps.filter(t=>t.status==='완료').length:0
  bar.firstChild.textContent=state.off?'출근하기':!active?'협업실 열기':p.posted?'게시 완료':p.approved?'게시 대기':done===6?'최종 승인':p.steps.some(t=>t.status==='확인 필요')?'확인 필요':'협업실 '+done+'/6'
  if(active&&!state.off&&p.flow){

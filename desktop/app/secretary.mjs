@@ -441,6 +441,14 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null){
  function attach(env,i){
   if(!env)return
   env.DB.officeDesk={
+   forward(s,items){
+    // Forward references only. Keep reports inside this office and leave approval to the owner.
+    const designated=prefs()[i]||read('chief')
+    const staff=s.team.filter(a=>a.kind==='guest')
+    const clerk=staff.find(a=>a.id===designated)||staff.find(a=>floorOf(a)===8)||staff.find(a=>/비서/.test(a.role))
+    const at=Date.now()
+    return items.map(item=>({...item,at,via:clerk?.id||'',desk:clerk?.name||'비서실'}))
+   },
    policy,
    intake(id,goal){return command({op:'intake',scope:i,id,goal})},
    questions(a){

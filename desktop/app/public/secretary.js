@@ -379,6 +379,7 @@ const secretaryUI=(()=>{
   button(head,'관리',()=>{
    show('비서실 관리','<div id="deskManage"></div>')
    const box=$('deskManage')
+   button(box,'사장실 전달 내역',reports,'option')
    button(box,'반복 업무',()=>repeat(),'option')
    button(box,'비서실장 · 작성 메모',settings,'option')
   })

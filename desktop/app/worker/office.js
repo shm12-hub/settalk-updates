@@ -517,6 +517,20 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
  }
  ensure(false)
 }
+function reportSources(s){
+ const items=[]
+ for(const m of s.log){
+  if(!m.replyTo||m.to||m.from==='me'||m.cancelled)continue
+  const root=s.log.find(x=>x.id===m.replyTo)
+  if(!root||root.to||root.broadcast?.some(a=>a.attendance)||m.phase==='draft'&&root.chat?.reviewer)continue
+  items.push({key:'chat:'+m.id,from:m.from})
+ }
+ for(const c of s.cards||[])if(c.stage==='approve')items.push({key:'card:'+c.id,from:c.author})
+ const j=s.jobs[0],p=s.development
+ if(j?.result&&j.phase==='완료'&&!j.demo)items.push({key:'job:'+j.id,from:j.members[0]?.id})
+ if(p?.status==='검토 대기')items.push({key:'dev:'+p.id,from:p.steps[p.index]?.owner})
+ return items
+}
 export async function office(DB,uid,path,d){
  const guest=typeof d.ticket==='string'
  ensure(uid||guest,'로그인이 필요합니다.')
@@ -559,6 +573,7 @@ export async function office(DB,uid,path,d){
    const prior=s.log.find(m=>m.orderId===intake)
    if(prior){ensure(prior.text===d.text.trim());return {id:prior.id,orderId:intake}}
   }
+  const before=desk?.forward?new Set(reportSources(s).map(x=>x.key)):null
   const moved=path==='state'&&advance(s)
   const result=dispatch(s,path,d,actor,room,keyHash,guest?null:DB.pcModels)
   const policy=desk?.policy?.()||{}
@@ -572,6 +587,11 @@ export async function office(DB,uid,path,d){
    }
   }
   const value=result.value,write=(result.write&&advance(s))||result.write||moved||migrated
+  if(before&&write){
+   const incoming=reportSources(s).filter(x=>!before.has(x.key))
+   if(incoming.length)s.deliveries=[...desk.forward(s,incoming),...(s.deliveries||[])].slice(0,100)
+  }
+  if(path==='state'&&!guest&&desk?.forward)value.deliveries=s.deliveries||[]
   if(path==='state'&&desk&&actor&&!s.off){
    const q=desk.questions(actor)
    value.questions.push(...q)

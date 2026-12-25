@@ -207,25 +207,55 @@ function drawChat(list){
  }).join('')
 }
 function reports(){
- show('업무 · 보고함','<div id="reports"></div>')
+ show('사장실 · 업무 보고함','<div id="reports"></div>')
  fillReports()
 }
 function fillReports(){
  const box=$('reports')
  if(!box||!modal.open)return
- const key=state.rev+':'+state.officeCode
+ const orders=conversations.deskJobs().filter(j=>j.spaces?.includes(Number(devMode))&&j.status==='결과 확인')
+ const key=state.rev+':'+state.officeCode+':'+orders.map(j=>j.id+j.rev).join(',')
  if(box.dataset.key===key)return
  box.dataset.key=key;box.replaceChildren()
+ const routes=new Map([...(state.deliveries||[])].reverse().map(r=>[r.key,r]))
+ function receipt(el,key){
+  const r=routes.get(key)
+  if(r)put(el,'small',r.desk+' 자동 접수 → 사장실 전달 · '+new Date(r.at).toLocaleString('ko-KR'))
+ }
  if(admin()){
+  const cards=state.cards.filter(c=>c.stage==='approve')
+  put(box,'button','대표 결재 대기 · '+cards.length+'건','option').onclick=()=>openBoard(5)
+  for(const c of cards){
+   const b=put(box,'button',c.project+' · '+c.text.slice(0,54),'option')
+   receipt(b,'card:'+c.id)
+   b.onclick=()=>detail(c.id)
+  }
+  if(state.development?.status==='검토 대기'){
+   const b=put(box,'button','개발 검토 · '+state.development.goal.slice(0,55),'option')
+   receipt(b,'dev:'+state.development.id)
+   b.onclick=()=>{modal.close();window.openHuddle()}
+  }
+  for(const j of orders){
+   const b=put(box,'button',j.goal.slice(0,55),'option')
+   put(b,'small','비서실 → 사장실 · 결과 확인')
+   b.onclick=()=>{modal.close();secretaryUI.select(j.id);conversations.enter('secretary')}
+  }
+  if(state.job?.result){
+   const b=put(box,'button',state.job.goal.slice(0,55),'option')
+   put(b,'small',state.job.result.slice(0,150))
+   receipt(b,'job:'+state.job.id)
+   b.onclick=()=>showResult(state.job)
+  }
   put(box,'button',state.job?.running?'진행 중인 업무':'업무 맡기기','primary full').onclick=()=>taskForm()
   if(state.job)put(box,'button','업무 결과와 기록','option').onclick=historyMenu
  }
- const rows=threads(state.log.filter(m=>!m.to)).filter(a=>a.replies.length).reverse()
+ const rows=threads(state.log.filter(m=>!m.to)).filter(a=>a.replies.length&&!a.m.broadcast?.some(x=>x.attendance)).reverse()
  for(const x of rows){
   const response=x.replies.at(-1)
   const b=put(box,'button','','option')
   const t=put(b,'span',response.name+' · '+chatDocs.preview(x.m.text).slice(0,55))
   put(t,'small',chatDocs.preview(response.text))
+  receipt(t,'chat:'+response.id)
   b.onclick=()=>{openChat();logEl.querySelector('[data-root="'+x.m.id+'"]')?.scrollIntoView({block:'center'})}
  }
  if(!rows.length)put(box,'p','팀 채팅에 답변이 오면 여기에 모여요.')
