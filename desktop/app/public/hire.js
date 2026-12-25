@@ -13,7 +13,7 @@ function hireName(base,people){
  while(used.has(name.toLowerCase())){n++;name=base.slice(0,10-String(n).length)+n}
  return name
 }
-function hireStaff(key='codex',prior=null){
+function hireStaff(key='codex',prior=null,areaId=null){
  const room=state.officeCode
  show('직원 추가','<form id="hireForm"><label>연결 방식<select id="hireKind"></select></label><label>이름<input id="hireName" required maxlength="10" placeholder="공백 없이 10자 이내"></label><label>담당 역할<input id="hireRole" required maxlength="40" placeholder="예) 화면 개발"></label><div id="hireModels"></div><label>개인 업무지침 · 하네스 (선택)<textarea id="hireGuide" maxlength="1500" rows="4" placeholder="담당 범위, 업무 순서, 결과 형식을 입력하세요."></textarea></label><details><summary>직급 · 소속 팀(방) 변경</summary><div class="hirePair"><label>직급<select id="hireRank"><option>직원</option><option>팀장</option></select></label><label>부서<select id="hireLevel"></select></label></div></details><p id="hireTip"></p><div id="hireNote" role="alert"></div><button class="primary full" id="hireSubmit">직원 등록</button></form><div id="hirePending"></div>')
  const form=$('hireForm'),kind=$('hireKind'),name=$('hireName'),role=$('hireRole'),floor=$('hireLevel'),note=$('hireNote'),button=$('hireSubmit')
@@ -21,7 +21,8 @@ function hireStaff(key='codex',prior=null){
  for(const i of workAreas)floor.add(new Option(levels[i],String(i)))
  kind.value=key;kind.disabled=!!prior
  let readModel
- let nameSet=false,roleSet=false,levelSet=false
+ let nameSet=false,roleSet=false,levelSet=workAreas.includes(areaId)
+ if(levelSet){floor.value=String(areaId);floor.closest('details').open=true}
  name.oninput=()=>nameSet=true;role.oninput=()=>roleSet=true;floor.onchange=()=>levelSet=true
  kind.onchange=()=>{
   const [,base,job,area]=hiringOptions[kind.value]
@@ -164,7 +165,7 @@ function seatModelPicker(box,a,card){
   finally{retry.disabled=false}
  }
  retry.onclick=load
- if(card)card.addEventListener('toggle',()=>{if(card.open&&!loaded)load()})
+ if(card)card.addEventListener('staffedit',()=>{if(!loaded)load()})
  else load()
  return read
 }

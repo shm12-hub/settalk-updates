@@ -10,15 +10,15 @@
 #crewList{display:grid;gap:8px;min-width:0}
 .crewCard{border:1px solid #e5ebf2;border-radius:16px;overflow:hidden;min-width:0}
 .crewCard[open]{border-color:#85b8ff}
-.crewCard>summary{display:flex;align-items:center;gap:11px;padding:13px;cursor:pointer;list-style:none}
-.crewCard>summary::-webkit-details-marker{display:none}
-.crewCard>summary img{width:38px;height:38px;image-rendering:pixelated;border-radius:13px;background:#e9f2ff}
-.crewCard>summary div{flex:1;min-width:0}
-.crewCard>summary strong,.crewCard>summary small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
-.crewCard>summary small{margin-top:4px;font-weight:500;color:#68788c;font-size:12px}
-.crewCard>summary:after{content:"";border:solid #8fa0b3;border-width:0 1.8px 1.8px 0;transform:rotate(45deg);width:7px;height:7px;margin:0 4px 3px}
-.crewCard[open]>summary:after{transform:rotate(225deg)}
-.crewCard[open]>summary{background:#f1f7ff}
+.crewCard>.crewTitle{display:flex;align-items:center;gap:11px;padding:13px;cursor:pointer;list-style:none}
+.crewCard>.crewTitle::-webkit-details-marker{display:none}
+.crewCard>.crewTitle img{width:38px;height:38px;image-rendering:pixelated;border-radius:13px;background:#e9f2ff}
+.crewCard>.crewTitle div{flex:1;min-width:0}
+.crewCard>.crewTitle strong,.crewCard>.crewTitle small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.crewCard>.crewTitle small{margin-top:4px;font-weight:500;color:#68788c;font-size:12px}
+.crewCard>.crewTitle:after{content:"";border:solid #8fa0b3;border-width:0 1.8px 1.8px 0;transform:rotate(-45deg);width:7px;height:7px;margin:0 4px 3px}
+.crewCard[open]>.crewTitle:after{transform:rotate(225deg)}
+.crewCard[open]>.crewTitle{background:#f1f7ff}
 .crewBody{padding:14px;display:grid;gap:12px}
 .crewGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .crewSource{align-content:start}.crewSource strong{padding:10px 0;font-size:13px;color:#38526c}
@@ -40,7 +40,7 @@
 #seats.compact .seat small{display:block;max-width:6.4em}
 #zones .zoneLabel{font-weight:700;border-radius:9px;padding:5px 9px;white-space:nowrap}
 #levels .projectLink{background:#e5f0ff;color:#1263cf;font-weight:700}
-@media(max-width:550px){.personState small{display:none!important}.crewCard>summary{gap:7px;padding:10px}.crewTools{gap:5px}#crew .crewTools button{padding:10px 7px;font-size:12px}.crewBody{padding:10px}.crewGrid{gap:8px}#seats.compact .seat span{font-size:8px;padding:2px 4px;gap:3px}#seats.compact .seat small{max-width:3.5em}#seats.compact .seat .signal{height:6px;width:6px}#zones .zoneLabel{font-size:8px;padding:3px 4px}}
+@media(max-width:550px){.personState small{display:none!important}.crewCard>.crewTitle{gap:7px;padding:10px}.crewTools{gap:5px}#crew .crewTools button{padding:10px 7px;font-size:12px}.crewBody{padding:10px}.crewGrid{gap:8px}#seats.compact .seat span{font-size:8px;padding:2px 4px;gap:3px}#seats.compact .seat small{max-width:3.5em}#seats.compact .seat .signal{height:6px;width:6px}#zones .zoneLabel{font-size:8px;padding:3px 4px}}
 
 
 
@@ -116,10 +116,28 @@
 dialog.staffDetail{width:min(470px,94vw);max-height:90dvh;background:#fff;border:0;border-radius:24px;padding:18px;color:#162e49;overflow:auto}
 .staffDetail::backdrop{background:#20375466;backdrop-filter:blur(6px)}
 .detailTop{display:flex;align-items:center;gap:14px;margin-bottom:12px}
-.staffDetail :is(.crewTools,.clockRow,#crewClockNote,.areaEditLink,#crewMore,.crewCard[hidden],.searchEmpty),.staffDetail summary:after{display:none!important}
-.staffDetail .crewCard>summary{cursor:default}
+.staffDetail :is(.crewTools,.clockRow,#crewClockNote,.areaEditLink,#crewMore,.crewCard[hidden],.searchEmpty),.staffDetail .crewTitle:after{display:none!important}
+.staffDetail .crewCard>.crewTitle{cursor:default}
 .staffDetail textarea,#hireGuide{width:100%;resize:vertical;min-height:100px;padding:12px;border:1px solid #cedaea;border-radius:12px;font:inherit}
 .employeeMenu{position:fixed;z-index:9999;background:#fff;border:1px solid #dce7f5;border-radius:17px;box-shadow:0 6px 28px #152f5338;padding:8px;text-align:center}
 .employeeMenu strong{display:block;font-size:13px;margin-bottom:5px}
 .employeeMenu button,.detailTop button{padding:9px 12px;background:#edf4ff;color:#145ab5;border-radius:11px;margin:2px}
 .employeeMenu button:last-child{background:#2169d8;color:white}
+
+#crewList .crewBody,.staffDetail #crewList,#crew [hidden]{display:none!important}
+#crewList{gap:14px}
+.crewGroup,.groupMembers{display:grid;gap:6px;min-width:0}
+.groupHead{display:flex;align-items:center;justify-content:space-between;background:#eef5ff;border-radius:13px;padding:3px}
+#crew .groupHead button{background:transparent}
+#crew .groupHead button:first-child{color:#193655;text-align:left;flex:1}
+.groupHead button:first-child:before{content:'▾';margin-right:7px}
+.groupHead button[aria-expanded=false]:before{content:'▸'}
+#crew .groupHead button:hover{background:white}
+#crew .crewTitle:focus-visible{outline:2px solid #2374de;outline-offset:-3px;border-radius:14px}
+#crew .crewFoot{flex-wrap:wrap}
+#crewNotice{flex:1;min-width:80px}
+#crew .crewFoot button.primary{order:2}
+#crewMore button{margin:6px 4px}
+#seats.compact .seat.paired[style*="--team-color"]>span{max-width:110px}
+#seats.compact .seat.paired[style*="--team-color"] b{max-width:10em}
+#seats .seat.paired:is(:hover,:focus-visible) b{max-width:none;flex:none}

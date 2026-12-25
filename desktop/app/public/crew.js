@@ -54,7 +54,7 @@ function suggestArea(a,rank,role){
 }
 function staffHub(focusId){
  if(!state)return
- show('직원 관리','<form id="crew"><div class="crewTools"><input type="search" placeholder="이름, 역할, 부서 검색" aria-label="조직원 검색"><button type="button" id="suggestArea">추천 배치</button><button type="button" id="addCrew">＋ 직원</button></div><div class="clockRow"><div id="crewSummary"></div><button type="button" id="crewClock">일괄 출근</button></div><div id="crewClockNote" role="status"></div><div id="crewList"></div><details id="crewMore"><summary>팀 설정과 연결 관리</summary><label>업무 기본 팀장<select id="defaultLeader"></select></label><div id="localConnections"></div></details><div class="crewFoot"><span id="crewNotice" role="status"></span><button class="primary">변경 저장</button></div></form>')
+ show('직원 관리','<form id="crew" novalidate><div class="crewTools"><input type="search" placeholder="이름, 역할, 부서 검색" aria-label="조직원 검색"><button type="button" id="addCrew">＋ 직원</button></div><div class="clockRow"><div id="crewSummary"></div><button type="button" id="crewClock">일괄 출근</button></div><div id="crewClockNote" role="status"></div><div id="crewList"></div><details id="crewMore"><summary>팀 설정과 연결 관리</summary><button type="button" id="suggestArea">추천 배치</button><label>업무 기본 팀장<select id="defaultLeader"></select></label><div id="localConnections"></div></details><div class="crewFoot"><span id="crewNotice" role="status"></span><button class="primary">변경 저장</button></div></form>')
  const form=$('crew'),note=$('crewNotice'),box=$('crewList'),lead=$('defaultLeader'),search=form.querySelector('[type=search]')
  const rows=[],ranks=['총괄이사','운영이사','팀장','직원']
  const previous=state.org||{}
@@ -63,21 +63,34 @@ function staffHub(focusId){
  try{old=new Map(JSON.parse(localStorage.getItem('settalk-display-names-v1:'+state.officeCode)||'[]'))}catch{}
  const signature=()=>JSON.stringify([lead.value,rows.map(x=>[x.name.value.trim(),x.role.value.trim(),x.level.value,x.rank.value,x.parent.value,x.guide.value.trim(),x.pref?.()])])
  let baseline
- const setDirty=()=>{dirty=baseline!==signature();note.textContent=dirty?'저장 전 변경 사항이 있어요.':''}
- const leave=fn=>()=>{if(!dirty||confirm('변경 사항을 저장하지 않고 이동할까요?')){panel?.restoreList();fn()}}
+ const setDirty=()=>{dirty=baseline!==signature();discard.hidden=!dirty;note.textContent=dirty?'저장 전 변경 사항이 있어요.':''}
+ const leave=fn=>()=>{
+  if(form.querySelector('.crewFoot .primary').disabled)return
+  if(dirty){
+   note.textContent='변경 내용을 먼저 저장하거나 취소해 주세요.'
+   discard.hidden=false
+   return
+  }
+  panel?.restoreList();fn()
+ }
+ const discard=put(form.querySelector('.crewFoot'),'button','변경 취소')
+ discard.type='button';discard.hidden=true
+ discard.onclick=()=>{panel?.restoreList();staffHub()}
  const button=(el,t,fn)=>{const b=put(el,'button',t);b.type='button';b.onclick=leave(fn);return b}
  if(admin()){
   const rename=button(form,'팀(방) 추가 · 이름 변경',()=>editAreaNames(0,true))
   rename.className='areaEditLink';box.before(rename)
  }
- if(admin())button($('addCrew').parentElement,'AI 연결',()=>add())
+ if(admin())button($('crewMore'),'AI 연결',()=>add())
  $('addCrew').onclick=leave(()=>hireStaff())
  memberOptions(lead,0,'업무마다 선택');lead.value=state.leader||''
  for(const a of [...apiSeats,...instantSeats()])button($('localConnections'),a.name+' · 연결 관리',engineMenu)
  if(state.pending.length)button($('localConnections'),'초대 대기 '+state.pending.length+'명 관리',()=>add())
  const make=(el,t,tag='input')=>{const label=put(el,'label',t);const f=put(label,tag,'');return f}
  for(const a of [...team].sort((a,b)=>ranks.indexOf(guess(a))-ranks.indexOf(guess(b)))){
-  const card=put(box,'details','','crewCard'),top=put(card,'summary','')
+  const card=put(box,'div','','crewCard'),top=put(card,'div','','crewTitle')
+  top.tabIndex=0;top.setAttribute('role','button');top.setAttribute('aria-haspopup','dialog')
+  top.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();top.click()}}
   if(box.childElementCount<=8)officeMotion.enter(card,0,12,(box.childElementCount-1)*23)
   const avatar=put(top,'img','');avatar.src=staffImage(a);avatar.alt='';avatar.dataset.staffPortrait=a.id
   const txt=put(top,'div',''),head=put(txt,'strong',''),sub=put(txt,'small','')
@@ -94,7 +107,7 @@ function staffHub(focusId){
   const name=make(grid,'이름'),role=make(grid,a.channel?'세부 역할':'역할'),level=make(grid,'소속 팀(방)','select'),rank=make(grid,'직급','select')
   name.value=old.get(a.id)||a.name;name.maxLength=10;role.value=a.role;role.maxLength=40
   name.required=role.required=true
-  name.oninvalid=role.oninvalid=()=>{card.open=true}
+
 
   for(const n of workAreas)level.add(new Option(levels[n],n,false,n===a.level))
   for(const r of ranks)rank.add(new Option(r,r,false,r===guess(a)))
@@ -133,7 +146,7 @@ function staffHub(focusId){
   }).className='kick'
   const x={a,card,head,sub,name,role,level,rank,parent,guide,pref}
   rows.push(x)
-  top.onclick=e=>{e.preventDefault();if(!card.open)detail(x)}
+  top.onclick=e=>{e.preventDefault();if(!panel)detail(x)}
  }
  function sync(first=false){
   for(const x of rows){
@@ -155,33 +168,79 @@ function staffHub(focusId){
  }
  sync(true);updateCrewState()
  baseline=signature()
+ const groups=workAreas.map(n=>{
+  const group=put(box,'div','','crewGroup')
+  group.dataset.area=n
+  const header=put(group,'div','','groupHead')
+  const toggle=put(header,'button','')
+  toggle.type='button';toggle.setAttribute('aria-expanded','true')
+  const add=button(header,'＋ 직원 추가',()=>hireStaff('codex',null,n))
+  add.setAttribute('aria-label',levels[n]+' 직원 추가')
+  const members=put(group,'div','','groupMembers')
+  toggle.onclick=()=>{
+   members.hidden=!members.hidden
+   toggle.setAttribute('aria-expanded',String(!members.hidden))
+  }
+  return {n,group,toggle,members}
+ })
+ function regroup(){
+  for(const {n,toggle,members} of groups){
+   const list=rows.filter(x=>+x.level.value===n)
+   toggle.textContent=levels[n]+' · '+list.length+'명'
+   members.replaceChildren(...list.map(x=>x.card))
+  }
+  search.oninput()
+ }
  let panel
  function detail(x){
-  if(panel)return
+  if(panel||form.querySelector('.crewFoot .primary').disabled)return
+  const scroll=modal.scrollTop
   panel=put(document.body,'dialog','','staffDetail')
   const bar=put(panel,'div','','detailTop')
   const back=put(bar,'button','‹ 직원 목록')
   put(bar,'strong',x.a.name+' · 직원 관리')
+  panel.setAttribute('aria-label',x.a.name+' 직원 관리')
   panel.append(form)
-  for(const y of rows)y.card.hidden=y!==x
-  x.card.open=true
-  const save=form.querySelector('.crewFoot button')
+  box.after(x.card)
+  x.card.hidden=false
+  x.card.setAttribute('open','')
+  x.card.firstChild.tabIndex=-1
+  x.card.dispatchEvent(new Event('staffedit'))
+  const save=form.querySelector('.crewFoot .primary')
   save.textContent='저장하고 돌아가기'
   const restore=()=>{
    modal.querySelector('#error').before(form)
-   x.card.open=false
+   x.card.removeAttribute('open')
+   x.card.firstChild.tabIndex=0
    save.textContent='변경 저장'
    panel.close();panel.remove();panel=null
-   search.oninput()
+   regroup()
+   modal.scrollTop=scroll
+   x.card.firstChild.focus({preventScroll:true})
   }
   panel.restoreList=restore
-  back.onclick=()=>{restore();if(dirty)note.textContent='작성한 내용을 유지했어요. 변경 저장을 눌러 주세요.'}
+  back.onclick=()=>{
+   if(save.disabled)return
+   restore()
+   if(dirty)note.textContent='입력 내용 유지 중 · 저장하면 적용돼요.'
+  }
+  const outside=e=>{
+   const r=panel.getBoundingClientRect()
+   return e.target===panel&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)
+  }
+  let began=false
+  panel.onpointerdown=e=>{began=outside(e)}
+  panel.onclick=e=>{
+   const dismiss=began&&e.target===panel&&outside(e)
+   began=false
+   if(dismiss)back.click()
+  }
   panel.oncancel=e=>{e.preventDefault();back.click()}
   panel.showModal()
   panel.scrollTop=0
   x.name.focus({preventScroll:true})
  }
- modal.addEventListener('close',()=>{if(panel){panel.close();panel.remove();panel=null}},{once:true})
+ modal.addEventListener('close',()=>{if(!modal.open&&panel){panel.close();panel.remove();panel=null}},{once:true})
  form.oninput=e=>{if(e.target!==search){sync();setDirty()}}
  form.onchange=e=>{
   const moved=rows.find(x=>x.level===e.target)
@@ -200,22 +259,30 @@ function staffHub(focusId){
  }
  const noMatch=put(box,'p','검색 결과가 없어요.','searchEmpty');noMatch.hidden=true
  search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()}
- search.oninput=()=>{const q=search.value.trim().toLowerCase();for(const x of rows)x.card.hidden=!(x.head.textContent+' '+x.sub.textContent).toLowerCase().includes(q);noMatch.hidden=!rows.length||rows.some(x=>!x.card.hidden)}
+ search.oninput=()=>{
+  const q=search.value.trim().toLowerCase()
+  for(const x of rows)x.card.hidden=!(x.head.textContent+' '+x.sub.textContent).toLowerCase().includes(q)
+  for(const {n,group,members,toggle} of groups){
+   group.hidden=!!q&&!levels[n].toLowerCase().includes(q)&&!members.querySelector('.crewCard:not([hidden])')
+   if(q&&!group.hidden&&members.hidden)toggle.click()
+  }
+  noMatch.hidden=groups.some(g=>!g.group.hidden)
+ }
+ regroup()
  $('suggestArea').onclick=()=>{
   let n=0
   const proposed=new Map(rows.map(x=>[x.a.id,suggestArea(x.a,x.rank.value,x.role.value)]))
   const leads=new Set(rows.filter(x=>x.rank.value==='팀장').map(x=>x.a.id))
   for(const x of rows){const to=proposed.get(leads.has(x.parent.value)?x.parent.value:x.a.id);if(+x.level.value!==to){x.level.value=to;n++}}
   sync();if(n)setDirty();note.textContent=n?n+'명 배치 변경 · 저장하면 적용돼요.':'현재 배치가 추천과 같아요.'
-  search.value='';search.oninput()
+  search.value='';regroup()
  }
- const confirmLeave=()=>!dirty||confirm('변경 사항을 저장하지 않고 닫을까요?')
- $('close').onclick=()=>{if(confirmLeave())modal.close()}
- modal.oncancel=e=>{if(!confirmLeave())e.preventDefault()}
- if(!rows.length){put(box,'p','첫 직원을 등록해 보세요. 위의 ＋ 직원에서 AI 모델이나 초대 링크를 선택할 수 있어요.','searchEmpty');form.querySelector('.crewFoot').hidden=true}
+ $('close').onclick=leave(()=>modal.close())
+ modal.oncancel=e=>{e.preventDefault();$('close').click()}
+ if(!rows.length)form.querySelector('.crewFoot').hidden=true
  form.onsubmit=async e=>{
   e.preventDefault()
-  const save=form.querySelector('.crewFoot button')
+  const save=form.querySelector('.crewFoot .primary')
   if(save.disabled)return
   const org={},people=[],names=new Set(),bosses=new Set()
   try{
@@ -224,7 +291,10 @@ function staffHub(focusId){
     const {a,name,rank,role,guide,parent,level,pref}=x
     const v=name.value.trim().normalize('NFC'),k=v.toLowerCase()
     if(!v||names.has(k)||!role.value.trim()||rank.value.endsWith('이사')&&bosses.has(rank.value)){
-     x.card.hidden=false;x.card.open=true;name.focus()
+     if(panel&&!x.card.hasAttribute('open'))panel.restoreList()
+     if(!panel)detail(x)
+     const invalid=!role.value.trim()?role:name
+     invalid.focus()
      throw Error(!v||!role.value.trim()?'이름과 역할을 입력하세요.':names.has(k)?'중복된 이름이에요.':rank.value+'는 한 명만 지정하세요.')
     }
     names.add(k);bosses.add(rank.value)
