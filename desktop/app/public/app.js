@@ -453,28 +453,25 @@ function createOffice(list){
  const plans=groups.map(indices=>planSeats(list,indices))
  const footprint=n=>Math.max(10.6,plans[n].width+1.25)
  const ordered=studioOrder(),rows=[]
- // Extend the wings in pairs before adding another band of team rooms.
- const cols=Math.max(5,Math.ceil(Math.sqrt(ordered.length*1.75)))
- const wings=Math.max(0,Math.min(Math.floor((cols-3)/2),Math.ceil((ordered.length-5)/2)))
- const west=[4,...ordered.splice(-wings||ordered.length,wings)]
- const eastRooms=ordered.splice(-wings||ordered.length,wings)
- const spanOf=ids=>ids.reduce((sum,n)=>sum+footprint(n),0)
+ // One contiguous work area, with a shared aisle between adjacent rows.
+ const cols=Math.max(8,Math.ceil(Math.sqrt(ordered.length*1.7)))
  const count=Math.ceil(ordered.length/cols)
  for(let i=0;i<count;i++){
   const ids=ordered.slice(Math.round(i*ordered.length/count),Math.round((i+1)*ordered.length/count))
   if(i%2)ids.reverse()
   rows.push({ids,width:ids.reduce((w,n)=>w+footprint(n),0),depth:Math.max(15,...ids.map(n=>plans[n].span+10.6))})
  }
- const lounge=9.6,suite=Math.max(14,footprint(8),footprint(5))
- const rear=Math.max(21,plans[8].span+plans[5].span+20,...[...west,...eastRooms].map(n=>plans[n].span+11))
+ const lounge=9.6,wing=10.4
+ const rear=Math.max(17,plans[5].span+plans[8].span+17)
  const south=rows.reduce((d,row)=>d+row.depth+2,0)
- roomW=Math.max(52,2*Math.max(12+spanOf(eastRooms),spanOf(west))+suite,...rows.map(row=>row.width))
- roomD=rear+16+south
- const sideWidth=(roomW-suite)/2,wing=(sideWidth-spanOf(eastRooms)-12)/(eastRooms.length+1)+12
+ const R=Math.max(7,footprint(5)/2)
+ const counter=2+footprint(8)/2
+ roomW=Math.max(50,2*(Math.max(R,counter+footprint(8)/2)+wing+2),...rows.map(row=>row.width))
+ roomD=rear+4+south
  const L=-roomW/2,edge=-L,back=-roomD/2,end=-back
- const split=back+rear+2,mid=0,commons=split+7.4
+ const split=back+rear+2,mid=L+7,commons=back+rear/2+.25
  hall=split
- const R=suite/2
+ conversations.dest.loungeX=mid;conversations.dest.loungeZ=commons+.9
  function slab(l,r,from,to){
   const center=(l+r)/2,len=to-from
   B(base,center,-.29,(from+to)/2,r-l,.5,len,'#aa7453',.075)
@@ -592,43 +589,54 @@ function createOffice(list){
    cabinet(right-1.93,z+.22,n)
   }
  }
- // Reception shares a central doorway with the executive office.
- const door=back+10+plans[5].span
- function northRooms(ids,left,padding){
-  for(const id of ids){
-   const right=left+footprint(id)+padding
-   zone(id,left,right,back,split-1.45)
-   if(Math.abs(right+R)>.01)partition(right,back+rear*.39,rear*.76,id)
-   left=right
-  }
- }
- northRooms(west,L,(sideWidth-spanOf(west))/west.length)
- northRooms(eastRooms,R,wing-12)
+ // Keep the approach clear. The open counter has no walls or separate floor.
+ const door=back+9+plans[5].span
  zone(5,-R,R,back,door)
- zone(8,-R,R,door,split-1.45)
  for(const side of [-1,1]){
-  partition(side*R,back+rear*.46,rear*.91,8)
+  partition(side*R,(door+back)/2,door-back,5)
   B(base,side*(R+1.8)/2,.56,door,R-1.8,1.12,.22,milk)
   B(base,side*(R+1.8)/2,1.15,door,R-1.8,.11,.25,oak)
-  flora(base,side*(R-.95),0,door+1.1,.72)
+  flora(base,side*(R-.95),0,door-1.1,.72)
  }
- if(!groups[8].length)desk(0,(door+split-1.45)/2,undefined,base)
+ const receptionZ=door+3.35,deskWidth=Math.max(5.8,plans[8].width-2)
+ floorZones.push([8,2,2+footprint(8),door+.3,split-1])
+ const staff=plans[8].positions
+ for(const {i,x,z,heading=0,pod} of staff){
+  const px=counter+x,pz=receptionZ+z
+  homes[i]=[px,pz,heading,counter+pod.x+(x<pod.x?-1:1)*(pod.width/2-.54)]
+  teamSeats[i]=pod.lead===null?null:pod
+  if(pod.lead===i)teamViews.set(list[i].id,{cx:px,cz:pz+pod.span/2,depth:pod.span+8,halfW:(pod.width-.85)/2,halfD:(pod.span+4.55)/2,lead:i})
+  desk(px,pz,i,base,heading)
+ }
+ if(!staff.length)desk(counter,receptionZ,undefined,base)
+ const frontZ=receptionZ+plans[8].span+1.95
+ const reception=group(base,counter,0,frontZ)
+ B(reception,0,.62,0,deskWidth,1.22,.65,teal,.14)
+ B(reception,0,1.29,0,deskWidth+.2,.15,.93,honey,.07)
+ B(reception,0,.95,.34,deskWidth-.3,.055,.04,'#efcc8a')
+ B(reception,deskWidth/2-.24,.62,-1.28,.5,1.22,2.38,teal)
+ B(reception,deskWidth/2-.24,1.29,-1.28,.74,.15,2.46,honey)
+ flora(reception,deskWidth/2-.65,1.37,0,.51)
+ const tag=put($('zones'),'button','','zoneLabel')
+ labelArea(tag,8);tag.style.background=teal;tag.onclick=()=>conversations.enter('secretary')
+ signs.push({plate:tag,point:vec(counter,.25,frontZ+1.2)})
  // Shared meeting room.
  const east=edge-wing/2;conversations.dest.east=east
+ partition(edge-wing,back+8,15.7,4)
 
 
  B(base,east,.022,back+(rear+.55)/2,wing-.44,.05,rear+.55,'#ccd9de')
- const tableZ=back+rear*.57;conversations.dest.meeting=tableZ
- B(base,east,1.02,tableZ,2.17,.17,4.38,'#e9bc86',.083)
+ const tableZ=back+8.55;conversations.dest.meeting=tableZ
+ B(base,east,1.02,tableZ,2.55,.17,10.56,'#e9bc86',.083)
  for(const a of [-1,1]){
-  B(base,east,.49,tableZ+a*1.54,1.25,.95,.16,navy)
-  for(let k=-1;k<=1;k++){
-   const chair=group(base,east+a*1.64,0,tableZ+k*1.46)
+  B(base,east,.49,tableZ+a*3.52,1.25,.95,.16,navy)
+  for(let k=-2.5;k<=2.5;k++){
+   const chair=group(base,east+a*1.97,0,tableZ+k*1.76)
    B(chair,0,.57,0,.92,.18,1.02,'#556c85',.085)
    B(chair,a*.42,1,0,.16,.97,1.04,'#536881',.075)
    C(chair,0,.31,0,.09,.54,navy);C(chair,0,.074,0,.42,.08,dark)
    shade(chair,0,0,1.6,1.6,.06)
-   B(base,east+a*.59,1.125,tableZ+k*1.42,.53,.03,.69,k===1?'#77a8bb':milk,.01)
+   B(base,east+a*.59,1.125,tableZ+k*1.76,.68,.03,.89,k===1.5?'#77a8bb':milk,.01)
   }
  }
  C(base,east,1.16,tableZ,.16,.12,navy)
@@ -641,7 +649,7 @@ function createOffice(list){
  B(base,east-1,3.19,back+.77,1.28,.09,.04,milk)
  B(base,east-1.4,.65,split-1.48,wing-2.8,1.3,.2,milk)
  B(base,east-1.4,1.34,split-1.48,wing-2.8,.1,.26,oak)
- const meeting=put($('zones'),'button','회의실','zoneLabel amenity');meeting.onclick=()=>conversations.listRooms('회의실');signs.push({plate:meeting,point:vec(east,4.02,back+.4)})
+ const meeting=put($('zones'),'button','회의실','zoneLabel amenity');meeting.title='회의실 · 12석';meeting.onclick=()=>conversations.listRooms('회의실');signs.push({plate:meeting,point:vec(east,4.02,back+.4)})
  // Channel-specific equipment stands behind the working area, outside the main aisle.
  function studio(n,x,z,w,empty){
   const p=group(base,x,0,z),accent=levelColors[n]
@@ -685,7 +693,7 @@ function createOffice(list){
  // Shared cafe between editorial and production. Keep its north entrance open.
  const cafe=group(base,mid,0,commons+.9)
  const loungeTag=put($('zones'),'button','라운지','zoneLabel amenity')
- loungeTag.onclick=()=>conversations.listRooms('라운지');signs.push({plate:loungeTag,point:vec(0,3.3,commons-3)})
+ loungeTag.onclick=()=>conversations.listRooms('라운지');signs.push({plate:loungeTag,point:vec(mid,4.02,back+.4)})
  B(cafe,0,.02,0,lounge-1.1,.055,8.4,'#e3b681',.025)
  C(cafe,0,.06,0,3.32,.048,'#fae4c8')
  for(const side of [-1,1]){
@@ -714,9 +722,15 @@ function createOffice(list){
  C(bar,-1.36,1.56,.64,.18,.36,milk)
  for(let j=0;j<3;j++)C(bar,.03+j*.47,1.47,.22,.18,.38,milk)
  flora(bar,2.14,1.27,0,.75)
- // Low shared islands leave a clear aisle on each side of the lounge.
+ // Furnish wider offices without separating the team rooms.
  for(const side of [-1,1]){
-  const center=side*roomW*.32
+  const l=side<0?mid+5.5:Math.max(R,2+footprint(8))+.8
+  const r=side<0?-R-.8:edge-wing-.8
+  const center=(l+r)/2
+  if(r-l<13.4){
+   if(r-l>3.8){cabinet(center,back+1);flora(base,center,0,commons,1.1)}
+   continue
+  }
   const island=group(base,center,0,commons)
   B(island,0,.017,0,12.8,.047,9.4,side<0?'#d6dfcc':'#d0dedf')
   for(const a of [-1,1]){
@@ -750,7 +764,7 @@ function createOffice(list){
    flora(island,0,1.13,.72,.48)
   }
  }
- let top=split+14
+ let top=split+2
  for(const {ids:frontIds,width,depth:front} of rows){
  let start=L
  const end=top+front
@@ -1176,7 +1190,7 @@ function handoff(now){
  let a,b,start
  if(relay){
   const zone=floorZones.find(([n])=>n===8)
-  const desk=point(relay.via)||(zone&&vec(0,2,(zone[3]+zone[4])/2).project(camera))
+  const desk=point(relay.via)||(zone&&vec((zone[1]+zone[2])/2,2,(zone[3]+zone[4])/2).project(camera))
   const first=now-relay.start<1800
   a=first?point(relay.from):desk
   b=first?desk:point('me')

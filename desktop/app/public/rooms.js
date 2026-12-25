@@ -205,7 +205,7 @@ const conversations=(()=>{
    if(!r.open.length||r.ids.size<2)continue
    const order=[...new Set([...r.open.flatMap(m=>[m.to,m.from]),...r.ids])].filter(id=>id&&id!=='me'&&team.some(a=>a.id===id&&connected(a))&&!targets.has(id))
    if(order.length<2)continue
-   const spot=r.place,cap=spot==='회의실'?6:4
+   const spot=r.place,cap=spot==='회의실'?12:4
    if(taken[spot]+2>cap)continue
    for(const id of order.slice(0,cap-taken[spot]))targets.set(id,{spot,slot:taken[spot]++,speaker:r.open[0].to===id,room:r.id})
   }
@@ -216,16 +216,13 @@ const conversations=(()=>{
   if(!v&&!target)return
   if(!v||v.key!==key){
    const sign=(target?.slot%2)?1:-1,meeting=target?.spot==='회의실'
-   const tx=meeting?dest.east+sign*1.64:sign*2.24
-   const tz=meeting?dest.meeting+(Math.floor(target?.slot/2)-1)*1.46:hall+8.3+(target?.slot<2?-.91:.91)
+   const tx=meeting?dest.east+sign*1.97:dest.loungeX+sign*2.24
+   const tz=meeting?dest.meeting+(Math.floor(target?.slot/2)-2.5)*1.76:dest.loungeZ+(target?.slot<2?-.91:.91)
    const start=[x,z]
    let points=rest?[[x,z],[exit,z]]:[start,[x,z-1.35],[exit,z-1.35]]
-   if(z>hall){
-    const lane=width*.305,via=Math.sign(exit||1)*(Math.abs(exit)>lane?lane+7:lane-7)
-    points.push([exit,hall+13.25],[via,hall+13.25],[via,hall])
-   }else points.push([exit,hall])
+   points.push([exit,hall])
    if(target){
-    points.push(...(meeting?[[width/2-1.15,hall],[width/2-1.15,hall-3.2],[tx,hall-3.2],[tx,tz]]:[[sign*3.9,hall],[sign*3.9,hall+5.2],[tx,hall+5.2],[tx,tz]]))
+    points.push(...(meeting?[[width/2-1.15,hall],[width/2-1.15,hall-3.2],[tx,hall-3.2],[tx,tz]]:[[tx,hall],[tx,dest.loungeZ+4],[tx,tz]]))
     if(v)points=[[v.x,v.z],...points.slice(-4)]
    }else points=[[v.x,v.z],...v.points.slice(0,(v.segment??0)+1).reverse(),start]
    const distances=points.slice(1).map(([u,w],i)=>Math.hypot(u-points[i][0],w-points[i][1]))
@@ -272,15 +269,15 @@ const conversations=(()=>{
   const choices=team.filter(a=>a.kind==='guest')
   const ids=[]
   const update=()=>{
-   $('groupStart').disabled=ids.length<2||ids.length>4
-   $('groupCost').textContent=ids.length<2?'직원 2~4명 선택 · 첫 직원이 진행':byId(ids[0])+' 진행 · '+(ids.length<3?'라운지':'회의실')+' · 응답 '+(ids.length+1)+'회 예정'
+   $('groupStart').disabled=ids.length<2||ids.length>12
+   $('groupCost').textContent=ids.length<2?'직원 2~12명 선택 · 첫 직원이 진행':byId(ids[0])+' 진행 · '+(ids.length<3?'라운지':'회의실')+' · 응답 '+(ids.length+1)+'회 예정'
   }
   for(const a of choices){
    const b=put($('groupPeople'),'button',a.name+' · '+(connected(a)?'접속':'대기'),'roomChoice')
    b.type='button';b.setAttribute('aria-pressed','false')
    b.onclick=()=>{
     if(ids.includes(a.id))ids.splice(ids.indexOf(a.id),1)
-    else if(ids.length<4)ids.push(a.id)
+    else if(ids.length<12)ids.push(a.id)
     b.setAttribute('aria-pressed',String(ids.includes(a.id)));update()
    }
   }

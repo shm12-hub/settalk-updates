@@ -140,7 +140,7 @@ export function handleRoom(s,path,d,a){
   const old=d.room&&log(s).findLast(m=>m.group?.id===d.room)
   check(!d.room||old,'대화방을 찾을 수 없어요.')
   const ids=old?old.group.ids:d.ids
-  check(Array.isArray(ids)&&ids.length>=2&&ids.length<=4&&new Set(ids).size===ids.length&&ids.every(i=>member(s,i)),'참여할 직원 2~4명을 골라 주세요.')
+  check(Array.isArray(ids)&&ids.length>=2&&ids.length<=12&&new Set(ids).size===ids.length&&ids.every(i=>member(s,i)),'참여할 직원 2~12명을 골라 주세요.')
   check(!log(s).some(m=>d.room&&open(m)&&m.group?.id===d.room)&&log(s).filter(m=>m.group&&open(m)).length<5,'현재 대화가 끝나면 다시 보내세요.')
   const group=old?old.group:{id:id(),title:clean(d.title,36),ids}
   const body=clean(d.text,7400)

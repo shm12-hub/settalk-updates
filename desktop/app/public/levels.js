@@ -6,7 +6,7 @@ function studioOrder(){
   const name=levels[n].toLowerCase()
   return [/조사|리서치|분석/,/기획|전략|서비스/,/디자인|ux|ui/,/프론트|front|화면/,/백엔드|back|서버|개발/,/데이터|db|인프라|보안/,/검토|테스트|품질|qa/].findIndex(re=>re.test(name))
  }
- return workAreas.filter(n=>n!==4&&n!==8).sort((a,b)=>(rank(a)<0?9:rank(a))-(rank(b)<0?9:rank(b)))
+ return workAreas.filter(n=>n!==8).sort((a,b)=>(rank(a)<0?9:rank(a))-(rank(b)<0?9:rank(b)))
 }
 function updateAreaNames(){
  const extra=Object.keys(state.areaNames||{}).map(Number).filter(n=>n>=10)
@@ -22,7 +22,7 @@ function updateAreaNames(){
 }
 function labelArea(plate,n){
  plate.dataset.level=n
- plate.textContent=levels[n]
+ plate.textContent=n===8?'비서 데스크':levels[n]
  const action=n===8?'비서실 열기':n===4?(devMode?'품질 검토':'경영 브리핑'):'업무 보기'
  plate.title=levels[n]+' · '+action+(admin()?' · 우클릭으로 이름 변경':'')
  plate.oncontextmenu=e=>{
