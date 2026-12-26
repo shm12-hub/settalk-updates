@@ -22,7 +22,7 @@ function resolve(people,seat){
  requireThat(config&&(!seat.effort||config.effort===seat.effort),'직원 연결 또는 모델 설정을 확인하세요.')
  return {id:p.id,name:p.name,role:p.role,provider:p.provider,model:config.model,effort:config.effort}
 }
-const tips={mismatch:'시험 문자열 불일치 · 답변 형식을 확인하세요',auth:'CLI 로그인 필요',missing:'CLI 설치 확인',quota:'사용량 제한',network:'네트워크 연결 확인',timeout:'응답 시간 초과',model:'모델 설정 확인',empty:'빈 응답',run:'CLI 실행 오류',format:'검토 형식 오류',offline:'직원 연결 또는 모델 설정 변경'}
+const tips={deskLimit:'하루 배정 한도 도달 · 업무 현황을 확인하세요.',mismatch:'시험 문자열 불일치 · 답변 형식을 확인하세요',auth:'CLI 로그인 필요',missing:'CLI 설치 확인',quota:'사용량 제한',network:'네트워크 연결 확인',timeout:'응답 시간 초과',model:'모델 설정 확인',empty:'빈 응답',run:'CLI 실행 오류',format:'검토 형식 오류',offline:'직원 연결 또는 모델 설정 변경'}
 export function dialogue(dir,roster,ask=pc.projectAsk){
  const file=path.join(dir,'model-dialogue.json')
  let j=null,bad=false,running=false

@@ -40,6 +40,16 @@ export async function reference({source,link,token},send=fetch){
   const files=data.files?.filter(f=>/^[\w-]+$/.test(f.id)&&/^(?:text\/|application\/(?:vnd\.google-apps\.(?:document|presentation|spreadsheet)|json|xml|javascript)$)/.test(f.mimeType))
   check(files?.length,'최근 50개 항목에 읽을 수 있는 문서가 없어요.')
   return {files:files.map(f=>({name:guard(String(f.name).slice(0,180)),link:'https://drive.google.com/file/d/'+f.id+'/view',at:f.modifiedTime}))}
+ }else if(source==='github'&&u.host==='github.com'&&/^\/[\w-]+\/[\w.-]+\/pull\/[1-9]\d*\/checks\/?$/.test(u.pathname)){
+  const [,owner,repo,,id]=u.pathname.split('/')
+  const base='https://api.github.com/repos/'+owner+'/'+repo
+  const pr=await request(base+'/pulls/'+id,token,{},send)
+  const sha=pr.head?.sha
+  check(/^[a-f0-9]{40}$/.test(sha),'PR 커밋을 확인하세요.')
+  const runs=await request(base+'/commits/'+sha+'/check-runs?per_page=100',token,{},send)
+  check(Array.isArray(runs.check_runs),'검사 결과를 확인하세요.')
+  const lines=runs.check_runs.map(x=>[x.name,x.status,x.conclusion||'판정 대기',x.completed_at].filter(Boolean).join(' · '))
+  text=[pr.title,sha,'검사 '+lines.length+' / '+runs.total_count+'건 · 최대 100건',...lines].join('\n')
  }else if(source==='article'){
   check(!token,'공개 기사에 토큰을 사용할 수 없어요.')
   text=await article(u,send)
@@ -148,12 +158,14 @@ export function instagram(dir,send=fetch,crypt=protect){
 }
 
 // Explicitly requested single file creation. Never overwrite or change sharing permissions.
-export async function uploadResult(doc,token,send=fetch){
+export async function uploadResult(doc,token,send=fetch,folder=''){
  check(typeof token==='string'&&token.length>=8,'Drive 쓰기 권한이 있는 토큰이 필요해요.')
  const boundary='settalk_'+crypto.randomUUID()
- const meta=JSON.stringify({name:doc.name,mimeType:'text/plain'})
+ const parent=String(folder).trim().match(/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]+)\/?(?:\?[^#]*)?$/)?.[1]
+ check(!folder||parent,'저장할 Google Drive 폴더 주소를 확인하세요.')
+ const meta=JSON.stringify({name:doc.name,mimeType:'text/plain',...(parent?{parents:[parent]}:{})})
  const body=['--'+boundary,'Content-Type: application/json; charset=UTF-8','',meta,'--'+boundary,'Content-Type: text/plain; charset=UTF-8','',doc.text,'--'+boundary+'--',''].join('\r\n')
- const result=await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,size,sha256Checksum',token,{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body},send)
- check(/^[\w-]+$/.test(result.id||'')&&Number(result.size)===Buffer.byteLength(doc.text)&&result.sha256Checksum===doc.digest,'저장 검증 실패 · Drive에서 파일을 확인하세요.')
+ const result=await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,size,sha256Checksum'+(parent?',parents&supportsAllDrives=true':''),token,{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body},send)
+ check((!parent||result.parents?.includes(parent))&&/^[\w-]+$/.test(result.id||'')&&Number(result.size)===Buffer.byteLength(doc.text)&&result.sha256Checksum===doc.digest,'저장 검증 실패 · Drive에서 파일을 확인하세요.')
  return {url:'https://drive.google.com/open?id='+result.id}
 }

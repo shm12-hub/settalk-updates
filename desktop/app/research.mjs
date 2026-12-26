@@ -7,15 +7,56 @@ import {publishers,read} from './sources.mjs'
 import {reference} from './integrations.mjs'
 import {guard} from './sensitive.mjs'
 
+const docHosts=new Set(['developer.mozilla.org','docs.python.org','docs.github.com','learn.microsoft.com','developer.chrome.com','nodejs.org','docs.oracle.com','docs.spring.io','react.dev','ko.react.dev'])
+function publicDoc(raw,base){
+ try{
+  const u=new URL(raw,base)
+  if(u.protocol!=='https:'||u.port||u.username||u.password||u.search||!docHosts.has(u.hostname)||base&&u.origin!==new URL(base).origin)return
+  if(u.pathname.length>450||/%(?:2f|5c|00)|\.(?:pdf|zip|exe|msi|png|jpg|svg|js|css)$/i.test(u.pathname))return
+  return u.origin+u.pathname
+ }catch{}
+}
+// Search the rendered public document locally. The query is never sent to a search engine.
+async function followDocs(plan,visit,evaluate){
+ const queue=new Map([[plan.start,1]]),seen=new Set(),rows=[]
+ const terms=[...new Set(plan.query.toLowerCase().split(/[,\s]+/).filter(Boolean))]
+ const rank=text=>terms.reduce((s,t)=>s+Number(text.toLowerCase().includes(t)),0)
+ while(queue.size&&seen.size<(plan.deep?8:4)&&rows.length<plan.pages){
+  const [url]=[...queue].sort((a,b)=>b[1]-a[1])[0]
+  queue.delete(url);seen.add(url)
+  try{
+   await visit(url)
+   const page=await evaluate(`(()=>{
+    const root=document.querySelector('main,article,[role=main],.document')||document.body
+    return {title:(root.querySelector('h1')?.innerText||document.title).trim().slice(0,160),
+     blocks:Array.from(root.querySelectorAll('p,li,pre,td,h2,h3')).slice(0,600).map(n=>n.innerText.trim().slice(0,650)).filter(Boolean),
+     links:Array.from(document.links).slice(0,500).map(n=>[n.href.slice(0,700),n.innerText.slice(0,160)])}
+   })()`)
+   const blocks=[...new Set(page.blocks)].sort((a,b)=>rank(b)-rank(a))
+   const score=rank(page.title)*2+rank(blocks[0]||'')
+   if(blocks.length&&score)rows.push({url,title:page.title,text:blocks.join(' ').slice(0,1300),score})
+   for(const [href,title] of page.links){
+    const link=publicDoc(href,plan.start)
+    if(!link||seen.has(link)||queue.size>=1000)continue
+    const priority=rank(title)*2+rank(link)
+    if(priority>(queue.get(link)||0))queue.set(link,priority)
+   }
+  }catch{}
+ }
+ if(!rows.length)throw Error('공식 문서에 일치하는 본문이 없어요. 시작 주소와 검색어를 확인하세요.')
+ return {rows:rows.sort((a,b)=>b.score-a.score),visits:seen.size,missing:[]}
+}
 export function researchPlan(kind,input,options={}){
  if(!kind)return null
  const query=guard(String(input||'').trim())
- if(kind==='github'){
-  if(!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/(?:(?:issues|pull)\/[1-9]\d*|actions|releases)\/?$/.test(query))throw Error('공개 GitHub 이슈, PR, Actions 또는 Releases 주소를 넣어 주세요.')
+ if(kind==='docs'){
+  if(!publicDoc(options.start)||!query||query.length>80||!query.split(/[,\s]+/).some(Boolean))throw Error('지원하는 공식 문서 주소와 검색어를 입력하세요.')
+ }else if(kind==='github'){
+  if(!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/(?:(?:issues|pull)\/[1-9]\d*|pull\/[1-9]\d*\/checks|actions|releases)\/?$/.test(query))throw Error('공개 GitHub 이슈, PR, Actions 또는 Releases 주소를 넣어 주세요.')
  }else if(!['news','samsung','windows','apple'].includes(kind)||query.length>80)throw Error('조사처와 제목 필터(80자 이내)를 확인하세요.')
  const pages=options.pages??1
  if(![1,2,3].includes(pages))throw Error('기사 수를 확인하세요.')
- return {kind,query,...(options.deep===true&&kind!=='github'?{deep:true}:{}),...(options.changes===true?{changes:true}:{}),...(options.retry===true?{retry:true}:{}),...(kind!=='github'&&pages>1?{pages}:{})}
+ return {kind,query,...(kind==='docs'?{start:publicDoc(options.start)}:{}),...(options.deep===true&&kind!=='github'?{deep:true}:{}),...(options.changes===true?{changes:true}:{}),...(options.retry===true?{retry:true}:{}),...(kind!=='github'&&pages>1?{pages}:{})}
 }
 function installed(){
  const choices=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean)
@@ -84,6 +125,7 @@ async function browse(plan,get,exe,extra){
    throw Error('페이지 응답 지연')
   }
   const rows=[],missing=[],visited=[]
+  if(plan.kind==='docs')return await followDocs(plan,visit,evaluate)
   for(const [i,[name,base,rule]] of publishers.entries()){
    if(plan.kind!=='news'&&plan.kind!==['samsung','windows','apple'][i])continue
    try{
@@ -144,8 +186,8 @@ async function browse(plan,get,exe,extra){
  }
 }
 export async function research(plan,get=fetch,exe,extra=[]){
- const {kind,query,pages=1,deep}=researchPlan(plan.kind,plan.query,plan)
- const result=kind==='github'?{rows:[{url:query,text:(await reference({source:'github',link:query},get)).text.slice(0,4800)}],missing:[]}:await browse({kind,query,pages,deep},get,exe||installed(),extra)
+ const {kind,query,pages=1,deep,start}=researchPlan(plan.kind,plan.query,plan)
+ const result=kind==='github'?{rows:[{url:query,text:(await reference({source:'github',link:query},get)).text.slice(0,4800)}],missing:[]}:await browse({kind,query,pages,deep,start},get,exe||installed(),extra)
  // Keep complete URLs and reserve room for the user's saved notes.
  const payload={at:new Date().toISOString(),...result}
  while(JSON.stringify(payload).length>7950&&payload.rows.length>1){

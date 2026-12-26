@@ -55,7 +55,7 @@ async function openMaintenance(){
   try{await load(data)}catch(e){if(box.isConnected){err(e);load().catch(()=>{})}}finally{sending=false}
  }
  function jobView(j,busy){
-  const key=JSON.stringify([j?.id,j?.status,j?.calls,j?.reviews?.length,j?.note,busy])
+  const key=JSON.stringify([j?.id,j?.status,j?.calls,j?.reviews?.length,j?.note,j?.recheck,busy])
   if(key===signature)return
   signature=key;panel.replaceChildren()
   if(!j)return
@@ -64,6 +64,15 @@ async function openMaintenance(){
   put(card,'p',j.goal)
   put(card,'small',j.writer.name+' → '+j.reviewer.name+' · AI '+j.calls+'회 · '+(j.round||0)+'/3차')
   put(card,'small',j.branch+(j.reserved?' · GitHub 생성됨':' · 로컬'))
+  if(j.recheck)put(card,'small','재검사 '+(j.recheck.ok?'통과':'실패')+' · '+new Date(j.recheck.at).toLocaleString('ko-KR')+' · '+j.recheck.report.join(' / '))
+  if(!busy&&j.status==='승인 대기'){
+   const retry=put(card,'button','검토 커밋 재검사 · AI 호출 없음','option')
+   retry.onclick=async()=>{
+    retry.disabled=true
+    try{await localAction('maintenance',{op:'recheck',id:j.id,commit:j.commit})}
+    catch(e){err(e)}finally{retry.disabled=false;load().catch(err)}
+   }
+  }
   if(j.note)put(card,'output',j.note)
   for(const c of j.checks||[])put(card,'small','✓ '+c)
   for(const r of j.reviews)put(card,'p',r.round+'차 '+(r.pass?'통과':'보완')+' · '+r.reason)

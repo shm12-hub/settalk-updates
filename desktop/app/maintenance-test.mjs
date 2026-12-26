@@ -54,6 +54,10 @@ try{
  assert.match(j.diff,/new.js/)
  assert.equal(git('branch','--list','maintenance/*'),'')
  const ref={id:j.id,commit:j.commit}
+ const countBefore=calls
+ assert((await tool.command({op:'recheck',...ref})).ok)
+ assert.equal(calls,countBefore)
+ console.log('PASS candidate revalidation without AI')
  assert.deepEqual(await tool.command({op:'audit',...ref}),{published:false,unchanged:true,changed:2,installed:[]})
  await assert.rejects(tool.command({op:'publish',...ref}))
  await assert.rejects(tool.command({op:'publish',...ref,confirm:true,commit:original}))

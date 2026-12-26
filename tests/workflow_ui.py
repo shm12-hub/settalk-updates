@@ -58,8 +58,29 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         assert page.get_by_label('다음 목록도',exact=False).is_checked()
         assert page.get_by_label('수집한 내용이',exact=False).is_checked()
         assert page.get_by_label('조사 실패 시',exact=False).is_checked()
-        assert page.evaluate('reviewLines("a\\nb\\nc\\nd","A\\nb\\nc\\nD").lines.length')==4
         assert page.get_by_label('완료 후 직원별',exact=False).is_checked()
+        page.get_by_label('실행 전 조사처').select_option('docs')
+        page.get_by_label('공식 문서 시작 주소').fill('https://docs.python.org/ko/3/')
+        page.get_by_placeholder('검색어 · 예').fill('asyncio')
+        page.locator('#individualBox').get_by_text('설정 저장',exact=True).click()
+        page.wait_for_function("""async()=> (await localAction("secretary",{op:"view"})).individual[0].research.kind==="docs" """)
+        assert page.evaluate("""async()=> (await localAction('secretary',{op:'view'})).individual[0].research.start""")=='https://docs.python.org/ko/3/'
+        page.evaluate("""async()=>{
+         const a=(await localAction('secretary',{op:'view'})).people[1].staff[0]
+         show('직원 경험','<div id="memoryTest"></div>')
+         const original=localAction
+         localAction=(op,d)=>d?.op==='memory-view'?Promise.resolve({revision:1,note:'',enabled:true,entries:[{key:'sample',at:123,goal:'문서 검사',lesson:'출처 점검',result:'private-content'}]}):original(op,d)
+         secretaryUI.memories(document.querySelector('#memoryTest'),a,()=>{})
+        }""")
+        page.locator('#memoryTest summary').first.click()
+        page.locator('#memoryTest summary').nth(1).click()
+        page.get_by_text('이 경험으로 스킬 만들기',exact=True).click()
+        page.get_by_text('검토한 스킬 등록',exact=True).click()
+        page.get_by_text('등록 완료 · 비서실에서',exact=False).wait_for()
+        skill=page.evaluate("""async()=> (await localAction('secretary',{op:'view'})).skills.items.at(-1)""")
+        assert skill['name']=='문서 검사' and 'private-content' not in str(skill)
+        print('PASS docs configuration and private-result-free skill creation')
+        assert page.evaluate('reviewLines("a\\nb\\nc\\nd","A\\nb\\nc\\nD").lines.length')==4
         assert not errors,errors
         page.evaluate("""()=>{
          modal.close()

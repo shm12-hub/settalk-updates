@@ -188,14 +188,19 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  }
  const devDir=dev?.dir||path.join(home,'development')
  const desk=secretary(main,dev)
- const model=(env)=>(person,text,probe=false)=>pc.projectAsk(person,probe?text:desk.forStaff(env,person.id)+text)
- const projects=controller(devDir,seats(dev,devUid),model(dev))
- const mainChat=dialogue(home,seats(main,uid),model(main)),devChat=dialogue(devDir,seats(dev,devUid),model(dev))
+ const model=(env,channel,ledger=desk)=>(person,text,probe=false)=>{
+  const prompt=probe?text:ledger.forStaff(env,person.id)+text
+  try{ledger.direct(env===main?0:1,person,channel)}
+  catch(e){if(e.message.includes('하루 배정 한도'))e.category='deskLimit';throw e}
+  return pc.projectAsk(person,prompt)
+ }
+ const projects=controller(devDir,seats(dev,devUid),model(dev,'프로젝트'))
+ const mainChat=dialogue(home,seats(main,uid),model(main,'토론')),devChat=dialogue(devDir,seats(dev,devUid),model(dev,'토론'))
  const health=main.health=diagnostics(main.dir)
  const upkeep=dev&&maintenance({home:devDir,roster:async()=>{
   const busy=new Set(pc.workingIds(devKey.slice(0,10).toUpperCase()))
   return (await seats(dev,devUid)()).filter(a=>!busy.has(a.id))
- },ask:(a,msg,review)=>review?pc.projectAsk(a,msg):model(dev)(a,msg),events:()=>health.history()})
+ },ask:model(dev,'유지보수'),events:()=>health.history()})
  const profiles=directPhotos(main)
  let restarting=false
  const menus=new Map()
@@ -212,9 +217,8 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   const dev=storage(dir,devUid),devKey=createHash('sha256').update('office:'+devUid).digest('hex')
   dev.DB.pcModels=main.DB.pcModels
   const desk=secretary({dir,health,DB:{},readOffice:()=>({title:'사용 안 함',team:[],off:true})},dev,undefined,primary.desk)
-  const ask=(person,text,probe=false)=>pc.projectAsk(person,probe?text:desk.forStaff(dev,person.id)+text)
   const members=seats(dev,devUid)
-  return {id,dev,devKey,devUid,desk,projects:controller(dir,members,ask),devChat:dialogue(dir,members,ask)}
+  return {id,dev,devKey,devUid,desk,projects:controller(dir,members,model(dev,'프로젝트',desk)),devChat:dialogue(dir,members,model(dev,'토론',desk))}
  }
  if(dev&&fs.existsSync(directory))for(const entry of fs.readdirSync(directory,{withFileTypes:true})){
   if(!entry.isDirectory()||!/^[a-f0-9]{24}$/.test(entry.name)||!fs.existsSync(path.join(directory,entry.name,'ready')))continue
@@ -352,7 +356,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       const doc=desk.command({...data,scope:Number(isDev)})
       if(data.retry)return json({saved:true})
       if(data.confirm!==true)throw Error('Drive 저장을 확인하세요.')
-      return json(await uploadResult(doc,data.token))
+      return json(await uploadResult(doc,data.token,fetch,data.folder))
      }
      if(data.op==='preview-research')return json(JSON.parse(await research(data.research)))
      if(data.op==='reference')return json(await reference(data))

@@ -149,7 +149,9 @@ export function maintenance({home,root=import.meta.dirname,roster,ask,events,rem
    const a=(await roster()).find(x=>x.id===id)
    check(a&&a.config.model===(review?j.reviewer:j.writer).model,'담당자 연결 또는 모델 설정이 바뀌었어요.')
    j.calls++;save()
-   const raw=await ask(a,msg,review)
+   let raw
+   try{raw=await ask(a,msg,review)}
+   catch(e){if(e.category==='deskLimit'){j.calls--;save()}throw e}
    alive()
    try{return json(raw)}catch{throw Error('응답 JSON 형식 오류')}
   }
@@ -233,7 +235,7 @@ export function maintenance({home,root=import.meta.dirname,roster,ask,events,rem
     if(j.cancelled||closed){await g('update-ref',ref,j.base,j.commit);alive()}
     stage(j,'승인 대기');return
    }catch(e){
-    if(j.status==='독립 검토'||j.cancelled||e.message.startsWith('격리 테스트')||e.message.includes('인증 정보'))throw e
+    if(e.category==='deskLimit'||j.status==='독립 검토'||j.cancelled||e.message.startsWith('격리 테스트')||e.message.includes('인증 정보'))throw e
     feedback=e.message;j.reviews.push({round,pass:false,reason:feedback})
    }
   }
@@ -341,6 +343,33 @@ export function maintenance({home,root=import.meta.dirname,roster,ask,events,rem
        if(list().includes(name)&&fs.readFileSync(path.join(root,name),'utf8')===body)installed.push(name)
       }
       return {published,unchanged:heads.includes(j.base+'\trefs/heads/main'),installed,changed:changed.length}
+     }
+     if(d.op==='recheck'||d.op==='publish'&&j.status==='승인 대기'&&d.confirm===true){
+      check(actual===j.commit&&j.status==='승인 대기'&&j.reviews.at(-1)?.pass,'독립 검토를 통과한 브랜치를 확인하세요.')
+      const changed=(await git(cwd,['diff','--name-only',j.base,j.commit])).trim().split('\n')
+      const known=new Set((await git(cwd,['ls-tree','-r','--name-only',j.commit+':desktop/app'])).trim().split('\n'))
+      const files={}
+      for(const full of changed){
+       const name=full.slice(prefix.length)
+       check(full.startsWith(prefix)&&safe(name)&&j.files.includes(name),'검토 대상과 변경 범위가 달라요.')
+       files[name]=await fileAt(cwd,j.commit,name)
+      }
+      check(await git(cwd,['diff','--no-ext-diff','--no-textconv',j.base,j.commit])===j.diff,'검토 내용이 달라요.')
+      const tmp=fs.mkdtempSync(path.join(cwd,'verify-'))
+      try{
+       await git(cwd,['diff','--check',j.base,j.commit])
+       const report=await checks(tmp,files,known)
+       if(j.suite){
+        check((await git(cwd,['write-tree'])).trim()===(await git(cwd,['rev-parse',j.commit+'^{tree}'])).trim(),'격리 검사 대상이 달라요.')
+        const round=randomUUID()
+        try{await suite(cwd,round)}finally{fs.rmSync(path.join(cwd,'suite-'+round),{recursive:true,force:true})}
+        report.push('Docker 격리 테스트 11종 통과')
+       }
+       j.recheck={at:clock(),ok:true,report}
+      }catch(e){j.recheck={at:clock(),ok:false,report:[e.message]};throw e}
+      finally{fs.rmSync(tmp,{recursive:true,force:true});save()}
+      if(d.op==='recheck')return j.recheck
+      check(!closed&&state.job===j,'종료 또는 변경된 작업입니다.')
      }
      if(d.op==='publish'){
       const diff=await git(cwd,['diff','--no-ext-diff','--no-textconv',j.base,j.commit])

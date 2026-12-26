@@ -184,7 +184,13 @@ export function controller(home,roster,ask=pc.projectAsk){
       active()
       check(typeof answer==='string'&&answer.trim()&&answer.length<=90000,'응답 크기 오류')
       return {answer,by:a.id,name:a.name}
-     }catch(e){active();event('응답 실패 · '+a.name+' / '+(e.category||pc.reason(e)))}
+     }catch(e){
+      if(e.category==='deskLimit'){
+       j.calls--;active();event('배정 보류 · '+e.message)
+       if(a===candidates.at(-1))throw e
+       return
+      }
+      active();event('응답 실패 · '+a.name+' / '+(e.category||pc.reason(e)))}
     })
     queues.set(a.id,task)
     const result=await task
