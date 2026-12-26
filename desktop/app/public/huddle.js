@@ -399,9 +399,15 @@
   const p=state.development,all=members().filter(a=>a.worker!==false).sort((a,b)=>Number(connected(b))-Number(connected(a))||Number(cli(b))-Number(cli(a)))
   const report=(box,item)=>{
    put(box,'p',item.goal)
+   if(item.criteria)put(box,'p','완료 기준 · '+item.criteria)
+   if(item.status==='완료'&&isDesktopPC){
+    const result=item.steps.findLast(t=>t.type!=='audit'&&t.answer)
+    if(result)action(box,'승인안으로 코드 작업 준비',()=>openProjectDesk([item.goal,item.criteria,result.answer].filter(Boolean).join('\n\n')))
+   }
    for(const t of item.steps){
     if(!t.answer)continue
     const d=fold(box,t.label+' · '+t.name)
+    if(t.type==='final'&&t.order)put(d,'p',t.order)
     put(d,'pre',t.answer)
     if(t===item.steps.at(-1)&&t.answer)d.open=true
    }
@@ -421,13 +427,24 @@
     const goal=input(body,'만들 기능이나 오류를 적어 주세요.',4000,true)
     goal.placeholder='예) Spring 로그인에서 세션이 만료되면 작성 중인 글을 보존해 줘.\n관련 코드나 오류를 함께 붙여넣으세요.'
     goal.rows=5
+    const criteria=input(body,'완료 기준 · 선택',600,true)
+    criteria.placeholder='예) 기존 데이터 유지, 오류 시 복구, 테스트 방법 포함'
+    const preset=put(body,'div','','devPresets')
+    for(const [title,text] of [['기능 개발','요구사항별 동작, 예외 처리, 기존 기능 영향, 테스트 방법을 제시하세요.'],['버그 수정','재현 조건, 원인과 근거, 최소 수정안, 재발 방지 테스트를 제시하세요.'],['코드 검토','심각도와 위치, 재현 방법, 수정 제안과 미검증 항목을 구분하세요.']]){
+     action(preset,title,()=>{if(!criteria.value||confirm('입력한 완료 기준을 교체할까요?'))criteria.value=text})
+    }
     const lead=choose(body,'개발 총괄',all,all.some(a=>a.id===state.devLead)?state.devLead:'')
     lead.children[0].textContent='직접 배정 · 기존 4단계'
     const manual=put(body,'div','','devManual')
     const writer=choose(manual,'개발',all,(all.find(a=>connected(a)&&a.provider==='codex')||all[0]).id)
     const peer=choose(manual,'기획 · 검토',all,(all.find(a=>a.id!==writer.value&&connected(a)&&a.provider==='agy')||all.find(a=>a.id!==writer.value)||all[0]).id)
+    const auditor=choose(body,'최종 독립 검증 · 선택',all,'')
+    auditor.children[0].textContent='기존 검토 절차만 사용'
+    put(body,'small','독립 검증을 지정하면 제작에 참여하지 않은 직원이 최종안과 기준을 대조합니다. 반려 시 최대 2회 자동 보완하며 AI 사용량이 늘어납니다.')
     const hint=put(body,'small','')
     const update=()=>{
+     for(const o of auditor.options)o.disabled=!!o.value&&(lead.value?o.value===lead.value:[writer.value,peer.value].includes(o.value))
+     if(auditor.selectedOptions[0]?.disabled)auditor.value=''
      manual.hidden=!!lead.value
      if(lead.value){
       hint.textContent=all.length===1?'총괄이 작성과 검토를 함께 맡아요.':'총괄이 개발실 직원 최대 3명에게 일을 나눠 맡기고 결과를 검토해요. 필요한 경우 한 번 더 수정을 요청해요.'
@@ -437,17 +454,22 @@
     lead.onchange=writer.onchange=peer.onchange=update;update()
     action(body,'개발 시작',async()=>{
      if(!goal.value.trim()||!lead.value&&(!writer.value||!peer.value))throw Error('요청과 담당자를 확인하세요.')
-     await submit('development',{op:'start',goal:goal.value,...(lead.value?{lead:lead.value}:{writer:writer.value,reviewer:peer.value})});open()
+     await submit('development',{op:'start',goal:goal.value,criteria:criteria.value,auditor:auditor.value,...(lead.value?{lead:lead.value}:{writer:writer.value,reviewer:peer.value})});open()
     },true)
    }
   }else{
    const t=p.steps[p.index],m=state.huddle.messages.find(x=>x.id===t.request)
-   const send=async(op,owner)=>{await submit('development',{op,id:p.id,index:p.index,request:t.request,owner,lead:p.lead});open()}
+   const send=async(op,owner,text)=>{await submit('development',{op,id:p.id,index:p.index,request:t.request,owner,lead:p.lead,text});open()}
+   const progress=put(body,'div','','devStatus')
+   put(progress,'strong',p.status+' · '+t.label)
+   put(progress,'small',p.steps.filter(x=>x.answer).length+' / '+p.steps.length+' 단계 완료'+(p.auditor?' · 독립 검증 '+name(p.auditor)+' · 자동 보완 '+(p.repairs||0)+'/2':''))
+   const meter=put(progress,'progress','');meter.max=p.steps.length;meter.value=p.steps.filter(x=>x.answer).length
+   meter.setAttribute('aria-label','개발 진행 단계')
    if(p.lead){
     put(body,'strong','개발 총괄 · '+name(p.lead))
-    if(p.status!=='검토 대기'&&all.some(a=>a.id!==p.lead)){
+    if(t.type!=='audit'&&p.status!=='검토 대기'&&all.some(a=>a.id!==p.lead&&a.id!==p.auditor)){
      const box=fold(body,'총괄 변경')
-     const candidates=all.filter(a=>a.id!==p.lead)
+     const candidates=all.filter(a=>a.id!==p.lead&&a.id!==p.auditor)
      const pick=choose(box,'새 총괄',candidates,candidates[0].id)
      put(box,'small',t.type==='work'?'진행 중인 실무는 유지하고 결과 검토부터 새 총괄에게 맡겨요.':'총괄의 현재 요청을 취소하고 새 총괄에게 다시 맡겨요.')
      action(box,'변경하기',()=>send('lead',pick.value))
@@ -457,17 +479,34 @@
      put(body,'p',x.name+' · '+(x.answer?'완료':msg?.status||'확인 필요')+' · '+x.order)
     }
    }
-   put(body,'h3',p.status==='진행 중'?(p.lead?'':(p.index+1)+'/4 · ')+t.label+' · '+t.name+' · '+(m?.status||'대기'):p.status)
+   if(p.status==='진행 중')put(progress,'small',t.name+' · '+(m?.status||'대기'))
    if(p.issue)put(body,'p',p.issue)
    report(body,p)
-   if(p.status==='검토 대기')action(body,'검토 완료 · 기록에 저장',()=>send('finish'),true)
+   if(p.status==='검토 대기'||t.type==='audit'&&t.answer?.startsWith('반려')){
+    if(p.status==='검토 대기')action(body,'승인하고 기록에 저장',()=>send('finish'),true)
+    const more=fold(body,'수정 요청')
+    const reason=input(more,'담당자에게 전달할 내용',1000,true)
+    action(more,'수정안 다시 받기',()=>{
+     if(!reason.value.trim())throw Error('수정할 내용을 입력하세요.')
+     return send('revise',null,reason.value)
+    })
+   }else if(t.type==='audit'){
+    if(p.status==='확인 필요'){
+     const pool=all.filter(a=>!p.steps.some(x=>x.type!=='audit'&&x.owner===a.id))
+     if(pool.length){
+      const next=choose(body,'검증 담당자',pool,pool[0].id)
+      action(body,'독립 검증 다시 요청',()=>send('retry',next.value))
+     }else put(body,'p','제작에 참여하지 않은 직원을 연결해 주세요.')
+    }
+   }
    else if(p.lead&&t.type!=='work'&&all.some(a=>a.id===p.lead)){
     action(body,'총괄에게 다시 요청',()=>send('retry',p.lead))
    }else if(p.lead&&t.type!=='work'&&all.length)put(body,'p','새 총괄을 선택하세요.')
    else if(all.length){
     const more=fold(body,'현재 단계 다시 맡기기')
     if(p.issue)more.open=true
-    const next=choose(more,'담당자',all,all.find(a=>a.id===t.owner)?.id||all[0].id)
+    const pool=all.filter(a=>a.id!==p.auditor)
+    const next=choose(more,'담당자',pool,pool.find(a=>a.id===t.owner)?.id||pool[0]?.id)
     action(more,'다시 요청',()=>send('retry',next.value))
    }else action(body,'개발 직원 연결',()=>{modal.close();showSubscriptions()})
    action(body,'업무 중단',async()=>{if(confirm('남은 단계를 중단할까요? 받은 답변은 기록에 남아요.'))await send('cancel')})

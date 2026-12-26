@@ -42,6 +42,49 @@ function card(title){const n=el(view,'article','','card');el(n,'h2',title);retur
 function row(box,title,detail){const d=el(box,'details');el(d,'summary',title);el(d,'pre',detail||'아직 답변이 없어요.')}
 const date=v=>new Date(v).toLocaleString('ko-KR',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
 const inflight=new Set()
+let space='main'
+const draftKey=(id,scope=space)=>JSON.stringify([scope,id])
+const selectedOffice=()=>cache.work?.inbox?.offices.find(o=>o.id===space)
+const channel=()=>space==='main'?cache:selectedOffice()?.chat
+const belongs=q=>(q.body?.space||'main')===space
+function scoped(action,fields,scope=space){
+ return {space:scope,grant:cache.work.inbox.grant,action,...fields}
+}
+function chooseOffice(inbox){
+ const offices=inbox.offices.filter(o=>o.id==='main'||o.chat)
+ const field=el(view,'select','','officePicker')
+ field.setAttribute('aria-label','업무 사무실')
+ for(const o of offices)field.add(new Option(o.title+(o.chat?.staff.off?' · 퇴근 중':''),o.id))
+ field.value=space
+ field.onchange=()=>{
+  if(current)drafts.set(draftKey(current),msg.value)
+  current='';msg.value='';space=field.value
+  paint()
+ }
+}
+function review(content,r){
+ const last=commands.find(q=>q.kind==='approve'&&q.body?.version===r.version)
+ if(last){
+  el(content,'p',last.result||'결재 요청 전달 대기')
+  if(!last.result||!last.result.startsWith('확인 필요'))return
+ }
+ if(r.kind==='개별 자동화')el(content,'small','승인하면 설정한 일정에 따라 다음 회차가 진행됩니다. 수정 요청은 마지막 단계에 전달돼요.')
+ const accept=el(content,'button',r.kind==='개발'?'승인하고 프로젝트 완료':'승인','primary')
+ const revise=el(content,'button','수정 요청')
+ if(r.canRevise===false){revise.hidden=true;el(content,'small','단계별 수정은 PC 비서실에서 요청하세요.')}
+ const submit=(btn,action,text='')=>send('approve',scoped(action,{key:r.key,version:r.version,text},r.office),btn)
+ accept.onclick=()=>{
+  if(confirm(r.label+' · '+r.title+'\n이 결과를 승인할까요? 파일 변경이나 배포는 실행되지 않아요.'))submit(accept,'accept')
+ }
+ revise.onclick=()=>{
+  const limit=r.key.startsWith('desk:')?700:1000
+  const text=prompt('담당자에게 전달할 수정 사항을 입력하세요. (최대 '+limit+'자)')?.trim()
+  if(!text)return
+  if(text.length>limit)return say('수정 사항은 '+limit+'자 이내로 입력하세요.')
+  submit(revise,'revise',text)
+ }
+}
+
 function queued(kind,version){
  return commands.some(q=>q.kind===kind&&!q.result&&(kind==='start'||q.body?.version===version))
 }
@@ -57,8 +100,10 @@ async function send(kind,body,btn){
  sessionStorage.setItem(token,id)
   await api('st_commands',{id,kind,body},'POST',{Prefer:'return=minimal'})
   sessionStorage.removeItem(token);say('요청을 저장했어요. 노트북이 연결되면 전달됩니다.')
-  if(kind==='ask'&&msg.value.trim()===body.text&&who.value===body.to&&(current===body.to||tabs.length<4))msg.value=''
-  if(kind==='ask'&&drafts.get(body.to)?.trim()===body.text)drafts.delete(body.to)
+  const recipient=body.recipient||body.lead||body.to,scope=body.space||'main'
+  if(body.action==='project')projectDrafts.delete(draftKey(recipient,scope))
+  if(kind==='ask'&&space===scope&&msg.value.trim()===body.text&&(current===recipient||tabs.length<4))msg.value=''
+  if(kind==='ask'&&drafts.get(draftKey(recipient,scope))?.trim()===body.text)drafts.delete(draftKey(recipient,scope))
   if(kind!=='ask'||tab===3){commands.unshift({kind,body,created:new Date().toISOString()});paint()}
   await refresh()
  }catch(e){if(e.status===409){sessionStorage.removeItem(token);say('이미 접수된 요청입니다.');await refresh()}else say(e.message)}
@@ -69,28 +114,29 @@ form.onsubmit=e=>{
  const body={text:msg.value.trim(),to:who.value}
  if(!body.text||!body.to)return
  if(body.to==='team'&&/^@(?:전체|all)(?=[\s,!?，。]|$)/i.test(body.text)){
-  const people=cache.staff.team.filter(a=>a.ready)
+  const people=channel().staff.team.filter(a=>a.ready)
   if(!people.length)return say('답장 가능한 직원이 없어요. PC 연결을 확인하세요.')
   if(!confirm(people.map(a=>a.name).join(', ')+'에게 각각 답장을 요청할까요? 직원별로 AI 구독 사용량이 차감될 수 있어요.'))return
   body.targets=people.map(a=>a.id)
  }
- send('ask',body,form.querySelector('button'))
+ send('ask',space==='main'?body:scoped('chat',{recipient:body.to,text:body.text,targets:body.targets}),form.querySelector('button'))
 }
 const tabs=[...document.querySelectorAll('nav button')]
-const drafts=new Map()
+const drafts=new Map(),projectDrafts=new Map()
 let current=''
 if(tabs.length>=4)tab=3
 function navigate(i,id=''){
- if(current)drafts.set(current,msg.value)
- tab=i;current=id;msg.value=drafts.get(id)||''
+ if(current)drafts.set(draftKey(current),msg.value)
+ tab=i;current=id;msg.value=drafts.get(draftKey(id))||''
  paint()
 }
 function chatRooms(staff,room,talk){
  const list=[{id:'team',name:'팀 채팅',role:'전체 직원'},...staff.team]
  const selected=list.find(a=>a.id===current)
  const history=id=>id==='team'?talk.filter(m=>m.public===true):room.filter(m=>m.employee===id)
- const pending=id=>commands.filter(c=>c.kind==='ask'&&c.body?.to===id&&(!c.result||c.result.startsWith('확인 필요')))
+ const pending=id=>commands.filter(c=>belongs(c)&&c.kind==='ask'&&(c.body?.recipient||c.body?.to)===id&&(!c.result||c.result.startsWith('확인 필요')))
  if(!selected){
+  if(current){drafts.set(draftKey(current),msg.value);msg.value=''}
   current=''
   for(const a of list){
    const b=el(view,'button','','thread'),last=history(a.id).at(-1),q=pending(a.id)[0]
@@ -107,7 +153,31 @@ function chatRooms(staff,room,talk){
  const head=el(view,'div','','roomTitle')
  el(head,'button','‹ 목록').onclick=()=>navigate(3)
  el(head,'b',selected.name)
+ if(space!=='main'&&selected.worker&&!channel().active){
+  const options=el(view,'details','','projectOptions')
+  el(options,'summary','프로젝트 완료 기준 · 독립 검증')
+  const criteria=el(options,'textarea');criteria.placeholder='완료 기준 (선택)';criteria.maxLength=600
+  const auditor=el(options,'select');auditor.setAttribute('aria-label','검증 담당자')
+  auditor.add(new Option('추가 독립 검증 없음',''))
+  for(const a of staff.team)if(a.worker&&a.id!==current)auditor.add(new Option('검증 · '+a.name,a.id))
+  el(options,'small','검증을 켜면 반려 시 최대 2회 자동 보완해요. 프로젝트 지시에만 적용됩니다.')
+  const draft=projectDrafts.get(draftKey(current))||{}
+  criteria.value=draft.criteria||'';auditor.value=draft.auditor||'';options.open=!!draft.open
+  const remember=()=>{if(options.isConnected)projectDrafts.set(draftKey(current),{criteria:criteria.value,auditor:auditor.value,open:options.open})}
+  options.ontoggle=criteria.oninput=auditor.onchange=remember
+  const start=el(head,'button','프로젝트 지시')
+  start.onclick=()=>{
+   const text=msg.value.trim()
+   if(!text){msg.focus();return say('아래 입력창에 프로젝트 목표와 완료 기준을 적고 프로젝트 지시를 누르세요.')}
+   if(confirm(selectedOffice().title+' · '+selected.name+' 총괄로 개발 프로젝트를 시작할까요? 팀 배정과 검토에 AI 사용량이 차감됩니다.\n'+text))
+    send('ask',scoped('project',{lead:current,text,criteria:criteria.value,auditor:auditor.value}),start)
+  }
+ }
  const log=el(view,'div','','messages')
+ if(space!=='main'&&channel().active){
+  const report=el(head,'button','진행 보기')
+  report.onclick=()=>navigate(0)
+ }
  log.setAttribute('role','log')
  function bubble(mine,by,text,at,status){
   const line=el(log,'div','',mine?'mine':'other')
@@ -131,7 +201,7 @@ const filters={office:'',kind:'',query:'',urgent:false,opened:new Set()}
 function showInbox(inbox){
  const panel=card('업무 보고')
  if(!inbox){
-  el(panel,'p','PC의 기기 연결 · 백업 → 노트북 · 모바일 동기화에서 전체 업무 보고 동기화를 켜 주세요. 동기화가 끝나면 여기에 표시돼요.')
+  el(panel,'p','PC의 더보기 → 설정 → 기기 · 업데이트 → 노트북 · 모바일 동기화에서 전체 업무 보고 동기화를 켜 주세요. 동기화가 끝나면 여기에 표시돼요.')
   return
  }
  for(const warning of inbox.warnings||[])el(panel,'p',warning)
@@ -187,6 +257,7 @@ function showInbox(inbox){
      el(content,'strong',label)
      el(content,'pre',body)
     }
+    if(r.version&&inbox.grant)review(content,r)
    }
    entry.ontoggle=()=>{if(entry.isConnected)expand()}
    if(filters.opened.has(key)){entry.open=true;expand()}
@@ -197,14 +268,35 @@ function showInbox(inbox){
 
 function paint(){
  clearImages()
- const {staff,room=[],talk=[],work={}}=cache,p=work.pilot
+ const work=cache.work||{},p=work.pilot
+ if(tab===3&&view.querySelector('.projectOptions')?.contains?.(document.activeElement)&&channel()?.staff.team.some(a=>a.id===current)&&!channel().active)return
+ if(!channel()){
+  space='main';current='';msg.value=''
+ }
+ const {staff,room=[],talk=[]}=channel()
  const prev=tab===3&&view.querySelector('.messages')
  const offset=prev&&prev.dataset.room===current&&prev.scrollHeight-prev.scrollTop-prev.clientHeight>40?prev.scrollTop:null
  tabs.forEach((b,i)=>b.classList.toggle('on',i===tab))
  view.replaceChildren()
  if(!staff)return
  if(tabs.length>=4)form.hidden=true
+ $('title').textContent=tab===4?'전체 업무 보고':selectedOffice()?.title||staff.title
  if(tab===4)return showInbox(work.inbox)
+ if(work.inbox?.grant)chooseOffice(work.inbox)
+ if(tab===3&&tabs.length>=4){
+  who.replaceChildren(new Option('팀 채팅','team'))
+  for(const a of staff.team)who.add(new Option(a.name,a.id))
+ }
+ if(tab===0&&space!=='main'){
+  const o=selectedOffice()
+  const n=card(o.title+' · 진행 상황')
+  const active=o.rows.find(r=>r.key==='dev:'+o.chat.active)
+  if(active){el(n,'strong',active.title);el(n,'p',active.status)}
+  el(n,'p',staff.off?'퇴근 중 · PC에서 출근 후 지시하세요.':o.chat.active?'개발 프로젝트 진행 중 · 업무 보고에서 결과를 확인하세요.':'채팅에서 담당자를 선택하고 프로젝트를 지시하세요.')
+  el(n,'button','업무 보고 보기','primary').onclick=()=>{filters.office=o.id;filters.kind=filters.query='';filters.urgent=false;navigate(4)}
+  showCommands()
+  return
+ }
  if(tab===3){
   chatRooms(staff,room,talk)
   const log=view.querySelector('.messages')
@@ -262,10 +354,13 @@ function paint(){
    const n=card('새 프로젝트'),b=el(n,'button','IT 소재 자동 조사 시작','primary')
    b.onclick=()=>{if(confirm('저장된 팀으로 조사와 초안 작성을 시작할까요?'))send('start',{focus:'IT'},b)}
   }else el(card('자동 조사 준비'),'p','노트북 협업실에서 팀 배정을 먼저 저장하세요.')
-  const box=card('보낸 요청')
-  if(!commands.length)el(box,'p','아직 보낸 요청이 없어요.')
-  for(const q of commands)row(box,(q.result||'노트북 전달 대기')+' · '+date(q.created),q.body?.text||({approve:'원고 승인',start:'소재 조사'})[q.kind])
+  showCommands()
  }
+}
+function showCommands(){
+ const box=card('보낸 요청'),items=commands.filter(belongs)
+ if(!items.length)el(box,'p','아직 보낸 요청이 없어요.')
+ for(const q of items)row(box,(q.result||'노트북 전달 대기')+' · '+date(q.created),q.body?.text||(q.body?.action==='accept'?'결과 승인':({approve:'원고 승인',start:'소재 조사'})[q.kind]))
 }
 async function refresh(){
  if(busy||!api)return
@@ -283,9 +378,9 @@ async function refresh(){
   }
   if(leaving)return
   const pulse=meta.find(x=>x.slot==='pulse')?.stamp
-  $('status').textContent=!pulse?'노트북에서 동기화를 켜 주세요.':(Date.now()-Date.parse(pulse)>120000?'노트북 연결 대기':cache.staff?.off?'퇴근 중':'노트북 연결됨')+' · 마지막 동기화 '+date(pulse)
+  $('status').textContent=!pulse?'노트북에서 동기화를 켜 주세요.':(Date.now()-Date.parse(pulse)>120000?'노트북 연결 대기':channel()?.staff?.off?'퇴근 중':'노트북 연결됨')+' · 마지막 동기화 '+date(pulse)
   const prev=who.value
-  if(cache.staff&&changed.some(x=>x.slot==='staff')){
+  if(space==='main'&&cache.staff&&changed.some(x=>x.slot==='staff')){
    $('title').textContent=cache.staff.title
    who.replaceChildren(new Option('업무를 맡길 직원 선택',''))
    who.add(new Option('팀 채팅','team'))
@@ -297,7 +392,7 @@ async function refresh(){
   if(updated){commands=await api('st_commands?select=body,result,created,kind&order=created.desc&limit=16');signature=sig}
   if(leaving)return
   if(tab===4){
-   if(changed.some(x=>x.slot==='work')||!view.childElementCount){
+   if(updated||changed.some(x=>x.slot==='work')||!view.childElementCount){
     const search=view.querySelector('input[type=search]')
     const focus=search&&document.activeElement===search
     const start=search?.selectionStart,end=search?.selectionEnd
@@ -307,7 +402,7 @@ async function refresh(){
      next?.focus({preventScroll:true});next?.setSelectionRange(start,end)
     }
    }
-  }else if(updated||changed.some(x=>tab===3?true:tab===0?x.slot==='work':tab===1?['room','talk'].includes(x.slot):x.slot==='staff'))paint()
+  }else if(updated||changed.some(x=>x.slot==='work')||changed.some(x=>tab===3?true:tab===0?x.slot==='work':tab===1?['room','talk'].includes(x.slot):x.slot==='staff'))paint()
  }catch(e){$('status').textContent='동기화 중단 · '+e.message;if(e.expired||[401,403].includes(e.status))$('exit').click()}
  finally{busy=false;if(!leaving)timer=setTimeout(refresh,document.hidden?90000:15000)}
 }

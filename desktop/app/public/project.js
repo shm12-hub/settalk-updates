@@ -1,4 +1,4 @@
-function openProjectDesk(){
+function openProjectDesk(seed=''){
  show('프로젝트 코드',`<section id="desk">
  <style>
  #modal:has(#desk){width:min(840px,94vw);max-width:94vw}#desk{font-size:14px;line-height:1.55}
@@ -30,6 +30,15 @@ function openProjectDesk(){
  <p>기본 검사는 JS 문법과 JSON 형식입니다. 테스트에는 선택한 파일만 쓰며 외부 패키지는 설치하지 않습니다. 테스트는 이 PC에서 실행되며 완전히 격리되지 않습니다.</p>
  <button class="primary full" id="launchCode">전송 범위 확인 후 시작</button></details><button class="option" id="getDiagnostics">프로젝트 진단 저장</button></section>`)
  const desk=$('desk'),out=desk.querySelector('output'),info=$('runInfo'),form=$('newWork'),lead=$('codeLead')
+ if(typeof seed==='string'&&seed){
+  form.open=true
+  $('codeGoal').value=seed.slice(0,2500).toWellFormed()
+  const note=put(form,'p',seed.length>2500?'승인안이 2,500자를 넘어 앞부분만 채웠습니다. 원문을 열어 필요한 부분으로 수정하세요.':'승인안을 불러왔어요. 파일과 전송 범위를 확인한 뒤 시작하세요.')
+  $('codeGoal').parentElement.after(note)
+  if(seed.length>2500){
+   const more=put(form,'details','');put(more,'summary','승인안 전체 보기');put(more,'pre',seed);note.after(more)
+  }
+ }
  let root='',previous='',staff=[],timer
  const report=e=>out.textContent=e.message
  const api=d=>localAction('project',d)
@@ -54,6 +63,7 @@ function openProjectDesk(){
   info.replaceChildren();previous=j?.id||''
   form.hidden=['실행 중','승인 대기','복구 확인 필요'].includes(j?.status)
   if(!j){form.open=true;return}
+  if(seed&&form.hidden)put(info,'p','기존 코드 작업을 먼저 마쳐 주세요. 승인안은 개발 기록에서 다시 열 수 있어요.')
   put(info,'strong',j.status+' · '+j.goal)
   put(info,'p',j.root)
   if(j.members){

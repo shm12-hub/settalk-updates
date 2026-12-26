@@ -213,8 +213,9 @@ function add(advanced=-1){
   put(row,'button','초대 취소').onclick=async()=>{try{await api('remove',{id:a.id});await refresh();add()}catch(e){err(e)}}
  }
 }
-function settings(){
- show('설정','<label>사무실 이름<input id="rename" maxlength="20" value="'+esc(state.title)+'"></label><button id="save" class="primary full">저장</button><div id="preferences"></div><details><summary>초대 관리</summary><p>번호 '+esc(state.officeCode)+'</p><button class="option" id="stop">초대 링크 무효화 및 링크 참여자 내보내기</button></details>')
+function settings(section='office'){
+ if(!admin())return
+ show('설정','<div id="settingsTabs"></div><div id="officePrefs"><label>사무실 이름<input id="rename" maxlength="20" value="'+esc(state.title)+'"></label><button id="save" class="primary full">저장</button><div id="preferences"></div><details><summary>초대 관리</summary><p>번호 '+esc(state.officeCode)+'</p><button class="option" id="stop">초대 링크 무효화 및 링크 참여자 내보내기</button></details></div><div id="workPrefs" hidden></div><div id="pcPrefs" hidden></div>')
  const options=$('preferences')
  const motionLabel=put(options,'label','애니메이션 · 사무실과 화면 전환')
  const selector=put(motionLabel,'select','');selector.id='motionMode'
@@ -222,7 +223,37 @@ function settings(){
  selector.value=officeMotion.mode;selector.onchange=()=>officeMotion.set(selector.value)
  const soundOption=put(options,'button',$('sound').title,'option')
  soundOption.onclick=()=>{$('sound').click();soundOption.textContent=$('sound').title}
- if(isDesktopPC)put(options,'button',devMode?'PC 설정 · 백업':'기기 연결 · 백업','option').onclick=personalPanel
+ const tabs=$('settingsTabs'),panels={office:$('officePrefs'),work:$('workPrefs'),pc:$('pcPrefs')}
+ const add=(box,label,fn)=>{const b=put(box,'button',label,'option');b.onclick=fn;return b}
+ const work=panels.work
+ if(canManage)add(work,'사내 · 사무실 · 팀 · 개인 업무지침',()=>secretaryUI.policy())
+ if(isDesktopPC)add(work,'AI 연결 상태',showSubscriptions)
+ if(canManage){
+  const load=fn=>async()=>{
+   try{
+    const data=await localAction('secretary',{op:'view'})
+    if(!work.isConnected||!modal.open)return
+    modal.close();conversations.enter('secretary')
+    secretaryUI.configure(fn,data)
+   }catch(e){err(e)}
+  }
+  add(work,'직원별 자동화',load('individual'))
+  if(isDesktopPC){
+   add(work,'반복 업무',load('repeat'))
+   add(work,'비서실장 · 작성 메모',load('settings'))
+  }
+ }
+ const choose=key=>{
+  for(const [name,panel] of Object.entries(panels))panel.hidden=name!==key
+  for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.key===key))
+  if(key==='pc'&&!panels.pc.childElementCount)personalPanel(panels.pc)
+  modal.scrollTop=0
+ }
+ for(const [key,label] of [['office','일반'],['work','업무 · AI'],['pc','기기 · 업데이트']]){
+  if(key==='pc'&&!isDesktopPC||key==='work'&&!canManage)continue
+  const b=put(tabs,'button',label);b.dataset.key=key;b.onclick=()=>choose(key)
+ }
+ choose([...tabs.children].some(b=>b.dataset.key===section)?section:'office')
  $('save').onclick=async()=>{try{if($('rename').value.trim()){await api('title',{name:$('rename').value.trim()});modal.close();refresh()}}catch(e){err(e)}}
  $('stop').onclick=async()=>{if(confirm('링크 참여자 전원을 내보내고 초대를 종료할까요?')){try{await api('stop');modal.close();refresh()}catch(e){err(e)}}}
 }

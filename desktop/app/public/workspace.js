@@ -70,25 +70,34 @@
    return b
   }
   const go=fn=>()=>{modal.close();fn()}
-  if(!officeMotion.enabled())item('애니메이션 켜기','play',()=>{officeMotion.set('on');modal.close();officeMotion.enter($('room'),0,10)},' 동작 재생')
-  if(canManage)item('사내 업무지침 · 하네스','report',()=>secretaryUI.policy(),' 직원별 지침 공통 원칙 기준')
-  item('직원 관리','users',directory,' 조직원 부서 배치')
-  if(admin())item('팀(방) 추가 · 이름 변경','office',()=>editAreaNames(),' 부서 이름 변경 간판 수정')
-  if(isDesktopPC)item('AI 연결 상태','link',showSubscriptions,' 로그인 연결 확인 출석체크 답장 테스트')
-  if(admin())item('직원 추가','plus',()=>hireStaff(),' AI 연결 초대')
-  item('비서실','desk',go(desk),' 업무 지시 반복')
-  if(canManage)item('개별 자동화','clock',go(async()=>{
+  if(!officeMotion.enabled())item('애니메이션 켜기','play',()=>{officeMotion.set('on');modal.close();officeMotion.enter($('room'),0,10)},' 동작 재생',true)
+  if(canManage)item('사내 업무지침 · 하네스','report',()=>secretaryUI.policy(),' 직원별 지침 공통 원칙 기준',true)
+  item('직원 관리','users',directory,' 조직원 부서 배치',true)
+  if(admin())item('팀(방) 추가 · 이름 변경','office',()=>editAreaNames(),' 부서 이름 변경 간판 수정',true)
+  if(isDesktopPC)item('AI 연결 상태','link',showSubscriptions,' 로그인 연결 확인 출석체크 답장 테스트',true)
+  if(admin())item('직원 추가','plus',()=>hireStaff(),' AI 연결 초대',true)
+  item('비서실','desk',go(desk),' 업무 지시 반복',true)
+  if(canManage)item('직원별 자동화','clock',go(async()=>{
    desk()
    try{const data=await localAction('secretary',{op:'view'});if(!modal.open&&!$('deskPane').hidden)secretaryUI.individual(data)}
    catch(e){err(e)}
-  }),' 오케스트레이션 예약',true)
-  item('업무 보드','board',()=>openBoard(),' 결재')
+  }),' 개별 자동화 오케스트레이션 예약',true)
+  item('업무 보드','board',()=>openBoard(),' 결재',true)
   if($('companyBtn')&&!$('companyBtn').hidden)item('출퇴근 · 회사 관리','clock',go(()=>$('companyBtn').click()),' 출근 퇴근')
-  item('업무 보고함','report',go(()=>$('reportTab').click()))
+  item('업무 보고함','report',go(()=>$('reportTab').click()),' 처리할 업무',true)
   if(!admin())item($('sound').title,'sound',go(()=>$('sound').click()))
-  if(admin()||isDesktopPC)item('설정','settings',admin()?settings:personalPanel,' 알림 사무실 이름')
-  if(isDesktopPC)item(devMode?'PC 설정':'기기 연결 · 백업','link',personalPanel,' 백업 연결 동기화 사진 종료',true)
-  if(isDesktopPC){const update=item('업데이트 및 재시작','update',()=>applyUpdate(update),' 버전')}
+  if(canManage)item('업무 현황','desk',go(async()=>{
+   try{
+    desk()
+    const data=await localAction('secretary',{op:'view'})
+    if(!modal.open&&!$('deskPane').hidden)secretaryUI.configure('list',data)
+   }catch(e){err(e)}
+  }),' 확인 필요 결재 진행 중')
+  if(admin())item('설정','settings',()=>settings(),' 알림 사무실 이름 화면')
+  if(devMode)item('개발 프로젝트','board',()=>openHuddle(),' 프로젝트 검수 승인',true)
+  if(canManage)item('업무 · AI 설정','settings',()=>settings('work'),' 반복 비서실장 자동화',true)
+  if(isDesktopPC)item('기기 · 업데이트','link',()=>settings('pc'),' PC 설정 백업 연결 동기화 사진 모바일 재시작 버전',true)
+
   if(isDesktopPC)item('셋톡 완전히 종료','close',quitSetTalk,' 백그라운드 종료 끄기')
   item('전체 채팅','chat',go(()=>conversations.enter('')),' 팀 대화',true)
   item('새 채팅방','plus',go(()=>conversations.newRoom()),' 그룹',true)

@@ -217,6 +217,11 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  }
  const recovering=Promise.all([...offices.values()].map(c=>recoverOffice(c.dev.DB,c.devUid).catch(()=>{c.unavailable=true;health.record('desk')})))
  const listOffices=()=>[...offices.values()].map(c=>({id:c.id,title:c.dev.DB.prepare("SELECT json_extract(data,'$.title') AS title FROM offices LIMIT 1").bind().first()?.title}))
+ main.mobileSpaces=async()=>{
+  await recovering
+  return new Map([['main',{store:main,uid,desk,scope:0}],...contexts().filter(c=>c.dev&&!c.unavailable)
+   .map(c=>[c.id||'development',{store:c.dev,uid:c.devUid,desk:c.desk,scope:1}])])
+ }
  main.reportOffices=async()=>{
   await recovering
   const result=[],warnings=[]
@@ -298,7 +303,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    const env=isDev?dev:main
    if(p.startsWith('/local/')){
     if(managed&&!['/local/secretary','/local/room-feed'].includes(p))return json({},403)
-    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
+    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
     if(!admin||req.method!=='POST')return json({},403)
     if(p==='/local/health'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
@@ -379,17 +384,17 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     if(p==='/local/project')return isDev&&req.headers.origin===base?json(await projects(JSON.parse(body))):json({},403)
     if(p==='/local/publish'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
-     if(env.publishing)throw Error('이미 배포 중입니다.')
-     env.publishing=true
+     if(main.publishing)throw Error('이미 배포 중입니다.')
+     main.publishing=true
      try{
       await command(process.execPath,['publish.mjs',JSON.parse(body).media===true?'images':'basic'])
-      return json(await env.sync({op:'status'}))
-     }finally{env.publishing=false}
+      return json(await main.sync({op:'status'}))
+     }finally{main.publishing=false}
     }
     if(p==='/local/sync'){
      const d=JSON.parse(body)
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
-     return json(await env.sync(d))
+     return json(await main.sync(d))
     }
     if(p==='/local/restart-update'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
@@ -455,7 +460,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     }
     if(p==='/local/revoke'&&env.gateway)return json(env.gateway.revoke())
     if(p==='/local/transfer'){
-     if((await env.sync({op:'status'})).connected)throw Error('먼저 노트북 · 모바일 동기화에서 이 노트북 연결을 해제하세요.')
+     if((await main.sync({op:'status'})).connected)throw Error('먼저 노트북 · 모바일 동기화에서 이 노트북 연결을 해제하세요.')
      return json(env.transfer())
     }
     if(p==='/local/approved'){

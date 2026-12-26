@@ -34,3 +34,6 @@ nav button:nth-child(4){order:-2}nav button:nth-child(5){order:-1}
 .reportList [open] summary{margin-bottom:12px;border-bottom:1px solid #d9e4f1;padding-bottom:10px}
 .reportList strong{margin-top:14px}.reportList pre{margin:5px 0 18px;font-size:15px;line-height:1.7}
 @media(max-width:420px){nav{gap:1px}nav button{font-size:clamp(11px,3.3vw,13px);padding-inline:0;letter-spacing:-.5px}}
+.officePicker{width:100%;margin:10px 0;font-weight:650;color:#164991}.reportList button{margin:4px 8px 4px 0}.roomTitle b{flex:1;overflow-wrap:anywhere}.roomTitle button{flex-shrink:0}
+.officePicker,.roomTitle,.messages{grid-column:1/-1}.roomTitle button{font-size:14px;padding:10px}.officePicker~.messages{height:clamp(190px,calc(100dvh - 390px),780px)}
+.projectOptions{grid-column:1/-1;padding:8px 14px;background:#fff;border-top:1px solid #e6ebf1}.projectOptions summary{font-size:14px;color:#245b9c}.projectOptions textarea{min-height:80px}

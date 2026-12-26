@@ -68,11 +68,11 @@ async function localAction(op,data={}){
  if(!r.ok)throw Error(v.error||'실행 파일로 다시 열어 주세요.')
  return v
 }
-function personalPanel(){
+function personalPanel(panel){
+ if(!panel?.append||panel!==$('pcPrefs'))return settings('pc')
  const empty=!state.team.length&&!state.log.length&&!state.pilot&&!state.history.length&&!state.cards.length&&!state.notes.length&&!state.reports?.length&&!state.huddle?.messages?.length&&!state.pending?.length
 
- show(devMode?'PC 설정 · 백업':'기기 연결 · 백업','<div id="personal"></div>')
- const panel=$('personal')
+ const top=put(panel,'div','');top.id='personal'
  if(!devMode)put(panel,'button','에이전트 사진 직접 받기','option').onclick=profilePanel
  put(panel,'strong',state.title+' · 직원 '+state.team.length+'명')
  put(panel,'p','이 PC에 자동 저장됩니다. 창을 닫아도 직원은 계속 실행됩니다.')
@@ -92,7 +92,9 @@ function personalPanel(){
   put(panel,'small','저장된 대화와 문서가 포함됩니다. 로그인 키와 별도 업로드한 이미지는 제외됩니다.')
  }
  if(devMode){
-  updatePanel(panel)
+  mobilePanel(top)
+  updatePanel(top)
+  put(panel,'button','셋톡 완전히 종료','option').onclick=quitSetTalk
   put(panel,'p','기록은 이 PC에 저장돼요.')
   if(empty&&!state.development&&!state.devHistory?.length){
    const file=put(panel,'input','');file.type='file';file.accept='.json';file.hidden=true
@@ -114,57 +116,7 @@ function personalPanel(){
    }catch(e){err(e)}
   }
  }
- const cloud=put(panel,'details','')
- put(cloud,'summary','노트북 · 모바일 동기화')
- const status=put(cloud,'p','상태 확인 중')
- const form=put(cloud,'form','')
- put(form,'p','이 노트북에서만 연결하세요. 직원 정보, 최근 대화, 검수 결과와 원고가 본인 Supabase에 저장됩니다. 원본 파일과 AI 로그인 정보는 이 PC에 남아요.')
- const email=put(form,'input','','packet');email.type='email';email.placeholder='이메일';email.required=true;email.autocomplete='username'
- const pass=put(form,'input','','packet');pass.type='password';pass.placeholder='셋톡 전용 비밀번호';pass.required=true;pass.autocomplete='current-password'
- const submit=put(form,'button','로그인하고 동기화','primary full')
- const signup=put(form,'button','처음이라면 계정 만들기','option');signup.type='button'
- const deploy=put(cloud,'button','모바일 주소 만들기','primary full');deploy.hidden=true
- const reports=put(cloud,'button','전체 업무 보고 동기화 켜기','option');reports.hidden=true
- reports.onclick=()=>{
-  const on=reports.dataset.on==='1'
-  if(confirm(on?'다음 정상 동기화 때 모바일 보고함에서 보고서를 지울까요? PC 기록은 유지됩니다.':'모든 사무실의 업무 보고 본문, 검토 기록과 팀 답변을 현재 연결된 본인 Supabase 계정에 저장할까요? 새 사무실도 포함돼요.'))act(on?'reports-off':'reports-on')
- }
- const extra=put(cloud,'details','');extra.hidden=true
- put(extra,'summary','선택 사항 · 인스타 이미지 공유')
- put(extra,'p','Cloudflare R2를 활성화한 계정에서만 사용하세요. 업로드된 카드 이미지가 비공개 버킷에 복사됩니다. 사용량에 따라 비용이 발생할 수 있어요.')
- const media=put(extra,'button','R2 연결 및 배포','option')
- async function publish(images){
-  if(!confirm('Cloudflare에 로그인하여 모바일 웹 화면을 배포합니다. 로그인 화면은 공개되고 사무실 기록은 본인만 볼 수 있어요.'+(images?' 개인 R2 버킷에 카드 이미지도 저장합니다.':'')))return
-  deploy.disabled=media.disabled=true
-  status.textContent='Cloudflare 로그인 후 실행 창의 안내를 확인하세요.'
-  try{await localAction('publish',{media:images});await act('status')}
-  catch(e){status.textContent='배포를 완료하지 못했어요. PC 실행 창의 Cloudflare 안내를 확인하세요.'}
-  finally{deploy.disabled=media.disabled=false}
- }
- deploy.onclick=()=>publish(false);media.onclick=()=>publish(true)
- const resume=put(cloud,'button','이 PC에서 동기화 재개','option');resume.hidden=true
- resume.onclick=()=>{if(confirm('다른 PC에서 셋톡을 종료했나요? 이 PC의 기록으로 모바일 표시 내용을 갱신합니다.'))act('resume')}
- const off=put(cloud,'button','이 노트북 연결 해제','option');off.hidden=true
- async function act(op){
-  reports.disabled=submit.disabled=signup.disabled=true
-  try{
-   const v=await localAction('sync',op==='login'||op==='signup'?{op,email:email.value,password:pass.value}:{op})
-   reports.hidden=!v.connected;reports.dataset.on=v.reports?'1':'0'
-   reports.textContent=v.reports?'전체 업무 보고 동기화 끄기':'전체 업무 보고 동기화 켜기'
-   resume.hidden=!v.connected||!v.paused
-   deploy.hidden=!v.connected;deploy.textContent=v.url?'모바일 화면 업데이트':'모바일 주소 만들기';extra.hidden=!v.connected
-   if(v.url&&!cloud.querySelector('a')){
-    const a=put(cloud,'a',v.url);a.href=v.url;a.target='_blank';a.rel='noopener'
-    put(cloud,'button','모바일 주소 복사','option').onclick=()=>navigator.clipboard.writeText(v.url)
-   }
-   form.hidden=!!v.connected||!!v.needsClear;off.hidden=!v.connected&&!v.needsClear;status.textContent=v.status
-  }catch(e){status.textContent=e.message}
-  finally{pass.value='';reports.disabled=submit.disabled=signup.disabled=false}
- }
- form.onsubmit=e=>{e.preventDefault();act('login')}
- signup.onclick=()=>{if(form.reportValidity())act('signup')}
- off.onclick=()=>act('off')
- act('status')
+ const cloud=mobilePanel(top)
  const connect=put(cloud,'button','Tailscale로 전체 화면 연결','option')
  connect.onclick=()=>{
   show('내 기기 연결','<div id="mobileSetup"></div>')
@@ -215,11 +167,11 @@ function personalPanel(){
  }
  health.ontoggle=()=>{if(health.open)checkHealth()}
  put(health,'button','저장소 · 화면 파일 점검','option').onclick=()=>checkHealth(true)
- updatePanel(panel)
+ updatePanel(top)
  put(panel,'button','셋톡 완전히 종료','option').onclick=quitSetTalk
 }
 async function quitSetTalk(){
- if(!confirm('창만 닫으면 셋톡이 백그라운드에서 계속 실행됩니다. 두 사무실의 직원과 자동 업무를 중단하고 완전히 종료할까요?'))return
+ if(!confirm('창만 닫으면 셋톡이 백그라운드에서 계속 실행됩니다. 모든 사무실의 직원과 자동 업무를 중단하고 완전히 종료할까요?'))return
  try{
   await localAction('quit')
   document.body.textContent='셋톡을 종료하고 있어요. 이 창을 닫아 주세요.'
@@ -243,4 +195,66 @@ function profilePanel(){
  }
  stop.onclick=async()=>{try{paint(await localAction('profiles',{op:'disconnect'}));link.hidden=true}catch(e){note.textContent=e.message}}
  const timer=setInterval(()=>{if(!box.isConnected||!modal.open){clearInterval(timer);return}localAction('profiles',{op:'status'}).then(s=>{if(s.connected){paint(s);link.hidden=true;refresh()}}).catch(()=>{})},2000)
+}
+
+function mobilePanel(panel){
+ const cloud=put(panel,'details','')
+ put(cloud,'summary','노트북 · 모바일 동기화')
+ const status=put(cloud,'p','상태 확인 중')
+ const form=put(cloud,'form','')
+ put(form,'p','이 노트북에서만 연결하세요. 직원 정보, 최근 대화, 검수 결과와 원고가 본인 Supabase에 저장됩니다. 원본 파일과 AI 로그인 정보는 이 PC에 남아요.')
+ const email=put(form,'input','','packet');email.type='email';email.placeholder='이메일';email.required=true;email.autocomplete='username'
+ const pass=put(form,'input','','packet');pass.type='password';pass.placeholder='셋톡 전용 비밀번호';pass.required=true;pass.autocomplete='current-password'
+ const submit=put(form,'button','로그인하고 동기화','primary full')
+ const signup=put(form,'button','처음이라면 계정 만들기','option');signup.type='button'
+ const deploy=put(cloud,'button','모바일 주소 만들기','primary full');deploy.hidden=true
+ const mobile=put(cloud,'button','모바일 업무 지시 · 결재 켜기','option');mobile.hidden=true
+ mobile.onclick=()=>{
+  const on=mobile.dataset.on==='1'
+  if(confirm(on?'모바일 추가 사무실 대화와 결재를 끌까요? 전체 보고 조회는 유지됩니다.':'현재와 앞으로 추가되는 모든 사무실의 직원, 최근 대화, 전체 보고서를 본인 Supabase에 동기화합니다. 로그인한 기기에서 AI 업무 지시와 프로젝트 결재를 허용할까요? AI 사용량이 차감될 수 있어요.'))act(on?'mobile-off':'mobile-on')
+ }
+ const reports=put(cloud,'button','전체 업무 보고 동기화 켜기','option');reports.hidden=true
+ reports.onclick=()=>{
+  const on=reports.dataset.on==='1'
+  if(confirm(on?'다음 정상 동기화 때 모바일 업무 지시·결재를 끄고 모바일 보고함에서 보고서를 지울까요? PC 기록은 유지됩니다.':'모든 사무실의 업무 보고 본문, 검토 기록과 팀 답변을 현재 연결된 본인 Supabase 계정에 저장할까요? 새 사무실도 포함돼요.'))act(on?'reports-off':'reports-on')
+ }
+ const extra=put(cloud,'details','');extra.hidden=true
+ put(extra,'summary','선택 사항 · 인스타 이미지 공유')
+ put(extra,'p','Cloudflare R2를 활성화한 계정에서만 사용하세요. 업로드된 카드 이미지가 비공개 버킷에 복사됩니다. 사용량에 따라 비용이 발생할 수 있어요.')
+ const media=put(extra,'button','R2 연결 및 배포','option')
+ async function publish(images){
+  if(!confirm('Cloudflare에 로그인하여 모바일 웹 화면을 배포합니다. 로그인 화면은 공개되고 사무실 기록은 본인만 볼 수 있어요.'+(images?' 개인 R2 버킷에 카드 이미지도 저장합니다.':'')))return
+  deploy.disabled=media.disabled=true
+  status.textContent='Cloudflare 로그인 후 실행 창의 안내를 확인하세요.'
+  try{await localAction('publish',{media:images});await act('status')}
+  catch(e){status.textContent='배포를 완료하지 못했어요. PC 실행 창의 Cloudflare 안내를 확인하세요.'}
+  finally{deploy.disabled=media.disabled=false}
+ }
+ deploy.onclick=()=>publish(false);media.onclick=()=>publish(true)
+ const resume=put(cloud,'button','이 PC에서 동기화 재개','option');resume.hidden=true
+ resume.onclick=()=>{if(confirm('다른 PC에서 셋톡을 종료했나요? 이 PC의 기록으로 모바일 표시 내용을 갱신합니다.'))act('resume')}
+ const off=put(cloud,'button','이 노트북 연결 해제','option');off.hidden=true
+ async function act(op){
+  mobile.disabled=reports.disabled=submit.disabled=signup.disabled=true
+  try{
+   const v=await localAction('sync',op==='login'||op==='signup'?{op,email:email.value,password:pass.value}:{op})
+   mobile.hidden=!v.connected;mobile.dataset.on=v.mobile?'1':'0'
+   mobile.textContent=v.mobile?'모바일 업무 지시 · 결재 끄기':'모바일 업무 지시 · 결재 켜기'
+   reports.hidden=!v.connected;reports.dataset.on=v.reports?'1':'0'
+   reports.textContent=v.reports?'전체 업무 보고 동기화 끄기':'전체 업무 보고 동기화 켜기'
+   resume.hidden=!v.connected||!v.paused
+   deploy.hidden=!v.connected;deploy.textContent=v.url?'모바일 화면 업데이트':'모바일 주소 만들기';extra.hidden=!v.connected
+   if(v.url&&!cloud.querySelector('a')){
+    const a=put(cloud,'a',v.url);a.href=v.url;a.target='_blank';a.rel='noopener'
+    put(cloud,'button','모바일 주소 복사','option').onclick=()=>navigator.clipboard.writeText(v.url)
+   }
+   form.hidden=!!v.connected||!!v.needsClear;off.hidden=!v.connected&&!v.needsClear;status.textContent=v.status
+  }catch(e){status.textContent=e.message}
+  finally{pass.value='';mobile.disabled=reports.disabled=submit.disabled=signup.disabled=false}
+ }
+ form.onsubmit=e=>{e.preventDefault();act('login')}
+ signup.onclick=()=>{if(form.reportValidity())act('signup')}
+ off.onclick=()=>act('off')
+ act('status')
+ return cloud
 }

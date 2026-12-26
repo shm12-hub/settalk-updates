@@ -16,9 +16,9 @@ function send(s,p,t){
   t.type==='plan'?'개발 총괄입니다. 아래 명단에서 적합한 직원 1~3명을 골라 서로 독립적인 일을 배분하세요. 코드 작성자를 포함하세요.':
   t.type==='review'?'개발 총괄입니다. 모든 결과를 검토하세요. 수정이 꼭 필요하면 한 번만 재배정하세요. 충분하면 최종 코드와 검토 결과, 미확인 사항을 일반 문장으로 답하세요.':
   '최종 검토입니다. 수정 결과를 취합해 최종 코드와 적용 방법, 남은 문제와 테스트할 항목을 보고하세요. 재배정할 수 없습니다.'
- let body=role
+ let body=role+(t.type==='final'&&t.order?'\n수정 지시 · '+t.order:'')
  if(['plan','review'].includes(t.type)){
-  const others=s.team.filter(b=>b.kind==='guest'&&b.worker&&b.id!==a.id)
+  const others=s.team.filter(b=>b.kind==='guest'&&b.worker&&b.id!==a.id&&b.id!==p.auditor)
   const roster=others.length?others:[a]
   t.roster=roster.map(b=>b.id)
   const cmd=t.type==='plan'?'/배정':'/수정'

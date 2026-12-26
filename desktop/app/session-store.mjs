@@ -21,7 +21,7 @@ function dpapi(input,operation){
 }
 function validate(s){
  if(!s||!['access','refresh','owner','device'].every(k=>typeof s[k]==='string'&&s[k])||!Number.isFinite(s.expires))throw Error('로그인 정보를 다시 확인하세요.')
- return {access:s.access,refresh:s.refresh,owner:s.owner,device:s.device,expires:s.expires,...(s.reports===true?{reports:true}:{})}
+ return {access:s.access,refresh:s.refresh,owner:s.owner,device:s.device,expires:s.expires,...(/^[a-f0-9-]{36}$/.test(s.mobileGrant)?{mobileGrant:s.mobileGrant}:{}),...(s.reports===true?{reports:true}:{})}
 }
 export function sessionStore(home,protect=dpapi){
  const file=path.join(home,'sync.json'),tmp=file+'.tmp'

@@ -578,13 +578,14 @@ export async function office(DB,uid,path,d){
   const result=dispatch(s,path,d,actor,room,keyHash,guest?null:DB.pcModels)
   const policy=desk?.policy?.()||{}
   if(actor&&!s.off&&(path==='chat-start'||path==='state')){
-   const prefix=instructions(policy,s.org?.[actor.id]?.guide,false,{officeGuide:s.officeGuide,roomGuide:s.roomGuides?.[floorOf(actor)]})
-   if(prefix){
-    const v=result.value
-    if(path==='chat-start'&&v.text)v.text=prefix+v.text
-    if(v.task?.canAct)v.task.task=prefix+(v.task.task||v.task.goal)
-    if(v.questions)v.questions=v.questions.map(q=>({...q,text:prefix+q.text}))
+   const prefix=id=>{
+    const audit=!!id&&s.huddle?.some(m=>m.audit&&m.to===actor.id&&m.id===id)
+    return instructions(policy,audit?'':s.org?.[actor.id]?.guide,audit,{officeGuide:s.officeGuide,roomGuide:s.roomGuides?.[floorOf(actor)]})
    }
+   const v=result.value
+   if(path==='chat-start'&&v.text)v.text=prefix(d.id)+v.text
+   if(v.task?.canAct)v.task.task=prefix()+(v.task.task||v.task.goal)
+   if(v.questions)v.questions=v.questions.map(q=>({...q,text:prefix(q.id)+q.text}))
   }
   const value=result.value,write=(result.write&&advance(s))||result.write||moved||migrated
   if(before&&write){

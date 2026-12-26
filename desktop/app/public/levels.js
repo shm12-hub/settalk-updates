@@ -117,7 +117,7 @@ function levelsView(){
  bar.firstChild.title=active?p.title:'프로젝트와 직원 간 대화'
  if(devMode&&!state.off){
   const task=state.development
-  bar.firstChild.textContent=!task?'개발실 열기':task.status==='진행 중'?task.steps[task.index].label+(task.lead?' 중':' '+(task.index+1)+'/4'):task.status
+  bar.firstChild.textContent=!task?'개발실 열기':task.status==='진행 중'?task.steps[task.index].label+(task.lead||task.index>=4?' 중':' '+(task.index+1)+'/4'):task.status
   bar.firstChild.title='개발 업무와 직원 간 대화'
  }
  const n=state.cards.filter(c=>c.stage==='approve').length

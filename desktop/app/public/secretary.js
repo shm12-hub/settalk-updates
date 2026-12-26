@@ -397,6 +397,7 @@ const secretaryUI=(()=>{
    }
    const peers=toggle('같은 사무실 동료에게 질문 허용',r?.peers)
    const review=toggle('독립 검토와 반려 시 자동 수정',r?.review)
+   const approval=toggle('결과마다 대표 승인 후 다음 회차 진행',r?.approval)
    const enabled=toggle('자동 실행 켜기',r?.enabled)
    const continuous=toggle('상시 자율 · 완료 직후 다음 업무 시작',r?.continuous)
    el(box,'small','상시 모드는 주기와 총 실행 횟수 제한 없이 반복해요. 검토에 별도 PC 직원이 필요해요. 오류나 반려 3회 후에는 확인을 기다려요. PC와 셋톡을 켜 두세요.')
@@ -443,6 +444,8 @@ const secretaryUI=(()=>{
    function syncMode(){
     if(continuous.checked)enabled.checked=true
     interval.disabled=continuous.checked;enabled.disabled=continuous.checked
+    approval.disabled=!!post?.checked
+    if(approval.disabled)approval.checked=false
     review.disabled=continuous.checked||!!post?.checked
     if(review.disabled)review.checked=true
    }
@@ -450,7 +453,7 @@ const secretaryUI=(()=>{
    const save=()=>{
     if(continuous.checked&&!confirm('중지할 때까지 다음 업무를 계속 실행하며 구독 사용량이 발생해요. 켤까요?'))return
     if(post?.checked&&!confirm('@'+account.name+'에 검토 통과 후 추가 승인 없이 사진과 캡션을 게시할까요?'))return
-    run({...ref,op:'individual-save',planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,review:review.checked,reference:reference?.value,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
+    run({...ref,op:'individual-save',planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,approval:approval.checked,review:review.checked,reference:reference?.value,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
    }
    button(box,'설정 저장',save,'primary full')
    if(r){
@@ -465,16 +468,10 @@ const secretaryUI=(()=>{
   $('roomThread').after(pane)
   const head=el(pane,'div','','deskRow')
   el(head,'strong','비서실').id='deskHead'
-  button(head,'업무 목록',list)
-  if(canManage)button(head,'개별 자동화',()=>individual(),'deskDirect').title='개별 오케스트레이션'
-  if(canManage)button(head,'업무지침',()=>policy()).id='deskPolicy'
-  button(head,'관리',()=>{
-   show('비서실 관리','<div id="deskManage"></div>')
-   const box=$('deskManage')
-   button(box,'사장실 전달 내역',reports,'option')
-   if(isDesktopPC)button(box,'반복 업무',()=>repeat(),'option')
-   if(isDesktopPC)button(box,'비서실장 · 작성 메모',settings,'option')
-  })
+  button(head,'업무 현황',list).id='deskIndex'
+  if(canManage)button(head,'직원별 자동화',()=>individual(),'deskDirect').title='개별 오케스트레이션'
+  if(canManage)button(head,'업무 설정',()=>window.settings('work'))
+
   const feed=el(pane,'div');feed.id='deskFeed';feed.setAttribute('aria-live','polite')
   const foot=el(pane,'div','','deskFoot')
   const picked=button(foot,'',()=>manage());picked.id='deskSelected';picked.hidden=true
@@ -518,14 +515,36 @@ const secretaryUI=(()=>{
   area.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();submit()}}
   button(compose,'지시',submit,'primary')
  }
+ const category=j=>j.closed?'종료':j.status==='결과 확인'?'결재 대기':j.pause||j.tasks.some(t=>t.problem||/필요|접속 대기|출근 대기/.test(t.wait))?'확인 필요':'진행 중'
+ const rank=j=>['확인 필요','결재 대기','진행 중','종료'].indexOf(category(j))
  function list(){
-  show('비서실 업무','<div id="deskList"></div>')
-  el($('deskList'),'small','진행 중인 지시와 최근 기록 · 최대 35건')
-  if(!current?.jobs.length)el($('deskList'),'p','아직 지시한 업무가 없어요.')
-  for(const j of current.jobs){
-   const b=button($('deskList'),'',()=>{selected=j.id;last='';modal.close();paint(true,current)},'roomRow')
-   el(b,'strong',(j.individual?j.ownerName+' · ':'')+j.goal.slice(0,64));el(b,'small',j.status+' · '+new Date(j.at).toLocaleString('ko-KR'))
+  show('업무 현황','<div id="deskList"></div>')
+  const box=$('deskList')
+  const search=el(box,'input');search.type='search';search.placeholder='업무, 담당자, 사무실 검색'
+  const bar=el(box,'div','','jobFilters'),rows=el(box,'div')
+  const filters=['전체','확인 필요','결재 대기','진행 중','종료']
+  let selectedFilter='전체'
+  const paintList=()=>{
+   const jobs=current.jobs.filter(j=>[j.goal,j.ownerName,...j.spaces.map(i=>current.people[i].name),...j.tasks.flatMap(t=>[t.goal,t.call?.name,t.problem,t.wait,...t.history.map(h=>h.name)])].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()))
+   rows.replaceChildren()
+   for(const [i,b] of [...bar.children].entries()){
+    const f=filters[i]
+    b.textContent=f+' '+jobs.filter(j=>!i||category(j)===f).length
+    b.setAttribute('aria-pressed',String(f===selectedFilter))
+   }
+   for(const j of jobs.sort((a,b)=>rank(a)-rank(b)||Number(!!b.high)-Number(!!a.high)||b.at-a.at)){
+    if(selectedFilter!=='전체'&&category(j)!==selectedFilter)continue
+    const b=button(rows,'',()=>{selected=j.id;last='';modal.close();paint(true,current)},'roomRow')
+    const t=j.tasks.find(t=>t.problem)||j.tasks.find(t=>t.wait)||j.tasks.find(t=>t.call)
+    el(b,'strong',(j.high?'긴급 · ':'')+j.goal.slice(0,70))
+    el(b,'small',j.spaces.map(i=>current.people[i].name).join(' · ')+' · '+j.status+' · '+j.tasks.filter(t=>t.phase===5).length+'/'+j.tasks.length+' 완료')
+    if(t&&!j.closed)el(b,'small',t.problem||t.wait||t.call?.name)
+   }
+   if(!rows.childElementCount)el(rows,'p','표시할 업무가 없어요.')
   }
+  for(const f of filters)button(bar,f,()=>{selectedFilter=f;paintList()})
+  search.oninput=paintList;paintList()
+  el(box,'small','진행 중인 업무와 최근 기록 최대 35건')
  }
  function modify(j,i,op){
   const t=j.tasks[i]
@@ -565,13 +584,13 @@ const secretaryUI=(()=>{
   const linked=j.analysis&&current.jobs.filter(x=>!x.closed&&x.parent===j.id)
   if(linked?.length)el(card,'small','후속 업무 '+linked.length+'건 진행 중 · 원본을 수정하거나 중지하려면 후속 업무를 먼저 확정하거나 중지하세요.')
   if(j.individual&&!j.closed&&current.individual?.some(r=>r.lastJob===j.id&&r.hold)){
-   el(card,'p','예약 보류 · 문제 단계를 재시도하거나 일시 정지를 해제하면 예약이 재개됩니다.','deskWarn')
+   el(card,'p',j.approval&&j.status==='결과 확인'?'대표가 결과를 확정하면 다음 회차가 진행돼요.':'예약 보류 · 문제 단계를 재시도하거나 일시 정지를 해제하면 예약이 재개됩니다.','deskWarn')
    if(isDesktopPC&&!j.post&&!j.pause&&!j.tasks.some(t=>t.call)&&j.tasks.some(t=>t.problem))
     button(card,'이번 회차 건너뛰기',()=>{if(confirm('현재 회차만 종료하고 설정한 간격 뒤 다음 회차를 시작할까요?'))act('skip-run')},'option')
   }
   if(!j.closed){
    const actions=el(card,'div','','deskRow')
-   if(j.status==='결과 확인')button(actions,'결과 확정',()=>act('accept'),'primary')
+   if(j.status==='결과 확인')button(actions,'결과 확정',()=>{if(!j.approval||confirm('결과를 확정하고 설정된 일정에 따라 다음 회차를 진행할까요?'))act('accept')},'primary')
    else{
     button(actions,j.pause?'재개':'일시 정지',()=>act('pause'))
     button(actions,j.high?'긴급 해제':'긴급',()=>act('priority'))
@@ -617,7 +636,9 @@ const secretaryUI=(()=>{
   $('deskPane').inert=false
   if($('deskNotice').textContent==='비서실 연결 중…'||data.error)$('deskNotice').textContent=data.error||''
   current=data
-  const j=data.jobs.find(j=>j.id===selected)||data.jobs[0]
+  const needs=data.jobs.filter(j=>rank(j)<2).length
+  $('deskIndex').textContent=needs?'업무 현황 · '+needs+'건 확인':'업무 현황'
+  const j=data.jobs.find(j=>j.id===selected)||[...data.jobs].sort((a,b)=>rank(a)-rank(b))[0]
   const stamp=[j?.id,j?.rev,...data.jobs.filter(x=>x.parent===j?.id&&!x.closed).map(x=>x.id),...data.people.map(p=>p.name),data.chief,...(data.chiefs||[]),...data.people.flatMap(p=>p.staff.map(a=>a.id+a.name))].join('|')
   if(stamp===last)return
   const feed=$('deskFeed'),same=selected===j?.id,pos=same?feed.scrollTop:0
@@ -639,5 +660,11 @@ const secretaryUI=(()=>{
   if(feed.dataset.selection!==(selected||''))officeMotion.enter(feed,16,0)
   feed.dataset.selection=selected||''
  }
- return {paint,individual,policy,brief,memories,select(id){selected=id;last=''}}
+ return {paint,individual,policy,brief,memories,configure(key,data){
+  paint(true,data)
+  if(key==='list')list()
+  if(key==='individual')individual(data)
+  if(key==='repeat'&&isDesktopPC)repeat(data)
+  if(key==='settings'&&isDesktopPC)settings()
+ },select(id){selected=id;last=''}}
 })()
