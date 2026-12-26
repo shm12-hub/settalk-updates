@@ -57,7 +57,7 @@ async function send(kind,body,btn){
  sessionStorage.setItem(token,id)
   await api('st_commands',{id,kind,body},'POST',{Prefer:'return=minimal'})
   sessionStorage.removeItem(token);say('요청을 저장했어요. 노트북이 연결되면 전달됩니다.')
-  if(kind==='ask'&&msg.value.trim()===body.text&&who.value===body.to&&(current===body.to||tabs.length!==4))msg.value=''
+  if(kind==='ask'&&msg.value.trim()===body.text&&who.value===body.to&&(current===body.to||tabs.length<4))msg.value=''
   if(kind==='ask'&&drafts.get(body.to)?.trim()===body.text)drafts.delete(body.to)
   if(kind!=='ask'||tab===3){commands.unshift({kind,body,created:new Date().toISOString()});paint()}
   await refresh()
@@ -79,7 +79,7 @@ form.onsubmit=e=>{
 const tabs=[...document.querySelectorAll('nav button')]
 const drafts=new Map()
 let current=''
-if(tabs.length===4)tab=3
+if(tabs.length>=4)tab=3
 function navigate(i,id=''){
  if(current)drafts.set(current,msg.value)
  tab=i;current=id;msg.value=drafts.get(id)||''
@@ -127,6 +127,74 @@ function chatRooms(staff,room,talk){
  log.scrollTop=log.scrollHeight
 }
 tabs.forEach((b,i)=>b.onclick=()=>navigate(i))
+const filters={office:'',kind:'',query:'',urgent:false,opened:new Set()}
+function showInbox(inbox){
+ const panel=card('업무 보고')
+ if(!inbox){
+  el(panel,'p','PC의 기기 연결 · 백업 → 노트북 · 모바일 동기화에서 전체 업무 보고 동기화를 켜 주세요. 동기화가 끝나면 여기에 표시돼요.')
+  return
+ }
+ for(const warning of inbox.warnings||[])el(panel,'p',warning)
+ const list=inbox.offices.flatMap(o=>o.rows.map(r=>({...r,office:o.id,label:o.title})))
+ list.sort((a,b)=>Number(b.urgent)-Number(a.urgent)||b.at-a.at)
+ const controls=el(panel,'div','','reportFilters')
+ const results=el(view,'div','','reportList')
+ function select(key,label,options){
+  const field=el(controls,'select')
+  field.setAttribute('aria-label',label)
+  field.add(new Option(label,''))
+  for(const [id,name] of options)field.add(new Option(name,id))
+  if(!options.some(([id])=>id===filters[key]))filters[key]=''
+  field.value=filters[key]
+  field.onchange=()=>{filters[key]=field.value;render()}
+ }
+ select('office','전체 사무실',inbox.offices.map(o=>[o.id,o.title]))
+ select('kind','모든 유형',[...new Set(list.map(r=>r.kind))].map(v=>[v,v]))
+ const search=el(panel,'input')
+ search.type='search';search.placeholder='제목, 담당자, 본문 검색'
+ search.setAttribute('aria-label','보고서 검색')
+ search.value=filters.query
+ search.oninput=()=>{filters.query=search.value;render()}
+ const bar=el(panel,'div','','reportBar')
+ const urgent=el(bar,'button'),count=el(bar,'small')
+ urgent.onclick=()=>{filters.urgent=!filters.urgent;render()}
+ function render(){
+  results.replaceChildren()
+  const q=filters.query.trim().toLowerCase()
+  const matches=list.filter(r=>(!filters.office||filters.office===r.office)&&(!filters.kind||filters.kind===r.kind)&&
+   (!q||[r.title,r.author,r.status,r.via,...r.parts.flat()].join(' ').toLowerCase().includes(q)))
+  const visible=filters.urgent?matches.filter(r=>r.urgent):matches
+  urgent.textContent='확인 필요 '+matches.filter(r=>r.urgent).length+'건'
+  urgent.setAttribute('aria-pressed',String(filters.urgent))
+  count.textContent=visible.length+'건 표시'
+  if(!visible.length)el(results,'p',list.length?'조건에 맞는 보고가 없어요.':'아직 도착한 업무 보고가 없어요.')
+  for(const r of visible){
+   const key=r.office+'/'+r.key
+   const entry=el(results,'details','','card')
+   const title=el(entry,'summary')
+   el(title,'small',r.label+' · '+r.kind)
+   el(title,'b',r.title)
+   el(title,'span',r.status,r.urgent?'needs':'')
+   el(title,'small',[r.author,r.at&&date(r.at)].filter(Boolean).join(' · '))
+   const content=el(entry,'div')
+   function expand(){
+    if(!entry.open){filters.opened.delete(key);return}
+    filters.opened.add(key)
+    if(content.childElementCount)return
+    if(r.via)el(content,'small',r.via+' 접수 → 사장실 전달')
+    if(!r.parts.length)el(content,'p','아직 제출된 결과가 없어요.')
+    for(const [label,body] of r.parts){
+     el(content,'strong',label)
+     el(content,'pre',body)
+    }
+   }
+   entry.ontoggle=()=>{if(entry.isConnected)expand()}
+   if(filters.opened.has(key)){entry.open=true;expand()}
+  }
+ }
+ render()
+}
+
 function paint(){
  clearImages()
  const {staff,room=[],talk=[],work={}}=cache,p=work.pilot
@@ -135,7 +203,8 @@ function paint(){
  tabs.forEach((b,i)=>b.classList.toggle('on',i===tab))
  view.replaceChildren()
  if(!staff)return
- if(tabs.length===4)form.hidden=true
+ if(tabs.length>=4)form.hidden=true
+ if(tab===4)return showInbox(work.inbox)
  if(tab===3){
   chatRooms(staff,room,talk)
   const log=view.querySelector('.messages')
@@ -223,11 +292,22 @@ async function refresh(){
    for(const a of cache.staff.team)who.add(new Option(a.name+' · '+a.role,a.id))
    who.value=prev
   }
-  if(tabs.length!==4)form.hidden=!cache.staff?.team.length
+  if(tabs.length<4)form.hidden=!cache.staff?.team.length
   const sig=JSON.stringify(info),updated=signature!==sig
   if(updated){commands=await api('st_commands?select=body,result,created,kind&order=created.desc&limit=16');signature=sig}
   if(leaving)return
-  if(updated||changed.some(x=>tab===3?true:tab===0?x.slot==='work':tab===1?['room','talk'].includes(x.slot):x.slot==='staff'))paint()
+  if(tab===4){
+   if(changed.some(x=>x.slot==='work')||!view.childElementCount){
+    const search=view.querySelector('input[type=search]')
+    const focus=search&&document.activeElement===search
+    const start=search?.selectionStart,end=search?.selectionEnd
+    paint()
+    if(focus){
+     const next=view.querySelector('input[type=search]')
+     next?.focus({preventScroll:true});next?.setSelectionRange(start,end)
+    }
+   }
+  }else if(updated||changed.some(x=>tab===3?true:tab===0?x.slot==='work':tab===1?['room','talk'].includes(x.slot):x.slot==='staff'))paint()
  }catch(e){$('status').textContent='동기화 중단 · '+e.message;if(e.expired||[401,403].includes(e.status))$('exit').click()}
  finally{busy=false;if(!leaving)timer=setTimeout(refresh,document.hidden?90000:15000)}
 }

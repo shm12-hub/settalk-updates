@@ -6,6 +6,53 @@ import {office} from './worker/office.js'
 import {login,client} from './mobile/net.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 const uid='settalk-personal'
+// Export only the fields used by the read-only report viewer.
+export function reportOffice(id,title,s={},orders=[],scope=0){
+ const rows=[],people=new Map((s.team||[]).map(a=>[a.id,a.name]))
+ const receipts=new Map([...(s.deliveries||[])].reverse().map(x=>[x.key,x]))
+ const text=v=>typeof v==='string'?v.replace(/\[파일: ([^\n\r]{1,100})\]\r?\n[\s\S]*?\r?\n\[\/파일\]/gi,'📎 $1 · PC에서 열기'):''
+ function add(key,kind,goal,status,at,parts,author,urgent=false){
+  const receipt=receipts.get(key)
+  rows.push({key,kind,title:text(goal)||kind,status:text(status),at:receipt?.at||at||0,author:text(author),
+   via:text(receipt?.desk),urgent,parts:parts.filter(x=>x[1]).map(([name,body])=>[text(name),text(body)])})
+ }
+ for(const c of s.cards||[]){
+  if(!c.result&&!c.feedback&&!['approve','done'].includes(c.stage))continue
+  add('card:'+c.id,'결재',c.project+' · '+c.text,({approve:'대표 결재 대기',review:'검토 중',done:'결재 완료'})[c.stage]||'수정 중',c.at,
+   [['업무 내용',c.text],['결과',c.result],['검토 의견',c.feedback]],people.get(c.author||c.assignee),c.stage==='approve')
+ }
+ for(const p of [s.development,...s.devHistory||[]].filter(Boolean)){
+  add('dev:'+p.id,'개발',p.goal,p.status,p.at||p.time,[['확인 사항',p.issue],...(p.steps||[]).map(t=>[[t.label,t.name].filter(Boolean).join(' · '),t.answer])],people.get(p.lead),p.status==='검토 대기')
+ }
+ for(const j of orders){
+  if(!j.spaces?.includes(scope))continue
+  const parts=[['합격 기준',j.criteria],['검수 항목',j.checklist]]
+  for(const t of j.tasks||[]){
+   parts.push([t.goal||'결과',t.result],['확인 사항',t.problem||t.wait])
+   for(const m of t.history||[])parts.push([[m.name,m.stage].filter(Boolean).join(' · '),m.text])
+  }
+  add('desk:'+j.id,j.individual?'개별 자동화':'비서 보고',j.goal,j.status,j.at,parts,j.ownerName||'비서실',['결과 확인','확인 필요'].includes(j.status))
+ }
+ for(const j of s.jobs||[]){
+  const names=new Map((j.members||[]).map(m=>[m.id,m.name]))
+  add('job:'+j.id,'업무 기록',j.goal,j.phase,j.events?.at(-1)?.time,
+   [['최종 결과',j.result],['확인 사항',j.error],...(j.events||[]).map(e=>[[names.get(e.from),e.type].filter(Boolean).join(' · '),e.text])],names.get(j.members?.[0]?.id))
+ }
+ for(const p of [s.pilot,...s.reports||[]].filter(Boolean)){
+  if(rows.some(r=>r.key==='project:'+p.id))continue
+  add('project:'+p.id,'프로젝트',p.title,p.posted?'게시 완료':p.approved?'승인 완료':p.status||'단계별 결과',p.at,
+   (p.steps||[]).flatMap(t=>[[[t.name,t.status].filter(Boolean).join(' · '),t.output||t.issue],...(t.slides||[]).map(x=>[x.title,x.copy])]))
+ }
+ const log=(s.log||[]).filter(m=>!m.to&&!m.cancelled)
+ const roots=new Map(log.filter(m=>!m.replyTo&&!m.broadcast?.some(b=>b.attendance)).map(m=>[m.id,m]))
+ for(const m of log){
+  const root=roots.get(m.replyTo)
+  if(!root||m.from==='me')continue
+  add('chat:'+m.id,'팀 답변',root.text,({review:'검토',draft:'초안'})[m.phase]||'답변',m.time,[['요청',root.text],[m.name,m.text]],m.name)
+ }
+ return {id,title,rows}
+}
+
 function output(t){return {name:t.name,status:t.status,issue:t.issue,output:t.output,slides:t.slides}}
 function reviewable(p){
  return !!(p?.version&&!p.steps[3]?.imageMissing&&!p.archived&&!p.approved&&p.steps.length===6&&p.steps.every(t=>t.status==='완료')&&p.steps[4].passed&&p.steps[5].passed)
@@ -51,9 +98,9 @@ export function command(s,q){
  }
  throw Error('승인 대상이나 요청이 바뀌었습니다.')
 }
-export async function tick(env,db,device,cache){
+export async function tick(env,db,device,cache,reports=false){
  let state=await office(env.DB,uid,'state',{})
- if(!state.team.length&&!state.log.length&&!state.pilot)throw Error('먼저 노트북에서 사무실을 가져오거나 직원을 추가하세요.')
+ if(!reports&&!state.team.length&&!state.log.length&&!state.pilot&&!cache.clearReports)throw Error('먼저 노트북에서 사무실을 가져오거나 직원을 추가하세요.')
  const start=Date.now(),mono=performance.now()
  const q=await db('rpc/st_poll',{device_id:device})
  const fresh=()=>checkPoll(q,Math.max(Date.now()-start,performance.now()-mono))
@@ -71,6 +118,7 @@ export async function tick(env,db,device,cache){
   state=await office(env.DB,uid,'state',{})
  }
  const sections=project(state)
+ if(reports&&env.reportOffices)sections.work.inbox=await env.reportOffices()
  const card=state.pilot?.steps[3]?.cardKey
  if(env.deploy?.media&&sections.work.pilot&&/^[a-f0-9-]{36}$/.test(card)){
   const destination=env.deploy.url+'/'+card
@@ -114,7 +162,7 @@ export function bridge(env,home,{makeClient=client,signIn=login,store=sessionSto
   }catch{}
  }
  function save(s){
-  const data={...s,device:auth?.device||randomUUID()}
+  const data={...s,reports:auth?.reports===true,device:auth?.device||randomUUID()}
   store.write(data);auth=data
  }
  function open(s){auth=s;db=makeClient(s,save);cache={};next=0;failures=0}
@@ -123,11 +171,12 @@ export function bridge(env,home,{makeClient=client,signIn=login,store=sessionSto
   lock=true
   try{
    env.deploy=deployed()
-   await tick(env,db,auth.device,cache)
+   await tick(env,db,auth.device,cache,auth.reports===true)
+   delete cache.clearReports
    if(failures)env.health?.record('connected')
    failures=0;status='연결됨 · '+new Date().toLocaleTimeString('ko-KR')
   }catch(e){
-   cache={}
+   cache={clearReports:cache.clearReports}
    if(e instanceof SyncConflict){
     paused=true;env.health?.record('conflict');status=pauseMessage
     try{fs.writeFileSync(flag,'1',{flush:true})}catch{status+=' · 상태 저장 실패'}
@@ -155,6 +204,11 @@ export function bridge(env,home,{makeClient=client,signIn=login,store=sessionSto
     save(s);open(auth)
    }finally{lock=false}
    await sync()
+  }else if(op==='reports-on'||op==='reports-off'){
+   if(!db||paused||lock||!env.reportOffices)throw Error('동기화 연결과 진행 상태를 확인한 뒤 다시 시도하세요.')
+   const data={...auth,reports:op==='reports-on'}
+   store.write(data);auth=data;next=0;cache={clearReports:op==='reports-off'}
+   await sync()
   }else if(op==='resume'){
    if(!paused||lock||!db)throw Error('동기화 상태를 확인하세요.')
    fs.rmSync(flag,{force:true})
@@ -173,7 +227,7 @@ export function bridge(env,home,{makeClient=client,signIn=login,store=sessionSto
     }
    }finally{lock=false}
   }
-  return {status,connected:!!db,needsClear,paused,url:deployed()?.url}
+  return {status,reports:auth?.reports===true,connected:!!db,needsClear,paused,url:deployed()?.url}
  }
  act.busy=()=>lock
  act.close=()=>clearInterval(timer)

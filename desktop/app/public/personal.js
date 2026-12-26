@@ -124,6 +124,11 @@ function personalPanel(){
  const submit=put(form,'button','로그인하고 동기화','primary full')
  const signup=put(form,'button','처음이라면 계정 만들기','option');signup.type='button'
  const deploy=put(cloud,'button','모바일 주소 만들기','primary full');deploy.hidden=true
+ const reports=put(cloud,'button','전체 업무 보고 동기화 켜기','option');reports.hidden=true
+ reports.onclick=()=>{
+  const on=reports.dataset.on==='1'
+  if(confirm(on?'다음 정상 동기화 때 모바일 보고함에서 보고서를 지울까요? PC 기록은 유지됩니다.':'모든 사무실의 업무 보고 본문, 검토 기록과 팀 답변을 현재 연결된 본인 Supabase 계정에 저장할까요? 새 사무실도 포함돼요.'))act(on?'reports-off':'reports-on')
+ }
  const extra=put(cloud,'details','');extra.hidden=true
  put(extra,'summary','선택 사항 · 인스타 이미지 공유')
  put(extra,'p','Cloudflare R2를 활성화한 계정에서만 사용하세요. 업로드된 카드 이미지가 비공개 버킷에 복사됩니다. 사용량에 따라 비용이 발생할 수 있어요.')
@@ -141,9 +146,11 @@ function personalPanel(){
  resume.onclick=()=>{if(confirm('다른 PC에서 셋톡을 종료했나요? 이 PC의 기록으로 모바일 표시 내용을 갱신합니다.'))act('resume')}
  const off=put(cloud,'button','이 노트북 연결 해제','option');off.hidden=true
  async function act(op){
-  submit.disabled=signup.disabled=true
+  reports.disabled=submit.disabled=signup.disabled=true
   try{
    const v=await localAction('sync',op==='login'||op==='signup'?{op,email:email.value,password:pass.value}:{op})
+   reports.hidden=!v.connected;reports.dataset.on=v.reports?'1':'0'
+   reports.textContent=v.reports?'전체 업무 보고 동기화 끄기':'전체 업무 보고 동기화 켜기'
    resume.hidden=!v.connected||!v.paused
    deploy.hidden=!v.connected;deploy.textContent=v.url?'모바일 화면 업데이트':'모바일 주소 만들기';extra.hidden=!v.connected
    if(v.url&&!cloud.querySelector('a')){
@@ -152,7 +159,7 @@ function personalPanel(){
    }
    form.hidden=!!v.connected||!!v.needsClear;off.hidden=!v.connected&&!v.needsClear;status.textContent=v.status
   }catch(e){status.textContent=e.message}
-  finally{pass.value='';submit.disabled=signup.disabled=false}
+  finally{pass.value='';reports.disabled=submit.disabled=signup.disabled=false}
  }
  form.onsubmit=e=>{e.preventDefault();act('login')}
  signup.onclick=()=>{if(form.reportValidity())act('signup')}

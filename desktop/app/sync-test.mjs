@@ -96,3 +96,48 @@ try{
   console.log('PASS PC delivery and idempotency of mobile team and individual requests')
  }finally{env.close();fs.rmSync(dir,{recursive:true,force:true})}
 }
+
+{
+ const {reportOffice}=await import('./sync.mjs')
+ const {create:serve}=await import('./server.mjs')
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mobile-reports-'))
+ const main=storage(dir),dev=storage(path.join(dir,'dev'),'settalk-development')
+ const server=serve(main,'sample',()=>{},dev)
+ const full='가'.repeat(4100)+'끝'
+ const fixture=reportOffice('main','기본',{
+  log:[{id:'1',text:'공개'},{id:'2',replyTo:'1',text:'답장',name:'직원'},{id:'3',to:'a',text:'개인'},{id:'4',replyTo:'3',text:'비공개'},{id:'5',replyTo:'1',to:'me',text:'개인'}],
+  deliveries:[{key:'chat:2',desk:'비서',at:100}],
+  development:{id:'dev',goal:'개발 확인',status:'검토 대기',steps:[{label:'개발',answer:full}]},
+  cards:[{id:'card',stage:'approve',project:'서비스',text:'카드',result:'제출',feedback:'검수'}],
+  reports:[{id:'past',title:'이전 프로젝트',steps:[{name:'이전',output:'이전 결과'}]}],
+  jobs:[{id:'job',goal:'업무',result:'최종',events:[]}]
+ },[{id:'desk',spaces:[0],status:'결과 확인',tasks:[{result:'전체',history:[{name:'검토자',text:'통과'}],call:{prompt:'내부'}}]},
+ {id:'ind',individual:true,spaces:[0],tasks:[]},{id:'other',spaces:[1],goal:'타사무실'}])
+ assert.equal(fixture.rows.length,7)
+ assert.equal(fixture.rows.find(r=>r.key==='chat:2').via,'비서')
+ assert(!/개인|비공개|내부|타사무실/.test(JSON.stringify(fixture)))
+ assert(JSON.stringify(fixture).includes(full))
+ const records=[]
+ try{
+  await office(main.DB,'settalk-personal','state',{})
+  await office(main.DB,'settalk-personal','send',{text:'보고함 테스트'})
+  await office(dev.DB,'settalk-development','title',{name:'검증팀'})
+  await office(dev.DB,'settalk-development','board',{action:'new',project:'실제 개발',text:'작업',level:2})
+  const ctx=await main.reportOffices()
+  assert.equal(ctx.offices[1].title,'검증팀')
+  assert.deepEqual(ctx.warnings,[])
+  const settings=deps(dir)
+  main.sync=bridge(main,dir,{...settings,makeClient:()=>async(url,body)=>{
+   if(url==='rpc/st_poll')return {}
+   records.push(body.find(v=>v.slot==='work').payload)
+  }})
+  await main.sync({op:'login',email:'user'})
+  assert(!records.at(-1).inbox)
+  await main.sync({op:'reports-on'})
+  assert.equal(records.at(-1).inbox.offices.length,2)
+  assert(sessions.get(dir).reports)
+  await main.sync({op:'reports-off'})
+  assert(!records.at(-1).inbox)
+  console.log('PASS mobile report scopes, full results, privacy, consent and removal')
+ }finally{server.emit('close');main.close();dev.close();fs.rmSync(dir,{recursive:true,force:true})}
+}

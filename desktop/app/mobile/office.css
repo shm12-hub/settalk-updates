@@ -4,7 +4,7 @@ img{display:block;width:100%;margin:10px 0;border-radius:12px}
 @media(min-width:760px){main{max-width:950px}#view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}#view .card{margin:0}.focus{grid-column:1/-1}}
 
 [hidden]{display:none!important}
-nav button:last-child{order:-1}
+nav button:nth-child(4){order:-2}nav button:nth-child(5){order:-1}
 .thread{display:flex;align-items:center;gap:12px;width:100%;padding:16px 12px;text-align:left;background:#ffffffdb;border-bottom:1px solid #dee7f1;border-radius:0}
 .thread:first-child{border-radius:18px 18px 0 0}.thread:last-child{border-radius:0 0 18px 18px}
 .thread div{flex:1;min-width:0}.thread small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -18,3 +18,19 @@ nav button:last-child{order:-1}
 #ask textarea{flex:1;min-width:0;min-height:44px;margin:0}#ask button{width:auto;margin:0}
 @media(max-width:600px){main{padding:10px}nav button{font-size:13px;padding:10px 4px;white-space:nowrap}header small{display:none}h1{font-size:20px}#status{font-size:12px}}
 #note:not(:empty){pointer-events:none;bottom:calc(82px + env(safe-area-inset-bottom));font-size:14px}
+.reportFilters,.reportBar{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.reportFilters select{flex:1;min-width:0}
+.reportBar{margin-top:12px}.reportBar [aria-pressed=true]{background:#174eab;color:white}
+.reportList details{padding:16px;border:1px solid #d9e4f1}
+.reportList summary{padding:0;list-style:none}
+.reportList summary::-webkit-details-marker{display:none}
+.reportList summary b,.reportList summary small,.reportList strong{display:block}
+.reportList summary b{margin:6px 0;color:#182d48;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.reportList details[open] b{display:block}
+.reportList summary span{color:#135b95;font-size:13px}
+.reportList summary .needs{color:#ab420a}
+.reportList summary:after{content:'보고서 펼치기 ⌄';color:#205abc;font-size:13px}
+.reportList [open] summary:after{content:'접기 ⌃'}
+.reportList [open] summary{margin-bottom:12px;border-bottom:1px solid #d9e4f1;padding-bottom:10px}
+.reportList strong{margin-top:14px}.reportList pre{margin:5px 0 18px;font-size:15px;line-height:1.7}
+@media(max-width:420px){nav{gap:1px}nav button{font-size:clamp(11px,3.3vw,13px);padding-inline:0;letter-spacing:-.5px}}

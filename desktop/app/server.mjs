@@ -14,7 +14,7 @@ import {previewRestore} from './worker/office.js'
 import {writeApproved} from './files.mjs'
 import {scanner} from './sources.mjs'
 import {deliver,recoverOffice} from './worker/office.js'
-import {bridge} from './sync.mjs'
+import {bridge,reportOffice} from './sync.mjs'
 import {candidate} from './transfer.mjs'
 import {stable} from './stable.mjs'
 import {connect,qrData} from './devices.mjs'
@@ -217,6 +217,24 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  }
  const recovering=Promise.all([...offices.values()].map(c=>recoverOffice(c.dev.DB,c.devUid).catch(()=>{c.unavailable=true;health.record('desk')})))
  const listOffices=()=>[...offices.values()].map(c=>({id:c.id,title:c.dev.DB.prepare("SELECT json_extract(data,'$.title') AS title FROM offices LIMIT 1").bind().first()?.title}))
+ main.reportOffices=async()=>{
+  await recovering
+  const result=[],warnings=[]
+  const views=new Map()
+  function collect(id,env,desk,scope,fallback){
+   if(!env)return
+   try{
+    const s=env.readOffice()||{}
+    if(!views.has(desk))views.set(desk,desk.command({op:'view'}))
+    const view=views.get(desk)
+    if(view.error)warnings.push((s.title||fallback)+' 비서 보고 확인 필요')
+    result.push(reportOffice(id,s.named&&s.title||fallback,s,view.jobs,scope))
+   }catch{warnings.push(fallback+' 보고를 읽지 못했어요.')}
+  }
+  collect('main',main,desk,0,'수익 사무실')
+  for(const c of contexts())collect(c.id||'development',c.dev,c.desk,1,c.id?'추가 사무실':'개발 사무실')
+  return {offices:result,warnings}
+ }
  let adding=false
  const server=http.createServer(async(req,res)=>{
   const json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(v))}
