@@ -161,7 +161,7 @@ function roster(env,i){
  for(const m of (Array.isArray(s.huddle)?s.huddle:s.huddle?.messages)||[])if(['대기','작성 중'].includes(m.status))occupied.add(m.to)
  for(const m of s.log||[])if(m.chat?.target&&pending(m,m.chat.target))occupied.add(m.chat.target)
  const staff=s.team.filter(a=>a.kind==='guest'&&(!cli(a)||a.chatVersion===1)).map(a=>({
-  officeGuide:s.officeGuide,roomGuide:s.roomGuides?.[floorOf(a)],guide:s.org?.[a.id]?.guide||'',id:a.id,name:a.name,role:a.role,provider:a.provider,model:a.config?.model?.toLowerCase()||'',account:cli(a)?a.provider:a.id,
+  officeGuide:s.officeGuide,roomGuide:s.roomGuides?.[floorOf(a)],guide:s.org?.[a.id]?.guide||'',id:a.id,name:a.name,role:a.role,provider:a.provider,model:a.config?.model?.toLowerCase()||'',account:a.id,
   options:cli(a)?(a.catalog||[]).map(x=>({model:x.model,effort:x.efforts.includes(a.config?.effort)?a.config.effort:x.efforts.includes('medium')?'medium':x.efforts[0]})):[],
   lead:a.id===s.leader||s.org?.[a.id]?.rank==='팀장',online:!s.off&&Date.now()-a.last<60000,lastReply:a.lastReplyAt||0,
   busy:occupied.has(a.id)

@@ -19,12 +19,12 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
     try:
         assert proc.stdout.readline().strip() == b'ready'
         browser = driver.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=['--disable-gpu','--disable-webgl'])
-        page = browser.new_page()
+        page = browser.new_page();page.set_default_timeout(10000)
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script("localStorage.personalStarted='yes'")
         page.goto('http://127.0.0.1:39178/choose.html#local='+token)
-        page.locator('#choices button').last.click()
+        page.locator('#choices button').nth(1).click()
         page.wait_for_selector('.zoneLabel')
         assert 'space=development' in page.url
         page.emulate_media(reduced_motion='reduce')
@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
           const items=[...document.querySelectorAll('#menuList button')]
           const wave=items.flatMap(el=>el.getAnimations().filter(a=>a.id==='settalkEnter'))
           const staggered=wave.length>=2&&wave[0].effect.getTiming().delay<wave[1].effect.getTiming().delay
-          items[0].click()
+          items.find(x=>x.textContent.includes('직원 관리')).click()
           const crew=document.querySelector('#crewList .crewCard')?.getAnimations().some(a=>a.id==='settalkEnter')
           modal.close()
           return staggered&&crew

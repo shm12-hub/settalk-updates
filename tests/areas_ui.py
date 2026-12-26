@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script("localStorage.personalStarted='yes'")
-        page.set_default_timeout(45000)
+        page.set_default_timeout(12000)
         root='http://127.0.0.1:39178/office.html'
         page.goto(root+'?space=development#local='+token)
         page.wait_for_selector('.zoneLabel')
@@ -34,11 +34,12 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         assert page.locator('#zones [data-level]').count()==5
         page.click('#zones [data-level="4"]',button='right')
         assert page.evaluate("document.activeElement.id==='areaName4'")
-        for n,name in [(4,'QA'),(8,'지원'),(1,'팀'),(2,'개발본부'),(6,'팀')]:
+        for n,name in [(4,'QA'),(8,'지원'),(1,'팀'),(2,'개발본부'),(6,'디자인팀')]:
             page.fill('#areaName'+str(n),name)
         page.click('#areaEditor .primary')
         page.wait_for_selector('#areaEditor',state='hidden')
         assert page.evaluate("levels[2]==='개발본부'&&levels[8]==='지원'&&team[0].level===2")
+        assert '지원' in page.locator('#zones [data-level="8"]').inner_text()
         page.reload()
         page.wait_for_selector('.zoneLabel')
         assert page.locator('#zones [data-level="4"]').inner_text()=='QA'
@@ -51,9 +52,9 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.mouse.up()
         page.wait_for_timeout(1400)
         assert page.evaluate('team[0].level===6'),page.locator('.placementNotice').text_content()
-        print('PASS drag onto second identically named area')
+        print('PASS drag onto renamed area')
         page.click('#people')
-        assert page.locator('#crewList option:checked').all_text_contents().count('팀')>=1
+        assert page.locator('#crewList option:checked').all_text_contents().count('디자인팀')>=1
         page.click('.areaEditLink')
         page.click('#areaEditor .areaActions button:first-child')
         page.click('#areaEditor .primary')
@@ -64,7 +65,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.wait_for_selector('.zoneLabel')
         assert page.evaluate("levels[2]==='블로그'")
         page.click('#officeMenu')
-        page.locator('#menuList button').filter(has_text='배정 구역 이름').click()
+        page.locator('#menuList button').filter(has_text='팀(방) 추가').click()
         page.wait_for_selector('#areaEditor')
         assert not errors, errors
         print('PASS employee list, reset, office isolation and menu')

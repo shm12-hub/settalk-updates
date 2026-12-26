@@ -112,7 +112,7 @@ async function sendChat(e){
  const clearSent=()=>chatDocs.sent(msg,to,raw,attachment)
  if(!text||$('send').disabled)return
  const attendance=/^(?:@(?:전체|all)\s+)?(?:테스트\s*\d*\s*)?\/?출석\s*(?:체크|확인)?(?:\s*해\s*줘)?(?:\s*\d+)?[.!?]*$/i.test(raw)
- if(!to&&isDesktopPC&&!attachment&&(attendance||/^@(?:전체|all)(?=[\s,!?，。]|$)/i.test(raw))){
+ if(!to&&canManage&&!attachment&&(attendance||/^@(?:전체|all)(?=[\s,!?，。]|$)/i.test(raw))){
   const people=team.filter(a=>connected(a)&&a.worker&&(!['codex','agy'].includes(a.provider)||a.config&&a.chatVersion===1))
   if(state.off||!people.length){err(Error(state.off?'먼저 출근하세요.':'답장할 수 있는 직원이 없어요. AI 연결에서 로그인과 모델을 확인하세요.'));return}
   if(!confirm(people.length+'명에게 각각 답장을 요청할까요? 직원별로 AI 구독 사용량이 차감될 수 있어요.\n'+people.map(a=>a.name).join(', ')))return
@@ -125,7 +125,7 @@ async function sendChat(e){
  }
  if(!to&&raw===text&&briefCommand(text)){msg.value='';return}
  const mode=$('intakeMode')
- const capture=!to&&isDesktopPC&&(/^(?:@비서|\/지시)\s+/.test(text)||mode&&!mode.hidden&&mode.dataset.mode!=='chat'&&!/^[@/]/.test(text))
+ const capture=!to&&canManage&&(/^(?:@비서|\/지시)\s+/.test(text)||mode&&!mode.hidden&&mode.dataset.mode!=='chat'&&!/^[@/]/.test(text))
  if(capture){
   const key=JSON.stringify([state.officeCode,text])
   if(intakeAttempt?.key!==key)intakeAttempt={key,id:crypto.randomUUID()}
@@ -263,8 +263,8 @@ function fillReports(){
 }
 function initChat(){
  chatDocs.bind(msg,$('mention').parentElement,2000)
- if(isDesktopPC){
-  initRollCall()
+ if(canManage){
+  if(isDesktopPC)initRollCall()
   const b=document.createElement('button')
   b.type='button';b.id='intakeMode';b.hidden=true
   msg.before(b)
@@ -277,7 +277,7 @@ function initChat(){
   }
  }
  logEl.addEventListener('click',e=>{
-  if(e.target.dataset.order&&isDesktopPC){
+  if(e.target.dataset.order&&canManage){
    const id=e.target.dataset.order
    localAction('secretary',{op:'view'}).then(data=>{
     if(!data.jobs.some(j=>j.id===id))throw Error('최근 업무 목록에 없는 기록이에요.')

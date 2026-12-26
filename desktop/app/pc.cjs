@@ -53,11 +53,15 @@ function cleanup(dir){
  try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:2,retryDelay:50})}
  catch{console.warn('셋톡 임시 작업 폴더 정리 실패')}
 }
-async function work(api,catalog,execute=run){
- const {provider,task:t,role,name,questions=[],config}=await api('state')
+async function work(api,execute=run){
+ const {provider,task:t,role,name,questions=[],config,off}=await api('state')
  if(!['codex','agy'].includes(provider))throw Error('구독 연결 링크를 확인하세요.')
  const cliArgs=c=>provider==='agy'?geminiArgs(catalog,c):argsFor(catalog,c)
- const question=questions.find(q=>q.chat?.status==='waiting')
+ if(off||!config)return
+ const {model,effort}=config
+ if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
+ const catalog=[{model,efforts:[effort]}]
+ const question=questions.filter(q=>q.chat?.status==='waiting').sort((a,b)=>(a.time||0)-(b.time||0))[0]
  if(question){
   const ref={id:question.id,stage:question.chat.stage}
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-chat-'))
@@ -165,7 +169,39 @@ const http=require('node:http'),crypto=require('node:crypto')
 delete process.env.SETTALK_SESSION
 
 const savedDir=path.join(os.homedir(),'.settalk','personal-v3','seats')
-const activeSeats=new Map(),ready=new Map(),runningProviders=new Set()
+const activeSeats=new Map(),ready=new Map(),queues=new Map()
+function lane(provider){
+ if(!queues.has(provider))queues.set(provider,{active:0,waiting:[]})
+ return queues.get(provider)
+}
+function drain(q){
+ while(q.active<2&&q.waiting.length){
+  const {data,resolve}=q.waiting.shift()
+  if(activeSeats.get(data.id)!==data){resolve(null);continue}
+  if([...executing].some(x=>x.id===data.id)){q.waiting.unshift({data,resolve});return}
+  q.active++;executing.add(data)
+  resolve(()=>{executing.delete(data);q.active--;drain(q)})
+ }
+}
+function acquire(data){
+ const q=lane(data.provider)
+ return new Promise(resolve=>{q.waiting.push({data,resolve});drain(q)})
+}
+const pendingCounts=new WeakMap()
+function queueState(room){
+ const result=[]
+ for(const data of activeSeats.values()){
+  if(data.room!==room)continue
+  const position=lane(data.provider).waiting.findIndex(x=>x.data===data)+1
+  const running=executing.has(data)
+  const waiting=Math.max(0,(pendingCounts.get(data)||0)-Number(running))
+  if(waiting||running)result.push({id:data.id,position,waiting,running})
+ }
+ return result
+}
+function pendingCount(s){
+ return s.off||!s.config?0:(s.questions||[]).filter(q=>q.chat?.status==='waiting').length+Number(!!s.task?.canAct&&!!s.task.running&&!s.task.accepted)
+}
 function saveSeat(id,data){
  fs.mkdirSync(savedDir,{recursive:true,mode:0o700})
  const f=path.join(savedDir,id+'.json'),t=f+'.tmp'
@@ -225,12 +261,15 @@ async function runSeat(data){
    if(s.id!==id||s.provider!==provider||s.officeCode!==data.room)break
    recordBeat(data,s)
    if(activeSeats.get(id)!==data)break
-   if(!runningProviders.has(provider)&&!s.off&&s.config&&(s.task?.canAct||s.questions?.some(q=>q.chat?.status==='waiting'))){
-    const {model,effort}=s.config
-    if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
-    runningProviders.add(provider);executing.add(data)
-    const beat=setInterval(()=>api('state').then(s=>recordBeat(data,s)).catch(()=>{}),20000)
-    try{await work(api,[{model,efforts:[effort]}],provider==='agy'?googleRun:run)}finally{clearInterval(beat);runningProviders.delete(provider);executing.delete(data)}
+   pendingCounts.set(data,pendingCount(s))
+   if(pendingCounts.get(data)){
+    const release=await acquire(data)
+    if(!release)break
+    const beat=setInterval(()=>api('state').then(s=>{
+     recordBeat(data,s)
+     if(executing.has(data))pendingCounts.set(data,1+pendingCount(s))
+    }).catch(()=>{}),5000)
+    try{await work(api,provider==='agy'?googleRun:run)}finally{clearInterval(beat);pendingCounts.delete(data);release()}
    }
    await wait(4500)
   }catch(e){if(e.revoked)break;await wait(10000)}
@@ -286,7 +325,7 @@ function resume(){
   }catch{}
  }
 }
-module.exports={workingIds,inspect,busy:()=>children.size>0||runningProviders.size>0,local,resume,activeSeats,reason,googleModels,geminiArgs}
+module.exports={workingIds,queueState,inspect,busy:()=>children.size>0||executing.size>0,local,resume,activeSeats,reason,googleModels,geminiArgs}
 
 module.exports.projectAsk=async function(person,prompt){
  const {model,effort}=person.config

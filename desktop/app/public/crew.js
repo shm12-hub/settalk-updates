@@ -81,7 +81,7 @@ function staffHub(focusId){
   const rename=button(form,'팀(방) 추가 · 이름 변경',()=>editAreaNames(0,true))
   rename.className='areaEditLink';box.before(rename)
  }
- if(admin())button($('crewMore'),'AI 연결',()=>add())
+ if(isDesktopPC&&admin())button($('crewMore'),'AI 연결',()=>add())
  $('addCrew').onclick=leave(()=>hireStaff())
  memberOptions(lead,0,'업무마다 선택');lead.value=state.leader||''
  for(const a of [...apiSeats,...instantSeats()])button($('localConnections'),a.name+' · 연결 관리',engineMenu)
@@ -129,7 +129,7 @@ function staffHub(focusId){
   guide.oninput=()=>{count.textContent=guide.value.length+' / 1500자 · 다음 요청부터 적용'}
   guide.oninput()
   const actions=put(body,'div','','crewActions')
-  if(a.kind==='guest'&&['codex','agy'].includes(a.provider)&&!connected(a))button(actions,'이 PC에서 연결',()=>connectHire(a))
+  if(isDesktopPC&&a.kind==='guest'&&['codex','agy'].includes(a.provider)&&!connected(a))button(actions,'이 PC에서 연결',()=>connectHire(a))
   if(isDesktopPC&&a.kind==='guest'&&['browser','dot'].includes(a.provider))button(actions,'업무함 재연결',async()=>{
    try{
     const base=devMode?location.origin:(await localAction('devices')).origin||location.origin
@@ -326,7 +326,10 @@ function updateCrewState(){
   if(!a)continue
   const {tone,stateName}=seatStatus(a)
   el.dataset.presence=staffPresence(a);el.title=stateName
-  el.replaceChildren();put(el,'i','','signal '+tone);put(el,'small',crewClock.label(a)||stateName)
+  const q=state.queue?.find(x=>x.id===a.id)
+  const queueText=q?.waiting?(q.running?'업무 중 · ':'')+'대기 '+q.waiting+'건'+(q.position?' · '+q.position+'번째':''):''
+  el.replaceChildren();put(el,'i','','signal '+tone);put(el,'small',queueText||crewClock.label(a)||stateName)
+  if(queueText)el.title=queueText
  }
 }
 
@@ -362,6 +365,7 @@ const crewClock=(()=>{
   const failed=pcs.filter(a=>transfers.has(a.id)&&!pending(a)).length
   const native=isDesktopPC
   const info=[]
+  if(state.queue?.length)info.push('AI 실행 '+state.queue.filter(q=>q.running).length+'명 · 대기 '+state.queue.reduce((n,q)=>n+q.waiting,0)+'건 · 제공사별 최대 2명 동시 실행')
   if(pcs.length)info.push(native?'구독 직원 '+pcs.length+'명을 이 PC에서 연결해요.':'구독 직원은 셋톡 Windows 앱에서 연결하세요.')
   if(moving)info.push(moving+'명 연결 중')
   if(failed)info.push(failed+'명 응답 없음 · AI 부르기에서 로그인 확인 후 다시 시도하세요.')

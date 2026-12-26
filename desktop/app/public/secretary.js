@@ -309,7 +309,7 @@ const secretaryUI=(()=>{
    const continuous=toggle('상시 자율 · 완료 직후 다음 업무 시작',r?.continuous)
    el(box,'small','상시 모드는 주기와 총 실행 횟수 제한 없이 반복해요. 검토에 별도 PC 직원이 필요해요. 오류나 반려 3회 후에는 확인을 기다려요. PC와 셋톡을 켜 두세요.')
    let account=data.instagram,post,images,reference
-   const linkBox=el(box,'details','','integration')
+   const linkBox=el(box,'details','','integration');linkBox.hidden=isManagedDevice
    if(scope===1){
     el(linkBox,'summary','개발 자료 · GitHub / Google Drive')
     const source=choice(linkBox,[['github','GitHub'],['drive','Google Drive']],'github','자료 출처')
@@ -366,7 +366,7 @@ const secretaryUI=(()=>{
     for(const input of box.querySelectorAll('textarea,select,input'))input.addEventListener('input',()=>{launch.disabled=true})
    }
   }
-  if(r)button(box,'설정 삭제',()=>{if(confirm('자동 실행과 진행 업무를 중지하고 설정을 삭제할까요? 업무 기록은 유지됩니다.'))refreshRule('individual-delete')},'option')
+  if(r&&isDesktopPC)button(box,'설정 삭제',()=>{if(confirm('자동 실행과 진행 업무를 중지하고 설정을 삭제할까요? 업무 기록은 유지됩니다.'))refreshRule('individual-delete')},'option')
  }
  function init(){
   const pane=document.createElement('div');pane.id='deskPane';pane.hidden=true
@@ -374,14 +374,14 @@ const secretaryUI=(()=>{
   const head=el(pane,'div','','deskRow')
   el(head,'strong','비서실').id='deskHead'
   button(head,'업무 목록',list)
-  if(isDesktopPC)button(head,'개별 자동화',()=>individual(),'deskDirect').title='개별 오케스트레이션'
-  if(isDesktopPC)button(head,'업무지침',()=>policy()).id='deskPolicy'
+  if(canManage)button(head,'개별 자동화',()=>individual(),'deskDirect').title='개별 오케스트레이션'
+  if(canManage)button(head,'업무지침',()=>policy()).id='deskPolicy'
   button(head,'관리',()=>{
    show('비서실 관리','<div id="deskManage"></div>')
    const box=$('deskManage')
    button(box,'사장실 전달 내역',reports,'option')
-   button(box,'반복 업무',()=>repeat(),'option')
-   button(box,'비서실장 · 작성 메모',settings,'option')
+   if(isDesktopPC)button(box,'반복 업무',()=>repeat(),'option')
+   if(isDesktopPC)button(box,'비서실장 · 작성 메모',settings,'option')
   })
   const feed=el(pane,'div');feed.id='deskFeed';feed.setAttribute('aria-live','polite')
   const foot=el(pane,'div','','deskFoot')
@@ -506,7 +506,7 @@ const secretaryUI=(()=>{
   if(!$('deskPane'))init()
   $('deskPane').hidden=!open
   if(!open){showing=false;return}
-  if(!isDesktopPC){
+  if(!canManage){
    if(!showing){$('deskPane').textContent='비서실 확인 중';api('desk-summary').then(x=>$('deskPane').textContent='기본 사무실 미확정 업무 '+x.count+'건 · 상세 내역은 PC에서 확인하세요.').catch(()=>$('deskPane').textContent='비서실은 PC에서 열어 주세요.')}
    showing=true;return
   }

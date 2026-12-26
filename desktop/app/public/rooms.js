@@ -317,7 +317,7 @@ const conversations=(()=>{
    const tools=$('toolsFold')
    if(tools?.open&&!tools.contains(e.target))tools.open=false
   })
-  if(isDesktopPC){
+  if(canManage){
    let delay=2500
    const notice=text=>{
     const el=$('roomWarning')

@@ -8,7 +8,10 @@ const modal=$('modal'),msg=$('msg'),picker=$('picker'),logEl=$('log')
 async function api(path,data={}){
  let res=await fetch('/api/'+path,{signal:path==='state'?AbortSignal.timeout(15000):undefined,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,...data})})
  let json=await res.json()
- if(path==='state'&&res.ok&&isDesktopPC)json.pcWorking=(res.headers.get('X-SetTalk-Working')||'').split(',').filter(Boolean)
+ if(path==='state'&&res.ok){
+  json.queue=JSON.parse(decodeURIComponent(res.headers.get('X-SetTalk-Queue')||'[]'))
+  json.pcWorking=(res.headers.get('X-SetTalk-Working')||'').split(',').filter(Boolean)
+ }
  if(json.error==='로그인이 필요합니다.')location.replace('/');if(!res.ok)throw Error(json.error||'접근할 수 없어요.')
  return json
 }
@@ -148,7 +151,8 @@ async function refresh(){
   lastSync=Date.now()
   if(next.unchanged){
    const old=state.now;state.now=next.now
-   const changed=String(state.pcWorking)!==String(next.pcWorking)
+   const changed=String(state.pcWorking)!==String(next.pcWorking)||JSON.stringify(state.queue)!==JSON.stringify(next.queue)
+   state.queue=next.queue
    state.pcWorking=next.pcWorking
    if(changed||state.log.some(m=>(m.broadcast||[m.chat]).some(c=>['waiting','working'].includes(c?.status)))||old>state.now||Math.floor(old/60000)!==Math.floor(state.now/60000)||team.some(a=>a.kind==='guest'&&old-a.last<=60000&&!connected(a)))render()
   }else{if(state?.officeCode&&state.officeCode!==next.officeCode){location.reload();return}state=next;team=state.team;render()}
@@ -158,7 +162,8 @@ async function refresh(){
   $('notice').hidden=true
   $('lookup').hidden=true;if(next.unchanged)paintReplies();$('members').innerHTML=icon('users')+team.length
   $('compose').inert=false
-  if(initialLoad)offerUpdate()
+  if(initialLoad&&isDesktopPC)offerUpdate()
+  if(initialLoad&&!isDesktopPC&&innerWidth<=650)conversations.enter('inbox')
   if(isDesktopPC&&!devMode&&initialLoad&&!team.length&&!state.log.length&&!state.history.length&&!state.pilot&&!state.reports?.length&&!state.cards.length&&!state.notes.length&&!localStorage.personalStarted&&!modal.open)firstRun()
  }
  catch(e){$('lookup').hidden=false;$('members').innerHTML=icon('users')+'…';$('lookup').textContent='조회 실패 · '+(state?'마지막 확인 정보 표시 중':'사무실 재연결 중');$('compose').inert=true;if(state&&Date.now()-lastSync>60000&&team.some(connected)){state.now+=61000;render()}$('notice').hidden=false;$('notice').textContent=e.message==='Failed to fetch'?'서버 재연결 중…':e.message}

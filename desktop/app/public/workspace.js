@@ -71,13 +71,13 @@
   }
   const go=fn=>()=>{modal.close();fn()}
   if(!officeMotion.enabled())item('애니메이션 켜기','play',()=>{officeMotion.set('on');modal.close();officeMotion.enter($('room'),0,10)},' 동작 재생')
-  if(isDesktopPC)item('사내 업무지침 · 하네스','report',()=>secretaryUI.policy(),' 직원별 지침 공통 원칙 기준')
+  if(canManage)item('사내 업무지침 · 하네스','report',()=>secretaryUI.policy(),' 직원별 지침 공통 원칙 기준')
   item('직원 관리','users',directory,' 조직원 부서 배치')
   if(admin())item('팀(방) 추가 · 이름 변경','office',()=>editAreaNames(),' 부서 이름 변경 간판 수정')
   if(isDesktopPC)item('AI 연결 상태','link',showSubscriptions,' 로그인 연결 확인 출석체크 답장 테스트')
   if(admin())item('직원 추가','plus',()=>hireStaff(),' AI 연결 초대')
   item('비서실','desk',go(desk),' 업무 지시 반복')
-  if(isDesktopPC)item('개별 자동화','clock',go(async()=>{
+  if(canManage)item('개별 자동화','clock',go(async()=>{
    desk()
    try{const data=await localAction('secretary',{op:'view'});if(!modal.open&&!$('deskPane').hidden)secretaryUI.individual(data)}
    catch(e){err(e)}

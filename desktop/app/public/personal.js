@@ -1,10 +1,12 @@
 const isDesktopPC=location.hostname==='127.0.0.1'
-const devMode=isDesktopPC&&new URLSearchParams(location.search).get('space')==='development'
+const isManagedDevice=!isDesktopPC&&new URLSearchParams(location.search).get('manage')==='1'
+const canManage=isDesktopPC||isManagedDevice
+const devMode=canManage&&new URLSearchParams(location.search).get('space')==='development'
 const officeId=devMode?new URLSearchParams(location.search).get('office')||'':''
 let extraOffices=[]
 function officePicker(){
  const h=$('title')
- if(!isDesktopPC){h.textContent=state.title;return}
+ if(!canManage){h.textContent=state.title;return}
  if(!h.querySelector('select')){
   h.style.cssText='position:relative;cursor:pointer;min-width:82px;white-space:nowrap'
   put(h,'span','')
@@ -18,14 +20,16 @@ function officePicker(){
    pick.value=officeId||(devMode?'development':'main')
    if(($('msg')?.value?.trim()||['deskText','deskMust','deskCriteria'].some(id=>$(id)?.value?.trim())||modal.open)&&!confirm('입력 중인 내용은 저장되지 않아요. 사무실을 전환할까요?'))return
    if(target==='add')return location.replace('/choose.html#add')
-   location.replace('/office.html'+(target==='main'?'':'?space=development'+(target==='development'?'':'&office='+target)))
+   const url=new URL('/office.html'+(target==='main'?'':'?space=development'+(target==='development'?'':'&office='+target)),location.origin)
+   if(isManagedDevice)url.searchParams.set('manage','1')
+   location.replace(url.href)
   }
  }
  const picker=h.querySelector('select')
  const stamp=JSON.stringify(extraOffices)
  if(picker.dataset.list!==stamp){
   picker.dataset.list=stamp
-  picker.replaceChildren(new Option('수익 사무실','main'),new Option('개발 사무실','development'),...extraOffices.map(o=>new Option(o.title,o.id)),new Option('＋ 사무실 추가','add'))
+  picker.replaceChildren(new Option('수익 사무실','main'),new Option('개발 사무실','development'),...extraOffices.map(o=>new Option(o.title,o.id)),...(isDesktopPC?[new Option('＋ 사무실 추가','add')]:[]))
   picker.value=officeId||(devMode?'development':'main')
  }
  const opts=picker.options
@@ -37,7 +41,7 @@ let pairing=Promise.resolve()
 ;(()=>{
  const pair=/^#pair=([a-f0-9]{64})$/.exec(location.hash)
  if(pair&&!isDesktopPC){
-  history.replaceState(null,'',location.pathname)
+  history.replaceState(null,'',location.pathname+location.search)
   pairing=fetch('/local/pair',{method:'POST',headers:{'x-pair':pair[1]}}).then(r=>r.json()).then(v=>{
    if(v.ok)sessionStorage.removeItem("personal")
    else alert('연결 시간이 지났어요. PC에서 새 링크를 발급하세요.')
@@ -166,11 +170,14 @@ function personalPanel(){
   const docs=put(help,'a','Tailscale Serve 설정 안내')
   docs.href='https://tailscale.com/kb/1312/serve';docs.target='_blank';docs.rel='noopener'
   put(box,'p','QR을 만들면 개인망에서 셋톡 접속을 허용합니다. 스캔한 기기는 30일 동안 대표 권한으로 접속해요.')
+  const label=put(box,'label',''),manage=put(label,'input','')
+  manage.type='checkbox';label.append(' iPad 관리 허용 · 전체 사무실, 보고서, 업무지침, 자동화 실행 권한 포함')
+  manage.onchange=()=>result.replaceChildren()
   const btn=put(box,'button','연결 QR 만들기','primary full'),result=put(box,'div','')
   btn.onclick=async()=>{
-   btn.disabled=true;result.textContent='연결 확인 중…'
+   btn.disabled=manage.disabled=true;result.textContent='연결 확인 중…'
    try{
-    const {rows,link}=await localAction('pair')
+    const {rows,link}=await localAction('pair',{manage:manage.checked})
     result.replaceChildren()
     const c=put(result,'canvas',''),n=rows.length
     c.width=c.height=(n+8)*6;c.style.cssText='width:min(100%,290px);display:block;margin:auto'
@@ -178,7 +185,7 @@ function personalPanel(){
     rows.forEach((row,y)=>[...row].forEach((b,x)=>{if(b==='1')g.fillRect((x+4)*6,(y+4)*6,6,6)}))
     put(result,'p','5분 안에 카메라로 한 번만 스캔하세요. 다음 기기에는 새 QR을 만들어 주세요.')
     put(result,'button','링크 복사','option').onclick=async()=>{try{await navigator.clipboard.writeText(link)}catch{err(Error('QR을 스캔하세요.'))}}
-   }catch(e){result.textContent=e.message}finally{btn.disabled=false}
+   }catch(e){result.textContent=e.message}finally{btn.disabled=manage.disabled=false}
   }
   put(box,'button','연결된 기기 모두 해제','option').onclick=async()=>{try{await localAction('revoke');result.textContent='해제했어요.'}catch(e){err(e)}}
  }

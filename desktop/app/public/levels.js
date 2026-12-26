@@ -17,12 +17,13 @@ function updateAreaNames(){
  levels[3]=levels[4];levels[7]=levels[2]
  for(const plate of document.querySelectorAll('#zones [data-level]')){
   const n=Number(plate.dataset.level)
-  if(plate.textContent!==levels[n])labelArea(plate,n)
+  if(plate.textContent!==mapLabel(n))labelArea(plate,n)
  }
 }
+function mapLabel(n){return n===8&&!state.areaNames?.[8]?'비서 데스크':levels[n]}
 function labelArea(plate,n){
  plate.dataset.level=n
- plate.textContent=n===8?'비서 데스크':levels[n]
+ plate.textContent=mapLabel(n)
  const action=n===8?'비서실 열기':n===4?(devMode?'품질 검토':'경영 브리핑'):'업무 보기'
  plate.title=levels[n]+' · '+action+(admin()?' · 우클릭으로 이름 변경':'')
  plate.oncontextmenu=e=>{
@@ -103,7 +104,7 @@ function levelsView(){
  if(!bar.childElementCount){
   $('floorActions').before(bar)
   put(bar,'button','협업실','projectLink').onclick=()=>window.openHuddle()
-  if(devMode)put(bar,'button','프로젝트 코드','codeLink').onclick=()=>openProjectDesk()
+  if(devMode&&isDesktopPC)put(bar,'button','프로젝트 코드','codeLink').onclick=()=>openProjectDesk()
  }
  const p=state.pilot,active=p&&!p.archived,done=active?p.steps.filter(t=>t.status==='완료').length:0
  bar.firstChild.textContent=state.off?'출근하기':!active?'협업실 열기':p.posted?'게시 완료':p.approved?'게시 대기':done===6?'최종 승인':p.steps.some(t=>t.status==='확인 필요')?'확인 필요':'협업실 '+done+'/6'

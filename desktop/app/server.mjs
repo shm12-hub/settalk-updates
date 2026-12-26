@@ -270,14 +270,16 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      return json({id})
     }catch(e){ctx?.desk.close();ctx?.dev.close();throw e}finally{adding=false}
    }
+   const managed=admin&&req.headers['x-remote-device']==='managed'&&req.method==='POST'
    const requested=req.headers['x-settalk-office']
    const selected=typeof ticket==='string'?contexts().find(c=>ticket.startsWith(c.devKey+'.'))||primary:requested?offices.get(requested):primary
-   if(!selected||selected.unavailable||requested&&(!admin||req.headers['x-settalk-space']!=='development'||req.headers['x-remote-device']))return json({error:'사무실을 다시 선택하세요.'},403)
+   if(!selected||selected.unavailable||requested&&(!admin||req.headers['x-settalk-space']!=='development'||(!managed&&req.headers['x-remote-device'])))return json({error:'사무실을 다시 선택하세요.'},403)
    const {dev,devUid,devKey,devChat,projects,desk}=selected
    const isDev=typeof ticket==='string'?ticket.startsWith(devKey+'.'):admin&&req.headers['x-settalk-space']==='development'
-   if(isDev&&(!dev||req.headers['x-remote-device']))return json({error:'개발실은 노트북에서 열어 주세요.'},403)
+   if(isDev&&(!dev||(!managed&&req.headers['x-remote-device'])))return json({error:'개발실은 노트북에서 열어 주세요.'},403)
    const env=isDev?dev:main
    if(p.startsWith('/local/')){
+    if(managed&&!['/local/secretary','/local/room-feed'].includes(p))return json({},403)
     if(isDev&&!p.startsWith('/local/pc/')&&!['/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
     if(!admin||req.method!=='POST')return json({},403)
     if(p==='/local/health'){
@@ -295,15 +297,21 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      return json({...health.view(),checks,launcher:windowState.launcher,platform:process.platform,node:process.version,seats:pc.activeSeats.size,checking:!!env.checking})
     }
     if(p==='/local/secretary'){
-     if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     if(!managed&&(req.headers['x-remote-device']||req.headers.origin!==base))return json({},403)
      const data=JSON.parse(body)
+     if(managed){
+      const allowed=['view','individual-run','individual-save','individual-stop','submit','policy','pause','cancel','priority','retry','accept']
+      if(!allowed.includes(data.op)||data.post)return json({error:'PC에서 관리하세요.'},403)
+      const v=desk.command({op:'view'})
+      if(data.op.startsWith('individual-')&&v.individual.some(r=>r.owner===data.owner&&r.scope===data.scope&&r.post)||v.jobs.some(j=>j.id===data.id&&j.post))return json({error:'게시 업무는 PC에서 관리하세요.'},403)
+     }
      if(data.op==='reference')return json(await reference(data))
      if(data.op==='ig-connect')return json(await desk.ig.connect(data.token))
      if(data.op==='ig-disconnect')return json(desk.ig.disconnect())
      return json(desk.command(data))
     }
     if(p==='/local/room-feed'||p==='/local/offices'){
-     if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     if(!managed&&(req.headers['x-remote-device']||req.headers.origin!==base))return json({},403)
      const titles=[main,primary.dev].map((e,i)=>{
       const row=e?.DB.prepare('SELECT json_extract(data,?) AS title,json_extract(data,?) AS named FROM offices LIMIT 1').bind('$.title','$.named').first()
       return !i&&!row?.named&&row?.title==='우리 사무실'?'수익 사무실':row?.title
@@ -320,8 +328,8 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       health.record('feed');warnings.push(label+' 기록 확인 필요')
       return null
      }
-     const dialogue=await readRoom(isDev?devChat:mainChat,'대화')
-     const project=isDev?await readRoom(projects,'개발'):null
+     const dialogue=managed?null:await readRoom(isDev?devChat:mainChat,'대화')
+     const project=isDev&&!managed?await readRoom(projects,'개발'):null
      const feed={titles,offices:listOffices(),dialogue,project,warnings}
      const revision=JSON.parse(body.toString()||'{}').rev
      let view=null,rev
@@ -410,7 +418,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     if(p==='/local/devices')return json({origin:env.gateway?.server.listening?env.origin:''})
     if(p==='/local/pair'){
      const origin=await connect(env,home,session,true)
-     const {link}=env.gateway.pair()
+     const {link}=env.gateway.pair(JSON.parse(body.toString()||'{}').manage===true)
      return json({origin,link,rows:qrData(link)})
     }
     if(p==='/local/revoke'&&env.gateway)return json(env.gateway.revoke())
@@ -462,8 +470,9 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    if(admin)headers.set('oai-authenticated-user-id',isDev?devUid:uid)
    if(!admin&&p!=='/api/submit-cards'&&!JSON.parse(body.toString()||'{}').ticket)return json({error:'셋톡 실행 파일에서 열어 주세요.'},403)
    const r=await route(new Request(u,{method:req.method,headers,body:size?body:undefined}),env)
-   if(p==='/api/state'&&admin&&r.ok&&!ticket&&!req.headers['x-remote-device']){
-    windowState.connected=true
+   if(p==='/api/state'&&admin&&r.ok&&!ticket){
+    if(!req.headers['x-remote-device'])windowState.connected=true
+    res.setHeader('X-SetTalk-Queue',encodeURIComponent(JSON.stringify(pc.queueState((isDev?devKey:key).slice(0,10).toUpperCase()))))
     res.setHeader('X-SetTalk-Working',pc.workingIds((isDev?devKey:key).slice(0,10).toUpperCase()).join(','))
    }
    res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()))

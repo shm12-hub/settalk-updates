@@ -40,7 +40,7 @@ esac
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script("localStorage.personalStarted='yes'")
-        page.set_default_timeout(45000)
+        page.set_default_timeout(12000)
         page.goto('http://127.0.0.1:39178/office.html#local='+token)
         page.wait_for_selector('.zoneLabel')
         page.evaluate("""async()=>{
@@ -54,12 +54,14 @@ esac
         page.get_by_text('접속 중 1명 · 테라',exact=True).wait_for()
         print('PASS attendance button with active seat')
         page.click('#rollResult button:last-child')
+        page.once('dialog',lambda dlg:dlg.accept())
         page.fill('#msg','@전체 출석체크')
         page.press('#msg','Enter')
-        page.get_by_text('접속 중 1명 · 테라',exact=True).wait_for()
-        assert page.evaluate("!state.log.some(m=>m.orderId||m.text.includes('출석체크'))")
-        assert not (tools/'codex.calls').exists()
-        print('PASS text attendance without order or model invocation')
+        page.locator('#log').get_by_text('테스트 답변 완료',exact=True).wait_for(timeout=24000)
+        assert not page.evaluate('state.log.some(m=>m.orderId)')
+        assert (tools/'codex.calls').read_text().splitlines()==['called']
+        print('PASS text broadcast mock CLI reply once')
+        page.click('#rollCall')
         (tools/'codex.out').touch()
         page.click('#rollResult button:first-of-type')
         page.locator('[data-provider-check=agy]').filter(has_text='다시 로그인 필요').wait_for()
@@ -69,17 +71,41 @@ esac
         (tools/'codex.out').unlink()
         page.click('.recheck')
         page.wait_for_selector('.testSeat')
-        assert page.locator('[data-pc-person]').evaluate("el=>getComputedStyle(el).color")=='rgb(9, 113, 85)'
+        assert page.locator('[data-pc-person]').evaluate("el=>getComputedStyle(el).color")=='rgb(21, 128, 61)'
         page.once('dialog',lambda dlg:dlg.accept())
         page.click('.testSeat')
         page.wait_for_selector('#seats .signal.doing',state='attached')
-        assert page.locator('#seats .signal.doing').first.evaluate('el=>getComputedStyle(el).backgroundColor')=='rgb(224, 50, 68)'
-        page.locator('#log').get_by_text('테스트 답변 완료',exact=True).wait_for()
+        assert page.locator('#seats .signal.doing').first.evaluate('el=>getComputedStyle(el).backgroundColor')=='rgb(220, 38, 38)'
+        page.locator('#log').get_by_text('테스트 답변 완료',exact=True).last.wait_for()
         page.wait_for_selector('#seats .signal.idle',state='attached')
-        assert page.locator('#seats .signal.idle').first.evaluate('el=>getComputedStyle(el).backgroundColor')=='rgb(14, 159, 110)'
+        assert page.locator('#seats .signal.idle').first.evaluate('el=>getComputedStyle(el).backgroundColor')=='rgb(22, 163, 74)'
         print('PASS green online, red while executing, green after reply')
-        assert (tools/'codex.calls').read_text().splitlines()==['called']
+        assert (tools/'codex.calls').read_text().splitlines()==['called','called']
         print('PASS verified real chat route using mock CLI once')
+        page.evaluate('''async()=>{
+          for(const name of ['수진','정민']){
+            const d=await api('register-staff',{provider:'codex',name,role:'개발',level:2,rank:'직원',expectedOffice:state.officeCode})
+            await pcCall('bind',{...d,provider:'codex',fresh:true})
+          }
+          await refresh()
+          const ids=(await api("state")).team.filter(a=>a.provider==='codex').map(a=>a.id)
+          if(ids.length!==3)throw Error("missing staff")
+          window.sampleId=(await api('send',{text:'@전체 점검',broadcast:ids,expectedOffice:state.officeCode})).id
+        }''')
+        saw_queue=False
+        for _ in range(110):
+            q,replies=page.evaluate('''async()=>{
+              const s=await api('state')
+              return [s.queue,s.log.filter(m=>m.replyTo===window.sampleId).map(m=>m.from)]
+            }''')
+            if sum(x['running'] for x in q)==2 and any(x['position']==1 and x['waiting']==1 for x in q):
+                saw_queue=True
+            if not q and len(replies)==3:
+                break
+            page.wait_for_timeout(200)
+        assert saw_queue and len(set(replies))==3,(q,replies,saw_queue)
+        assert len((tools/'codex.calls').read_text().splitlines())==5
+        print('PASS two workers active, third queued, all three replied once')
         assert not errors,errors
         browser.close()
     finally:

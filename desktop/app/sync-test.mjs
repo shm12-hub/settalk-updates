@@ -65,3 +65,34 @@ try{
  for(const env of all){env.sync?.close();env.close()}
  fs.rmSync(root,{recursive:true,force:true})
 }
+
+{
+ const {project,command}=await import('./sync.mjs')
+ const {talk,room}=project({team:[],log:[{from:'me',text:'public'},{to:'employee',text:'private'},{to:'me',text:'secret'}],huddle:{messages:[{from:'me',to:'employee',body:'request'}]}})
+ assert.deepEqual(talk.map(m=>[m.public,m.text]),[[true,'public']])
+ assert.equal(room[0].employee,'employee')
+ assert.equal(command({},{kind:'ask',body:{to:'team',text:'hello'}})[0],'send')
+ console.log('PASS mobile team privacy and employee routing')
+}
+{
+ const {project,command}=await import('./sync.mjs')
+ const {storage}=await import('./server.mjs')
+ const {office}=await import('./worker/office.js')
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mobile-chat-')),env=storage(dir)
+ try{
+  const api=(op,d={})=>office(env.DB,d.ticket?null:'settalk-personal',op,d)
+  const {ticket,id}=await api('invite',{name:'직원',provider:'codex',role:'개발'})
+  await api('enter',{ticket,connector:'codex',chatVersion:1,catalog:[{model:'model-test',efforts:['high']}],config:{model:'model-test',effort:'high'}})
+  const state=await api('state')
+  assert(project(state).staff.team.find(a=>a.id===id).ready)
+  for(const body of [{to:'team',text:'@전체 출석체크',targets:[id]},{to:id,text:'직원 질문'}]){
+   const args=command(state,{kind:'ask',body}),key=crypto.randomUUID()
+   await env.once(key,...args);await env.once(key,...args)
+  }
+  const v=project(await api('state'))
+  assert.equal(v.talk.filter(m=>m.text==='@전체 출석체크').length,1)
+  assert.equal(v.room.filter(m=>m.employee===id&&m.text==='직원 질문').length,1)
+  assert.equal((await api('state',{ticket})).questions.length,2)
+  console.log('PASS PC delivery and idempotency of mobile team and individual requests')
+ }finally{env.close();fs.rmSync(dir,{recursive:true,force:true})}
+}

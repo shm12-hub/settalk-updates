@@ -24,9 +24,9 @@ export function project(s){
  }
  for(const m of messages.slice(-15))if(m.status==='실패'&&!m.project&&m.issue)alerts.push({title:m.recipient+' · 요청 실패',detail:m.issue})
  const sections={
- staff:{title:s.title,off:s.off,team:s.team.filter(a=>a.kind==='guest').map(a=>({id:a.id,name:a.name,role:a.role,parent:s.org[a.id]?.parent,rank:s.org[a.id]?.rank,online:Date.now()-a.last<60000,lastReplyAt:a.lastReplyAt}))},
- talk:s.log.slice(-35).map(m=>({name:m.name,text:m.text?.slice(0,900),time:m.time})),
- room:s.huddle.messages.slice(-30).map(m=>({topic:m.prep||(m.fork?'위임':m.parent?'질문':m.phase),by:m.by,to:m.recipient,status:m.status,issue:m.issue,handoff:m.covered?m.covered+' · '+(m.handoff||'연결 대기')+' → '+m.recipient:'',text:m.body?.slice(0,450),reply:m.reply?.slice(0,700),time:m.time})),
+ staff:{title:s.title,off:s.off,team:s.team.filter(a=>a.kind==='guest').map(a=>({id:a.id,name:a.name,role:a.role,parent:s.org[a.id]?.parent,rank:s.org[a.id]?.rank,ready:!!(a.worker&&Date.now()-a.last<60000&&(!['codex','agy'].includes(a.provider)||a.config&&a.chatVersion===1)),online:Date.now()-a.last<60000,lastReplyAt:a.lastReplyAt}))},
+ talk:s.log.filter(m=>!m.to).slice(-35).map(m=>({public:true,mine:m.from==='me',name:m.name,text:m.text?.slice(0,1400),time:m.time})),
+ room:s.huddle.messages.slice(-30).map(m=>({employee:m.from==='me'&&!m.group&&!m.project&&!m.devTask&&!m.parent?m.to:null,topic:m.prep||(m.fork?'위임':m.parent?'질문':m.phase),by:m.by,to:m.recipient,status:m.status,issue:m.issue,handoff:m.covered?m.covered+' · '+(m.handoff||'연결 대기')+' → '+m.recipient:'',text:m.body?.slice(0,1400),reply:m.reply?.slice(0,2100),replyAt:m.replyAt,time:m.time})),
  work:{alerts,ready:!!s.pipelineDefaults?.teams?.length,pilot:p&&{assist:p.assist,sourceCount:p.evidence?.rows.length,summary:messages.findLast(m=>m.project===p.id&&m.prep==='경영실 취합'&&m.reply)?.reply.slice(0,500),id:p.id,title:p.title,steps:p.steps.map(output),version:reviewable(p)?p.version:undefined,approved:p.approved,posted:p.posted,waiting:Object.values(p.flow||{}).filter(x=>x?.status&&x?.id&&x.status!=='완료').map(j=>[j.name,j.issue||j.status])}}
  }
  return sections
@@ -34,6 +34,14 @@ export function project(s){
 export function command(s,q){
  const b=q.body
  if(!b||typeof b!=='object'||Array.isArray(b))throw Error('요청 형식을 확인하세요.')
+ if(q.kind==='ask'&&b.to==='team'&&typeof b.text==='string'&&b.text.trim()&&b.text.length<=1400){
+  const text=b.text.trim()
+  if(/^@(?:전체|all)(?=[\s,!?，。]|$)/i.test(text)){
+   if(!Array.isArray(b.targets)||!b.targets.length)throw Error('답장 받을 직원을 확인하세요.')
+   return ['send',{text,broadcast:b.targets,expectedOffice:s.officeCode,attendance:/출석\s*(체크|확인)/.test(text)}]
+  }
+  return ['send',{text}]
+ }
  if(q.kind==='ask'&&typeof b.to==='string'&&typeof b.text==='string')return ['room-ask',{to:b.to,text:b.text}]
  if(q.kind==='approve'&&reviewable(s.pilot)&&b.id&&b.version&&b.version===s.pilot?.version&&s.pilot.id===b.id)return ['company',{op:'approve',id:b.id,version:b.version}]
  if(q.kind==='start'){
