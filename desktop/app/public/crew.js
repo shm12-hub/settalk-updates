@@ -63,7 +63,7 @@ function staffHub(focusId){
  try{old=new Map(JSON.parse(localStorage.getItem('settalk-display-names-v1:'+state.officeCode)||'[]'))}catch{}
  const signature=()=>JSON.stringify([lead.value,rows.map(x=>[x.name.value.trim(),x.role.value.trim(),x.level.value,x.rank.value,x.parent.value,x.guide.value.trim(),x.pref?.()])])
  let baseline
- const setDirty=()=>{dirty=baseline!==signature();discard.hidden=!dirty;note.textContent=dirty?'저장 전 변경 사항이 있어요.':''}
+ const setDirty=()=>{dirty=baseline!==signature()||rows.some(x=>x.memory?.draft());discard.hidden=!dirty;note.textContent=dirty?'저장 전 변경 사항이 있어요.':''}
  const leave=fn=>()=>{
   if(form.querySelector('.crewFoot .primary').disabled)return
   if(dirty){
@@ -128,7 +128,7 @@ function staffHub(focusId){
   const count=put(body,'small','')
   guide.oninput=()=>{count.textContent=guide.value.length+' / 1500자 · 다음 요청부터 적용'}
   guide.oninput()
-  if(isDesktopPC&&a.kind==='guest')secretaryUI.memories(body,a)
+  const memory=isDesktopPC&&a.kind==='guest'?secretaryUI.memories(body,a,setDirty):null
   const actions=put(body,'div','','crewActions')
   if(isDesktopPC&&a.kind==='guest'&&['codex','agy'].includes(a.provider)&&!connected(a))button(actions,'이 PC에서 연결',()=>connectHire(a))
   if(isDesktopPC&&a.kind==='guest'&&['browser','dot'].includes(a.provider))button(actions,'업무함 재연결',async()=>{
@@ -145,7 +145,7 @@ function staffHub(focusId){
    if(!confirm(a.name+' 직원을 내보낼까요?'))return
    try{await api('remove',{id:a.id});await refresh();staffHub()}catch(e){note.textContent=e.message}
   }).className='kick'
-  const x={a,card,head,sub,name,role,level,rank,parent,guide,pref}
+  const x={a,card,head,sub,name,role,level,rank,parent,guide,pref,memory}
   rows.push(x)
   top.onclick=e=>{e.preventDefault();if(!panel)detail(x)}
  }
@@ -285,6 +285,7 @@ function staffHub(focusId){
   e.preventDefault()
   const save=form.querySelector('.crewFoot .primary')
   if(save.disabled)return
+  let memorySaved=false
   const org={},people=[],names=new Set(),bosses=new Set()
   try{
    if(!$('lookup').hidden)throw Error('연결을 확인한 뒤 다시 시도하세요.')
@@ -302,8 +303,16 @@ function staffHub(focusId){
     people.push({id:a.id,previous:a.name,name:v,level:+level.value,role:role.value.trim(),config:pref?.()})
     org[a.id]={rank:rank.value,guide:guide?.value.trim()??previous[a.id]?.guide??'',parent:parent.value}
    }
-   save.disabled=true
-   await api('board',{action:'staff',people,leader:lead.value,org,staffVersion:stateAtOpen})
+   if(rows.some(x=>x.memory?.pending()))throw Error('직원 기억을 불러오거나 저장하는 중이에요. 잠시 후 다시 눌러 주세요.')
+   const edits=rows.map(x=>x.memory?.draft()).filter(Boolean)
+   const profileChanged=signature()!==baseline
+   save.disabled=true;form.inert=true
+   if(edits.length){
+    const {saved}=await localAction('secretary',{op:'memory-batch',edits})
+    for(const {owner,revision} of saved)rows.find(x=>x.a.id===owner).memory.commit(revision)
+    memorySaved=true;setDirty()
+   }
+   if(profileChanged)await api('board',{action:'staff',people,leader:lead.value,org,staffVersion:stateAtOpen})
    localStorage.removeItem('settalk-display-names-v1:'+state.officeCode)
    dirty=false;baseline=signature()
    const inDetail=!!panel
@@ -313,7 +322,8 @@ function staffHub(focusId){
     if(inDetail){staffHub();$('crewNotice').textContent='저장 완료'}
     else modal.close()
    }
-  }catch(ex){note.textContent=ex.message;save.disabled=false}
+  }catch(ex){note.textContent=(memorySaved?'기억은 저장됐어요. 직원 정보 저장 실패 · ':'')+ex.message;save.disabled=false}
+  finally{form.inert=false}
  }
  const stateAtOpen=state.staffVersion||0
  const selected=rows.find(x=>x.a.id===focusId);if(selected)detail(selected)

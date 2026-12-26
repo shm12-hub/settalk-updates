@@ -25,7 +25,7 @@ export function individualDesk({read,write,step,clean,account}){
    post:r.post?{accountId:r.accountId,image:r.images[0],revision:r.revision}:null,
    memo:read('memo'),used:0,cap:r.review||r.continuous?48:8,at:now,rev:0,tasks:[step(r.scope,r.goal,[],0)]}
   jobs.push(j)
-  r.delays=0;r.last=now;r.lastJob=j.id;r.issue='';r.next=r.enabled&&!r.continuous?now+r.minutes*60000:0
+  r.revision=randomUUID();r.delays=0;r.last=now;r.lastJob=j.id;r.issue='';r.next=r.enabled&&!r.continuous?now+r.minutes*60000:0
  }
  function command(d,people,jobs){
   const rows=list(),r=rows.find(x=>same(x,d)),now=Date.now()
@@ -52,7 +52,7 @@ export function individualDesk({read,write,step,clean,account}){
    requireValue(r,'설정을 먼저 저장하세요.')
    if(d.op==='individual-run')launch(r,people,jobs,now)
    else if(d.op==='individual-stop'||d.op==='individual-delete'){
-    r.enabled=false;r.next=0;r.issue=''
+    r.enabled=false;r.next=0;r.issue='';delete r.hold
     const j=running(jobs,r)
     if(j){j.closed='취소';j.stop=now;for(const t of j.tasks)delete t.call}
     if(d.op==='individual-delete')rows.splice(rows.indexOf(r),1)
@@ -86,8 +86,38 @@ export function individualDesk({read,write,step,clean,account}){
   }
   if(issue){r.enabled=false;r.next=0;r.issue=issue}
   else if(r.enabled&&r.continuous)r.next=Date.now()
-  if(j.post)r.revision=randomUUID()
+  if(!issue&&r.enabled&&!r.continuous&&(!r.next||r.next<=Date.now()))r.next=Date.now()+r.minutes*60000
+  if(!issue)r.issue=''
+  delete r.hold
+  r.delays=0;r.revision=randomUUID()
   save(rows)
  }
- return {list,due,tick,command,finish}
+ // Reflect blocked runs in the same transaction as their task updates.
+ function reconcile(jobs){
+  if(!jobs.some(j=>j.individual))return
+  const rows=list()
+  let changed=false
+  for(const r of rows){
+   if(!r.enabled)continue
+   const j=running(jobs,r)
+   if(!j||j.id!==r.lastJob)continue
+   const failed=j.tasks.find(t=>t.problem)
+   const reason=failed?'예약 보류 · '+failed.problem:j.pause?'예약 보류 · 업무 일시 정지':''
+   if(reason&&(!r.hold||r.issue!==reason)){
+    r.hold=true;r.issue=reason;r.next=0
+   }else if(!reason&&r.hold){
+    delete r.hold;r.issue='';r.next=r.continuous?0:Date.now()+r.minutes*60000
+   }else continue
+   r.delays=0;r.revision=randomUUID();changed=true
+  }
+  if(changed)save(rows)
+ }
+ function skip(j){
+  const rows=list(),r=rows.find(x=>same(x,j)&&x.lastJob===j.id)
+  requireValue(r?.enabled&&r.hold&&!j.post&&!j.pause&&j.tasks.some(t=>t.problem)&&!j.tasks.some(t=>t.call),'실행 상태를 확인하세요.')
+  j.closed='회차 건너뜀';j.stop=Date.now()
+  r.next=j.stop+r.minutes*60000;r.issue='';r.delays=0;delete r.hold;r.revision=randomUUID()
+  save(rows)
+ }
+ return {list,due,tick,command,finish,reconcile,skip}
 }

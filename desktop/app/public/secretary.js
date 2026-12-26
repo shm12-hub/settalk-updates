@@ -305,19 +305,27 @@ const secretaryUI=(()=>{
   }
   const high=toggle('긴급 우선 배정'),review=toggle('작성자와 분리해 검토')
   el(box,'small','담당자에게 분석 내용도 전달합니다. 원본 결재 상태는 유지돼요.')
-  button(box,'업무 배정',()=>{
+  const assign=button(box,'업무 배정',async()=>{
    if(!goal.value.trim()||!person.value)return err(Error('담당자와 할 일을 입력하세요.'))
-   run({op:'coordinate',id,parent:j.id,rev:j.rev,goal:goal.value,person:person.value,high:high.checked,review:review.checked},()=>openOrder(id))
+   const request={id,parent:j.id,rev:j.rev,goal:goal.value,person:person.value,high:high.checked,review:review.checked}
+   assign.disabled=true
+   try{
+    const {repeatId,at}=await localAction('secretary',{op:'repeat-check',...request})
+    if(!box.isConnected||!modal.open)return
+    if(repeatId&&!confirm(new Date(at).toLocaleString('ko-KR')+'에 같은 담당자가 이미 완료한 업무입니다. AI 사용량이 다시 차감될 수 있어요. 재실행할까요?'))return
+    await run({op:'coordinate',...request,repeatId},()=>openOrder(id))
+   }catch(e){err(e)}finally{assign.disabled=false}
   },'primary full')
  }
- function memories(parent,a){
+ function memories(parent,a,changed){
   const panel=el(parent,'details')
   el(panel,'summary','장기 기억 · 업무 경험')
   const content=el(panel,'div')
-  let loading=false
+  let loading=false,draft=()=>null,commit=()=>{}
   async function load(op='memory-view',fields={}){
+   if((op==='memory-remove'||op==='memory-view')&&draft()&&!confirm('저장하지 않은 기억 설정을 버리고 계속할까요?'))return
    if(loading)return
-   loading=true
+   loading=true;content.inert=true
    try{
     const m=await localAction('secretary',{op,owner:a.id,...fields})
     content.replaceChildren()
@@ -326,7 +334,11 @@ const secretaryUI=(()=>{
     enabled.type='checkbox';enabled.checked=m.enabled;enabled.style.width='auto';label.append(' 경험 저장 및 활용')
     const note=el(content,'textarea');note.value=m.note;note.placeholder='직원이 기억할 선호나 작업 방법';note.maxLength=800;note.rows=3
     const rev={revision:m.revision}
+    draft=()=>note.value.trim()===m.note&&enabled.checked===m.enabled?null:{...rev,owner:a.id,note:note.value,enabled:enabled.checked}
+    commit=revision=>{rev.revision=revision;m.note=note.value.trim();m.enabled=enabled.checked}
+    el(content,'small','직원 관리의 변경 저장 버튼으로도 기억을 함께 저장할 수 있어요.')
     button(content,'기억 설정 저장',()=>load('memory-edit',{...rev,note:note.value,enabled:enabled.checked}),'option')
+    button(content,'기억 다시 읽기',()=>load(),'option')
     if(op!=='memory-view')el(content,'small','기억 변경을 저장했어요.')
     for(const x of m.entries){
      const row=el(content,'details');el(row,'summary',new Date(x.at).toLocaleDateString('ko-KR')+' · '+x.goal.slice(0,55))
@@ -335,9 +347,10 @@ const secretaryUI=(()=>{
     }
     button(content,'기억 전체 비우기',()=>{if(confirm('저장한 메모와 경험을 삭제할까요? 기존 업무 기록은 유지됩니다.'))load('memory-clear',rev)})
    }catch(e){el(content,'p',e.message);button(content,'다시 읽기',()=>load())}
-   finally{loading=false}
+   finally{loading=false;content.inert=false;changed()}
   }
   panel.ontoggle=()=>{if(panel.open&&!content.childElementCount)load()}
+  return {pending:()=>loading,draft:()=>draft(),commit:revision=>commit(revision)}
  }
  function individual(data=current,scope=Number(devMode),id='',message=''){
   show('개별 오케스트레이션','<div id="individualBox"></div>')
@@ -358,11 +371,11 @@ const secretaryUI=(()=>{
   if(r){
    const j=data.jobs.find(j=>j.id===r.lastJob)
    const status=el(box,'div','','individualStatus')
-   el(status,'strong',r.enabled?'자동 실행 중':'수동 실행')
+   el(status,'strong',r.hold?'예약 보류':r.enabled?'자동 실행 중':'수동 실행')
    if(r.delays&&r.issue)el(status,'small','실행 대기 '+r.delays+'회 · 연결과 진행 중인 업무를 다시 확인해요.')
    if(r.issue&&!r.next)el(status,'small',r.issue)
    if(r.next)el(status,'small',(r.issue?r.issue+' · 재확인 ':'다음 실행 ')+new Date(r.next).toLocaleString('ko-KR'))
-   if(j)button(status,'최근 업무 · '+j.status,()=>{selected=j.id;last='';modal.close();paint(true,data)},'option')
+   if(j)button(status,'최근 업무 · '+j.status,()=>openOrder(j.id),'option')
    if(r.enabled||j&&!j.closed)button(status,'예약 및 진행 업무 중지',()=>{if(confirm('이 직원의 반복 예약과 남은 단계를 중지할까요? 이미 전달된 요청은 끝날 수 있어요.'))refreshRule('individual-stop')},'option')
   }
   const a=office.staff.find(x=>x.id===owner)
@@ -549,6 +562,13 @@ const secretaryUI=(()=>{
   el(card,'p',j.closed==='취소'?'새 호출을 중단했어요. 전달된 요청은 끝날 수 있어요.':finished===j.tasks.length?'결과 '+finished+'건 준비됨 · '+(j.review?'검토 완료':'검토 생략'):finished+'/'+j.tasks.length+' 완료'+(next?' · '+(next.problem||next.wait):''))
   if(isDesktopPC&&j.analysis&&['결과 확인','확정'].includes(j.status)&&j.spaces[0]===Number(devMode))button(card,'후속 업무 배정',()=>coordinate(j),'primary full')
   if(j.parent)el(card,'small','비서실장 분석에서 배정된 업무')
+  const linked=j.analysis&&current.jobs.filter(x=>!x.closed&&x.parent===j.id)
+  if(linked?.length)el(card,'small','후속 업무 '+linked.length+'건 진행 중 · 원본을 수정하거나 중지하려면 후속 업무를 먼저 확정하거나 중지하세요.')
+  if(j.individual&&!j.closed&&current.individual?.some(r=>r.lastJob===j.id&&r.hold)){
+   el(card,'p','예약 보류 · 문제 단계를 재시도하거나 일시 정지를 해제하면 예약이 재개됩니다.','deskWarn')
+   if(isDesktopPC&&!j.post&&!j.pause&&!j.tasks.some(t=>t.call)&&j.tasks.some(t=>t.problem))
+    button(card,'이번 회차 건너뛰기',()=>{if(confirm('현재 회차만 종료하고 설정한 간격 뒤 다음 회차를 시작할까요?'))act('skip-run')},'option')
+  }
   if(!j.closed){
    const actions=el(card,'div','','deskRow')
    if(j.status==='결과 확인')button(actions,'결과 확정',()=>act('accept'),'primary')
@@ -556,7 +576,7 @@ const secretaryUI=(()=>{
     button(actions,j.pause?'재개':'일시 정지',()=>act('pause'))
     button(actions,j.high?'긴급 해제':'긴급',()=>act('priority'))
    }
-   button(actions,'중지',()=>{if(confirm('남은 업무를 취소할까요? 전달된 요청은 사용량이 발생할 수 있어요.'))act('cancel')})
+   if(!linked?.length)button(actions,'중지',()=>{if(confirm('남은 업무를 취소할까요? 전달된 요청은 사용량이 발생할 수 있어요.'))act('cancel')})
   }
   for(const [i,t] of j.tasks.entries()){
    const box=el(feed,'article','','deskCard')
@@ -580,7 +600,7 @@ const secretaryUI=(()=>{
     if(t.phase===0)button(row,'간편 분배',()=>act('simple',i))
     if(t.problem&&!t.escalated)button(row,'재시도',()=>{if(confirm(j.individual?'이전 응답을 확인했나요? '+j.cap+'회 한도 안에서 재시도해요.':'이전 응답을 확인했나요? 필요하면 호출 한도를 최대 2회 늘려 재시도해요.'))act('retry',i)})
     if(!j.individual&&!t.escalated&&[1,3].includes(t.phase))button(row,'담당 지정',()=>modify(j,i,'assign'))
-    if(t.result)button(row,'수정 요청',()=>modify(j,i,'revise'))
+    if(t.result&&!linked?.length)button(row,'수정 요청',()=>modify(j,i,'revise'))
    }
   }
  }
@@ -598,7 +618,7 @@ const secretaryUI=(()=>{
   if($('deskNotice').textContent==='비서실 연결 중…'||data.error)$('deskNotice').textContent=data.error||''
   current=data
   const j=data.jobs.find(j=>j.id===selected)||data.jobs[0]
-  const stamp=[j?.id,j?.rev,...data.people.map(p=>p.name),data.chief,...(data.chiefs||[]),...data.people.flatMap(p=>p.staff.map(a=>a.id+a.name))].join('|')
+  const stamp=[j?.id,j?.rev,...data.jobs.filter(x=>x.parent===j?.id&&!x.closed).map(x=>x.id),...data.people.map(p=>p.name),data.chief,...(data.chiefs||[]),...data.people.flatMap(p=>p.staff.map(a=>a.id+a.name))].join('|')
   if(stamp===last)return
   const feed=$('deskFeed'),same=selected===j?.id,pos=same?feed.scrollTop:0
   const key=JSON.stringify([data.chiefs||data.chief,data.people.map(p=>p.staff.map(a=>a.id))])
