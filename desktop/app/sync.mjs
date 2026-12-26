@@ -27,7 +27,7 @@ export function reportOffice(id,title,s={},orders=[],scope=0){
  }
  for(const j of orders){
   if(!j.spaces?.includes(scope))continue
-  const parts=[['합격 기준',j.criteria],['검수 항목',j.checklist]]
+  const parts=[['합격 기준',j.criteria],['검수 항목',j.checklist],['조사 출처',j.evidence?.urls.join('\n')],['수집하지 못한 출처',j.evidence?.missing.join(', ')],['PC 파일',j.savedFile?'저장 완료':j.saveError]]
   for(const t of j.tasks||[]){
    parts.push([t.goal||'결과',t.result],['확인 사항',t.problem||t.wait])
    for(const m of t.history||[])parts.push([[m.name,m.stage].filter(Boolean).join(' · '),m.text])
@@ -115,13 +115,18 @@ function deskVersion(grant,space,j){
  return mobileVersion(grant,space,'desk:'+j.id,[j.id,j.rev,j.goal,j.tasks.map(t=>[t.result,t.review])])
 }
 function deskJobs(target){
- return target.desk.command({op:'view'}).jobs.filter(j=>!j.post&&j.spaces.includes(target.scope)&&j.status==='결과 확인')
+ return target.desk.command({op:'view'}).jobs.filter(j=>!j.post&&j.spaces.includes(target.scope)&&(j.status==='결과 확인'||j.individual&&!j.closed))
 }
 function deskDecision(target,q,grant){
  const b=q.body
  if(target.desk.decisionSeen(q.id))return '이미 처리된 요청'
  const j=deskJobs(target).find(j=>'desk:'+j.id===b.key)
  if(!j||deskVersion(grant,b.space,j)!==b.version)throw Error('보고가 바뀌었어요. 최신 보고를 확인하세요.')
+ if(j.status!=='결과 확인'){
+  if(!j.individual||j.closed||b.action!==(j.pause?'resume':'pause'))throw Error('실행 상태가 변경됐어요.')
+  target.desk.decide(q.id,{op:'pause',id:j.id,rev:j.rev})
+  return j.pause?'업무 재개':'새 배정 일시 정지'
+ }
  const index=j.individual?j.tasks.length-1:j.tasks.length===1?0:j.tasks.findIndex(t=>t.final)
  const revise=b.action==='revise'
  if(!revise&&b.action!=='accept'||revise&&(index<0||typeof b.text!=='string'||!b.text.trim()||b.text.length>700))throw Error('수정할 단계와 내용을 확인하세요.')
@@ -199,12 +204,16 @@ export async function tick(env,db,device,cache,reports=false,grant=''){
     }
     // Bind the version to the very same snapshot that supplied the visible text.
     const visible=reportOffice(o.id,o.title,{cards:s.cards,development:s.development}).rows
-    const jobs=o.rows.some(r=>r.urgent&&r.key.startsWith('desk:'))?deskJobs(target):[]
+    const jobs=o.rows.some(r=>r.key.startsWith('desk:'))?deskJobs(target):[]
     for(const r of o.rows){
-     if(!r.urgent)continue
+     if(!r.urgent&&!r.key.startsWith('desk:'))continue
      if(r.key.startsWith('desk:')){
       const j=jobs.find(j=>r.key==='desk:'+j.id)
-      if(j&&JSON.stringify(reportOffice(o.id,o.title,{},[j],target.scope).rows[0].parts)===JSON.stringify(r.parts)){
+      if(j&&j.status===r.status&&JSON.stringify(reportOffice(o.id,o.title,{},[j],target.scope).rows[0].parts)===JSON.stringify(r.parts)){
+       if(j.status!=='결과 확인'){
+        r.control={version:deskVersion(grant,o.id,j),action:j.pause?'resume':'pause'}
+        continue
+       }
        r.version=deskVersion(grant,o.id,j)
        r.canRevise=!!j.individual||j.tasks.length===1||j.tasks.some(t=>t.final)
       }

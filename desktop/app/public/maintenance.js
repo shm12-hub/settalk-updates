@@ -26,7 +26,7 @@ async function openMaintenance(){
  </style>
  <article class="mtStatus"><strong>개발 사무실 · GitHub</strong><small>원본 확인 중…</small></article>
  <div id="mtJob" aria-live="polite"></div>
- <article><h3>오류 진단</h3><div id="mtIssues"></div><small>최근 24시간의 진단 기록을 유형별로 묶습니다. 오류는 원인 확인이 필요한 단서입니다.</small></article>
+ <article><h3>오류 진단</h3><div id="mtIssues"></div><small>최근 24시간 중 현재 버전에서 발생한 오류만 배정합니다. 이전 버전과 기록 시점이 불명확한 오류는 비교용입니다. 오류는 원인 확인이 필요한 단서입니다.</small></article>
  <article><h3>담당자</h3><div class="mtRow"><label>제작<select id="mtWriter"></select></label><label>독립 검토<select id="mtReviewer"></select></label></div>
  <small>기존 직원 중 이 PC에 연결된 Codex 또는 Antigravity 직원 2명이 필요합니다. 원본은 Git으로 받아 별도 폴더에서 작업합니다.</small>
  <button id="mtRefresh">직원 · 진단 새로고침</button>
@@ -117,7 +117,7 @@ async function openMaintenance(){
   const issues=$('mtIssues');issues.replaceChildren()
   if(!v.issues.length)put(issues,'small','현재 확인할 오류가 없어요.')
   for(const issue of v.issues){
-   put(issues,'button',issue.name+' · '+issue.count+'회  ›','option').onclick=()=>{
+   put(issues,'button',issue.name+' · '+issue.count+'회'+(issue.previous?' · 이전 기록 '+issue.previous+'회':'')+'  ›','option').onclick=()=>{
     if($('mtGoal').value&&!confirm('입력한 요청과 선택 파일을 교체할까요?'))return
     $('mtGoal').value=issue.summary
     for(const c of files.querySelectorAll('input'))c.checked=issue.files.includes(c.value)

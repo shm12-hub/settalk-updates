@@ -23,7 +23,7 @@ const rules=[
  ['업데이트 확인 실패','업데이트 실패 안내와 재시도 UI를 점검하세요.',['public/first.js']],
  ['백업 확인 필요','백업 오류 안내와 복구 경로를 확인하세요.',['public/first.js']]
 ]
-const safe=name=>typeof name==='string'&&!['public/personal.js','mobile/net.mjs'].includes(name.toLowerCase())&&/^(?:(?:public|mobile|worker)\/)?[a-zA-Z][a-zA-Z0-9_-]{0,70}\.(?:js|mjs|css|html)$/.test(name)&&!/(?:-test\.|^(?:boot|server|setup|maintenance|stable|restart|session-store|update[^.]*|remote|devices|launcher|sensitive|sign-release|publish|transfer|integrations|snapshots|files|validation)\.|^(?:public|mobile)\/maintenance\.|^(?:aux|prn|con|nul|lpt\d|com\d)\.)/i.test(name)
+const safe=name=>typeof name==='string'&&!['public/personal.js','mobile/net.mjs'].includes(name.toLowerCase())&&/^(?:(?:public|mobile|worker)\/)?[a-zA-Z][a-zA-Z0-9_-]{0,70}\.(?:js|mjs|css|html)$/.test(name)&&!/(?:-test\.|^(?:boot|server|setup|maintenance|research|deliverables|stable|restart|session-store|update[^.]*|remote|devices|launcher|sensitive|sign-release|publish|transfer|integrations|snapshots|files|validation)\.|^(?:public|mobile)\/maintenance\.|^(?:aux|prn|con|nul|lpt\d|com\d)\.)/i.test(name)
 // Never run generated source directly on the host. Only mount the staged tree in an offline container.
 async function suite(cwd,round){
  const runDir=path.join(cwd,'suite-'+round)
@@ -45,12 +45,13 @@ const day=86400000
 export function findings(events,now=Date.now()){
  const result=[]
  for(const [name,summary,files] of rules){
-  const rows=events.filter(x=>x.name===name&&now-x.at>=0&&now-x.at<day)
+  const recent=events.filter(x=>x.name===name&&now-x.at>=0&&now-x.at<day)
+  const rows=recent.filter(x=>x.current!==false)
   if(!rows.length)continue
   const at=Math.max(...rows.map(r=>r.at)),count=rows.reduce((n,r)=>n+r.count,0)
   const recovered=name==='동기화 재시도'?'동기화 복구':name==='다른 PC 연결 감지'?'동기화 재개':''
-  if(recovered&&events.some(x=>x.name===recovered&&x.at>=at))continue
-  result.push({name,summary,files,at,count})
+  if(recovered&&events.some(x=>x.current!==false&&x.name===recovered&&x.at>=at&&x.at<=now))continue
+  result.push({name,summary,files,at,count,previous:recent.filter(x=>x.current===false).reduce((n,x)=>n+x.count,0)})
  }
  return result.sort((a,b)=>b.count-a.count||b.at-a.at)
 }

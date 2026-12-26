@@ -14,7 +14,7 @@ function openProjectDesk(seed=''){
  <label>프로젝트 폴더 경로<input id="rootPath" placeholder="C:&#92;Projects&#92;my-app"></label>
  <button class="option" id="scanRoot">파일 목록 불러오기</button>
 
- <label>새 파일 경로 · 선택 사항<input id="newName" placeholder="src/helper.js"></label>
+ <label>새 파일 · 기존 폴더에 한 줄당 한 경로, 최대 5개<textarea id="newName" rows="2" placeholder="src/helper.js"></textarea></label>
  <label>수정 요청<textarea id="codeGoal" rows="3" maxlength="2500" placeholder="예) 빈 배열의 합계는 0으로 반환하고 기존 테스트를 통과시켜 줘."></textarea></label>
  <label>개발 총괄<select id="codeLead"></select></label><div id="crewPick"></div>
  <div id="scope"></div>
@@ -106,6 +106,15 @@ function openProjectDesk(seed=''){
    }
   }
   if(['실패','중단됨'].includes(j.status)&&j.members&&j.calls<j.limit&&j.rounds.length<j.maxRounds)action('중단된 단계부터 재시도','retry','기존 요청과 선택 파일을 같은 직원에게 다시 전송할 수 있습니다. 남은 한도 내에서 계속할까요?')
+  if(['승인 대기','반영 완료'].includes(j.status))put(info,'button','Git 패치 저장 · 원본 변경 없음','option').onclick=async()=>{
+   try{
+    const {patch}=await api({op:'patch',id:j.id})
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([patch],{type:'text/plain'}))
+    a.download='SetTalk-'+j.id+'.patch';document.body.append(a);a.click();a.remove()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+   }catch(e){report(e)}
+  }
   if(j.status==='승인 대기')action(manual?'직접 검증 후 반영':'검토 완료 · 원본 반영','apply',manual?'자동 검사가 끝나지 않았습니다. 미검사 파일을 직접 검증했고 원본에 반영할까요?':'변경 내용을 검토했나요? 선택한 원본 파일에 적용합니다.')
   if(j.status==='승인 대기'&&j.members&&j.rounds.length<j.maxRounds&&j.calls+(j.review?2:1)<=j.limit){
    const edit=put(info,'details','')
@@ -135,7 +144,7 @@ function openProjectDesk(seed=''){
    root=$('rootPath').value=v.root
    $('suggestResult').textContent=''
    const area=$('scope');area.replaceChildren()
-   put(area,'p',(v.git?'Git 작업 폴더 · ':'')+'최대 10개, 합계 48KB 미만 · 선택한 파일만 전송')
+   put(area,'p',(v.git?'Git 작업 폴더 · ':'')+'최대 24개, 파일당 48KB 이하, 합계 120KB 미만 · 선택한 파일만 전송')
    const filter=put(area,'input','');filter.placeholder='파일명 검색'
    const list=put(area,'div','','files')
    for(const f of v.files)box(list,f,f)
@@ -160,8 +169,8 @@ function openProjectDesk(seed=''){
  }
  $('launchCode').onclick=async function(){
   if(!root||root!==$('rootPath').value)return report(Error('폴더를 다시 불러오세요.'))
-  const names=checked('scope'),fresh=$('newName').value.trim()
-  if(fresh)names.push(fresh)
+  const names=checked('scope'),fresh=$('newName').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+  names.push(...fresh)
   const ids=[lead.value,...checked('crewPick')]
   if(!lead.value||!names.length||!$('codeGoal').value.trim())return report(Error('수정 요청, 파일, 총괄을 확인하세요.'))
   const limit=Number($('callLimit').value),review=$('peerReview').checked&&ids.length>1,deep=$('extraRound').checked

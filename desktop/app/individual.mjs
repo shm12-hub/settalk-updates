@@ -1,4 +1,5 @@
 // One independently scheduled policy per office and employee. Persist inside the desk transaction.
+import {researchPlan} from './research.mjs'
 import {imageList} from './integrations.mjs'
 import {randomUUID} from 'node:crypto'
 const requireValue=(v,msg)=>{if(!v)throw Error(msg)}
@@ -20,8 +21,8 @@ export function individualDesk({read,write,step,clean,account}){
   requireValue(!r.model||config,'계획 모델을 다시 선택하세요.')
   if(r.post)requireValue(r.accountId===account()?.id&&r.images.length,'Instagram 계정과 남은 사진을 확인하세요.')
   const j={id:randomUUID(),source:'individual',individual:true,scope:r.scope,owner:r.owner,ownerName:owner.name,
-   chief:r.planner,planConfig:config,spaces:[r.scope],goal:r.goal,criteria:r.criteria,peers:r.peers,
-   approval:r.approval===true,review:!!r.review,isolate:!!r.review,continuous:r.continuous,previous:r.continuous?r.previous:'',reference:r.reference,
+   research:r.research,saveResult:r.saveResult,chief:r.planner,planConfig:config,spaces:[r.scope],goal:r.goal,criteria:r.criteria,peers:r.peers,
+   approval:r.approval===true,review:!!r.review,isolate:!!r.review,continuous:r.continuous,previous:r.continuous||r.carry?r.previous:'',reference:r.reference,
    post:r.post?{accountId:r.accountId,image:r.images[0],revision:r.revision}:null,
    memo:read('memo'),used:0,cap:r.review||r.continuous?48:8,at:now,rev:0,tasks:[step(r.scope,r.goal,[],0)]}
   jobs.push(j)
@@ -42,9 +43,11 @@ export function individualDesk({read,write,step,clean,account}){
    requireValue(!(post&&d.approval),'대표 결재 대기와 자동 게시를 동시에 켤 수 없어요.')
    if(post)requireValue(d.scope===0&&d.accountId&&d.accountId===account()?.id,'수익 사무실에서 Instagram 계정을 확인하세요.')
    if(review)requireValue(office.staff.some(a=>cli(a)&&a.model&&a.id!==owner.id&&a.id!==planner.id),'작성자와 계획자를 제외한 별도 PC 검토 직원이 필요해요.')
-   const row={...r,scope:d.scope,owner:d.owner,name:owner.name,planner:d.planner,model:d.model,minutes:d.minutes,
+   const research=researchPlan(d.research?.kind,d.research?.query)
+   requireValue(!research||!post&&!continuous,'실시간 조사는 간격 예약 또는 수동 실행에서 사용하세요. 자동 게시와 함께 사용할 수 없습니다.')
+   const row={...r,research,saveResult:d.saveResult===true,scope:d.scope,owner:d.owner,name:owner.name,planner:d.planner,model:d.model,minutes:d.minutes,
     approval:d.approval===true,review,continuous,post,accountId:post?d.accountId:'',images:post?imageList(d.images):[],
-    previous:r?.goal===d.goal?r.previous:'',reference:d.reference?.trim()?clean(d.reference,8000):'',
+    carry:d.carry===true,previous:(continuous||d.carry===true)&&r?.goal===d.goal&&r.planner===d.planner?r.previous:'',reference:d.reference?.trim()?clean(d.reference,8000):'',
     goal:clean(d.goal,1000),criteria:d.criteria?.trim()?clean(d.criteria,400):'',peers:d.peers===true,
     enabled:d.enabled===true,delays:0,issue:'',revision:randomUUID(),next:d.enabled===true?now+(continuous?0:d.minutes*60000):0}
    if(r)Object.assign(r,row)
@@ -80,7 +83,7 @@ export function individualDesk({read,write,step,clean,account}){
  function finish(j,issue=''){
   const rows=list(),r=rows.find(x=>same(x,j)&&x.lastJob===j.id)
   if(!r)return
-  if(!issue&&r.continuous)r.previous=j.tasks.at(-1).result?.slice(0,1200)||''
+  if(!issue&&(r.continuous||r.carry))r.previous=j.tasks.at(-1).result?.slice(0,1200)||''
   if(!issue&&j.post){
    r.images.shift()
    if(!r.images.length){r.enabled=false;r.next=0;issue='사진을 모두 게시했어요.'}

@@ -15,7 +15,7 @@ const grant=crypto.randomUUID(),space='development'
 let inbox
 async function run(action,fields={},id=crypto.randomUUID(),enabled=true){
  let result
- const q={id,kind:['accept','revise'].includes(action)?'approve':'ask',body:{action,space,grant,...fields}}
+ const q={id,kind:['accept','revise','pause','resume'].includes(action)?'approve':'ask',body:{action,space,grant,...fields}}
  await tick(main,async(url,rows)=>{
   if(url==='rpc/st_poll')return action?q:{}
   if(url.startsWith('st_commands'))result=rows.result
@@ -144,6 +144,17 @@ try{
  const saved=desk.command({...rule,op:'individual-save'}).individual.find(r=>r.owner===qa.id)
  const runView=desk.command({...rule,op:'individual-run',revision:saved.revision})
  const job=runView.jobs.find(j=>j.individual)
+ const control=async()=>{
+  await run()
+  const row=inbox.offices.find(o=>o.id===space).rows.find(x=>x.key==='desk:'+job.id)
+  return {key:row.key,version:row.control.version}
+ }
+ const old=await control(),pauseReceipt=crypto.randomUUID()
+ assert.match(await run('pause',old,pauseReceipt),/일시 정지/)
+ assert.match(await run('pause',old,pauseReceipt),/이미 처리/)
+ assert.match(await run('resume',old),/확인 필요/)
+ assert.match(await run('resume',await control()),/재개/)
+ console.log('PASS mobile pause, stale command, duplicate and resume')
  const finish=async text=>{
   desk.tick()
   const task=desk.command({op:'view'}).jobs.find(x=>x.id===job.id).tasks.find(t=>t.call)

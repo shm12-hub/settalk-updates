@@ -16,6 +16,12 @@ try{
  for(let i=0;i<16;i++)d.record(i%2?'feed':'backup')
  assert.equal(d.view().events.length,15)
  assert.equal(findings(diagnostics(dir).history()).find(x=>x.name==='화면 동작 오류').count,3)
+ const upgraded=diagnostics(dir,'99.0.0')
+ assert.equal(findings(upgraded.history()).length,0)
+ upgraded.record('ui')
+ const recurrence=findings(upgraded.history())[0]
+ assert.equal(recurrence.count,1);assert.equal(recurrence.previous,3)
+ console.log('PASS prior version errors do not trigger automatic work after upgrade')
  const api=controller(dir,async()=>[{id:'dev',name:'dev',config:{model:'demo'}}],async()=>JSON.stringify({files:[{path:'a.html',content:'<p>new</p>'}]}))
  assert.equal((await api({op:'diagnose'})).version,manifest.version)
  for(const [file,src] of Object.entries({'Main.java':'class Main {','app.py':'def (','a.ts':'const x: =','a.json':'{','a.js':'let =','a.html':'example'})){

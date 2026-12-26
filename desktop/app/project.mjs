@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import {guard} from './sensitive.mjs'
 import {stripTypeScriptTypes} from 'node:module'
 import manifest from './package.json' with {type:'json'}
 import path from 'node:path'
@@ -243,8 +244,9 @@ export function controller(home,roster,ask=pc.projectAsk){
     check(Array.isArray(data.files)&&data.files.length&&new Set(data.files.map(f=>f.path)).size===data.files.length,'파일 형식 오류')
     for(const f of data.files){
      check(j.edit.includes(f.path)&&typeof f.content==='string'&&f.content.trim()&&Buffer.byteLength(f.content)<=48000&&!f.content.includes('\0'),'수정 범위 또는 파일 크기 오류')
-     after[f.path]=f.content
+     after[f.path]=guard(f.content)
     }
+    check(j.edit.every(n=>after[n]!==null),'선택한 새 파일 내용이 누락됐습니다.')
     check(j.edit.some(n=>after[n]!==j.before[n]),'변경된 파일이 없습니다.')
     j.after=after;j.writer=r.by;j.writerName=r.name+' · '+staff.find(a=>a.id===r.by).config.model;j.summary=String(data.summary||'').slice(0,800);j.report='';j.roomLog?.push({name:r.name,text:j.summary||'수정안 제출',at:Date.now()});save()
    }catch(e){reject(e instanceof SyntaxError?'JSON 형식 오류':e.message)}
@@ -326,10 +328,11 @@ export function controller(home,roster,ask=pc.projectAsk){
    check(!job||!['실행 중','승인 대기','복구 확인 필요'].includes(job.status),'진행 중인 작업을 먼저 마치세요.')
    check((job?.id||'')===d.previous,'작업 기록을 다시 확인하세요.')
    const root=rootOf(d.root),names=d.names
-   check(d.consent===true&&Array.isArray(names)&&names.length>0&&names.length<=10&&new Set(names.map(n=>n.toLowerCase())).size===names.length&&d.goal?.trim()&&d.goal.length<=2500,'업무와 파일 1~10개를 선택하세요.')
+   check(d.consent===true&&Array.isArray(names)&&names.length>0&&names.length<=24&&new Set(names.map(n=>n.toLowerCase())).size===names.length&&d.goal?.trim()&&d.goal.length<=2500,'업무와 파일 1~24개를 선택하세요.')
    const before=Object.fromEntries(names.map(n=>[n,read(root,n)]))
-   if(d.fresh)check(before[d.fresh]===null,'새 파일 경로가 이미 존재합니다. 목록에서 직접 선택하세요.')
-   check(Object.values(before).filter(t=>t===null).length<=1&&Buffer.byteLength(JSON.stringify(before))<48000,'새 파일은 1개, 전체 입력은 48KB 미만입니다.')
+   const fresh=Array.isArray(d.fresh)?d.fresh:d.fresh?[d.fresh]:[]
+   check(fresh.every(n=>before[n]===null&&!testName.test(n)&&!/(^|\/)package\.json$/i.test(n)),'새 파일 경로가 이미 존재합니다. 목록에서 직접 선택하세요.')
+   check(Object.values(before).filter(t=>t===null).length<=5&&Buffer.byteLength(JSON.stringify(before))<120000,'새 파일은 최대 5개, 전체 입력은 120KB 미만입니다.')
    const edit=names.filter(n=>!testName.test(n)&&!/(^|\/)package\.json$/i.test(n))
    check(edit.length&&(!d.test||names.some(n=>testName.test(n)&&before[n])),'수정 파일과 기존 테스트 파일을 확인하세요.')
    const staff=d.ids.map(id=>team.find(a=>a.id===id))
@@ -342,6 +345,10 @@ export function controller(home,roster,ask=pc.projectAsk){
    return {job}
   }
   check(job&&job.id===d.id,'현재 업무를 다시 확인하세요.')
+  if(d.op==='patch'){
+   check(['승인 대기','반영 완료'].includes(job.status)&&job.after,'검토 가능한 변경이 없습니다.')
+   return {patch:patchFor(job)}
+  }
   if(d.op==='retry'||d.op==='revise'){
    const revise=d.op==='revise'
    const eligible=j=>revise?j.status==='승인 대기':['실패','중단됨'].includes(j.status)
@@ -380,4 +387,24 @@ export function controller(home,roster,ask=pc.projectAsk){
   }else throw Error('현재 단계에서 사용할 수 없습니다.')
   return {job}
  }
+}
+
+// A portable full-file unified diff of the reviewed snapshot. No access to Git credentials.
+export function patchFor(j){
+ const lines=[]
+ const split=s=>s?s.replace(/\n$/,'').split('\n'):[]
+ for(const n of j.edit){
+  check(allowed(n),'경로를 확인하세요.')
+  const a=j.before[n],b=j.after[n]
+  if(a===b)continue
+  const old=split(a),next=split(b)
+  lines.push('diff --git a/'+n+' b/'+n)
+  if(a===null)lines.push('new file mode 100644')
+  lines.push(a===null?'--- /dev/null':'--- a/'+n,'+++ b/'+n,'@@ -'+(old.length?1:0)+','+old.length+' +1,'+next.length+' @@')
+  for(const [rows,sign,raw] of [[old,'-',a],[next,'+',b]]){
+   for(const row of rows)lines.push(sign+row)
+   if(raw&&!raw.endsWith('\n'))lines.push('\\ No newline at end of file')
+  }
+ }
+ return lines.join('\n')+'\n'
 }

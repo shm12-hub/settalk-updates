@@ -404,9 +404,27 @@ const secretaryUI=(()=>{
    const review=toggle('독립 검토와 반려 시 자동 수정',r?.review)
    const approval=toggle('결과마다 대표 승인 후 다음 회차 진행',r?.approval)
    const enabled=toggle('자동 실행 켜기',r?.enabled)
+   const carry=toggle('다음 회차의 계획에 직전 완료 결과 참고 (최대 1,200자)',r?.carry)
    const continuous=toggle('상시 자율 · 완료 직후 다음 업무 시작',r?.continuous)
    el(box,'small','상시 모드는 주기와 총 실행 횟수 제한 없이 반복해요. 검토에 별도 PC 직원이 필요해요. 오류나 반려 3회 후에는 확인을 기다려요. PC와 셋톡을 켜 두세요.')
    let account=data.instagram,post,images,reference
+   const tools=el(box,'details','','integration')
+   tools.hidden=isManagedDevice
+   tools.open=!!(r?.research||r?.saveResult)
+   el(tools,'summary','실행 도구 · 매회 조사와 결과 저장')
+   const sourceMode=choice(tools,[['','조사 안 함'],['news','공식 뉴스룸 3곳'],['samsung','삼성전자 뉴스룸'],['apple','Apple 한국 뉴스룸'],['windows','Windows 블로그'],['github','공개 GitHub 이슈 또는 PR']],r?.research?.kind||'','실행 전 조사처')
+   const query=el(tools,'input');query.value=r?.research?.query||''
+   const explain=el(tools,'small')
+   const describe=()=>{
+    query.hidden=!sourceMode.value
+    const github=sourceMode.value==='github'
+    query.placeholder=github?'https://github.com/소유자/저장소/issues/1':'제목에 포함할 단어 (선택)'
+    explain.textContent=!sourceMode.value?'저장된 참고 자료만 사용합니다.':(github?'매번 공개 원문을 읽습니다.':'Edge 또는 Chrome에서 사이트별 첫 일치 기사 1건을 읽습니다. 개인 로그인은 사용하지 않습니다.')+' 수집 자료가 담당 AI에 전달됩니다. 전체 실패 시 배정을 보류합니다. 자동 게시 및 상시 모드와 함께 사용할 수 없습니다.'
+   }
+   sourceMode.onchange=describe;describe()
+   const saveLabel=el(tools,'label','완료 후 직원별 PC 폴더에 텍스트 저장')
+   const saveResult=el(saveLabel,'input');saveResult.type='checkbox';saveResult.checked=!!r?.saveResult
+   el(tools,'small','완료 또는 대표 확정 시 저장합니다. 파일은 기록을 지운 뒤에도 남습니다.')
    const linkBox=el(box,'details','','integration');linkBox.hidden=isManagedDevice
    {
     el(linkBox,'summary','참고 자료 · 공식 기사 / GitHub / Google Drive')
@@ -462,7 +480,7 @@ const secretaryUI=(()=>{
    const save=()=>{
     if(continuous.checked&&!confirm('중지할 때까지 다음 업무를 계속 실행하며 구독 사용량이 발생해요. 켤까요?'))return
     if(post?.checked&&!confirm('@'+account.name+'에 검토 통과 후 추가 승인 없이 사진과 캡션을 게시할까요?'))return
-    run({...ref,op:'individual-save',planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,approval:approval.checked,review:review.checked,reference:reference?.value,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
+    run({...ref,op:'individual-save',planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,approval:approval.checked,review:review.checked,reference:reference?.value,research:sourceMode.value?{kind:sourceMode.value,query:query.value}:null,carry:carry.checked,saveResult:saveResult.checked,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
    }
    button(box,'설정 저장',save,'primary full')
    if(r){
@@ -536,12 +554,18 @@ const secretaryUI=(()=>{
    el(panel,'p','개별 자동화 포함 · PC 자정에 초기화합니다. 재배정도 포함하며 실제 결제액이나 구독 잔량과 다릅니다. 일반 채팅, 코드 작업, 자체 유지보수는 제외됩니다.')
    for(const r of u.rows)el(panel,'p',current.people[r.space].name+' · '+r.name+' · '+r.model+' · '+r.count+'회')
    if(!isManagedDevice){
-    const input=el(panel,'input');input.type='number';input.min=0;input.max=10000;input.value=u.limit;input.setAttribute('aria-label','하루 배정 한도')
+    const people=current.people.flatMap((p,space)=>p.staff.map(a=>({space,owner:a.id,label:p.name+' · '+a.name})))
+    const scope=choice(panel,[['','비서실 전체'],...people.map((a,i)=>[i,a.label])],'','한도 대상')
+    const target=()=>people[scope.value]
+    const saved=()=>target()?u.caps?.find(x=>x.id===target().owner&&x.space===target().space)?.limit||0:u.limit
+    const input=el(panel,'input');input.type='number';input.min=0;input.max=10000;input.value=u.limit
+    scope.onchange=()=>{input.value=saved()}
+    input.setAttribute('aria-label','하루 배정 한도')
     el(panel,'small','0은 제한 없음 · 한도에 도달하면 새 배정만 대기합니다.')
     const note=el(panel,'p')
     button(panel,'한도 저장',async()=>{
      if(!input.value||!input.checkValidity()){note.textContent='0~10,000 정수를 입력하세요.';return}
-     try{current=await localAction('secretary',{op:'daily-limit',limit:Number(input.value),previous:u.limit});list()}
+     try{current=await localAction('secretary',{op:target()?'employee-limit':'daily-limit',...target(),limit:Number(input.value),previous:saved()});list()}
      catch(e){note.textContent=e.message}
     },'option')
    }
@@ -616,6 +640,31 @@ const secretaryUI=(()=>{
    link.download='SetTalk-results-'+j.at+'.txt'
    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   },'option')
+  if(j.evidence){
+   const refs=el(card,'details')
+   el(refs,'summary','조사 출처 '+j.evidence.urls.length+'건 · '+new Date(j.evidence.at).toLocaleString('ko-KR'))
+   for(const url of j.evidence.urls)el(refs,'p',url).style.overflowWrap='anywhere'
+   if(j.evidence.missing.length)el(refs,'p','누락 · '+j.evidence.missing.join(', '))
+  }
+  if(j.individual&&isDesktopPC&&j.scope===Number(devMode)&&['실행 완료','확정','Instagram 게시 완료'].includes(j.closed)){
+   const files=el(card,'details')
+   el(files,'summary',j.saveError?'PC 저장 실패 · 다시 저장':j.savedFile?'저장 위치 · Drive로 보내기':'결과 파일 · PC / Google Drive')
+   const note=el(files,'p',j.savedFile||j.saveError||'');note.style.overflowWrap='anywhere'
+   if(!j.savedFile)button(files,'PC 폴더에 저장',async()=>{
+    try{await localAction('secretary',{op:'result-file',id:j.id,retry:true});note.textContent='저장했습니다. 업무를 다시 열면 위치를 확인할 수 있어요.'}
+    catch(e){note.textContent=e.message}
+   })
+   const token=el(files,'input');token.type='password';token.autocomplete='off';token.placeholder='Drive 쓰기용 OAuth 토큰 · 저장 안 함'
+   const upload=button(files,'Drive에 사본 만들기',async()=>{
+    if(!token.value.trim()||!confirm('완료 결과와 검토 의견, 출처를 토큰 계정의 Google Drive에 텍스트로 저장할까요? 다시 보내면 사본이 추가됩니다.'))return
+    upload.disabled=true
+    try{
+     const {url}=await localAction('secretary',{op:'result-file',id:j.id,token:token.value.trim(),confirm:true})
+     el(files,'p','Drive 파일 검증 완료 · '+url).style.overflowWrap='anywhere'
+    }catch(e){note.textContent=e.message+' · 재시도 전 Drive에서 파일을 확인하세요.';upload.disabled=false}
+    finally{token.value=''}
+   })
+  }
   if(j.parent)el(card,'small','비서실장 분석에서 배정된 업무')
   const linked=j.analysis&&current.jobs.filter(x=>!x.closed&&x.parent===j.id)
   if(linked?.length)el(card,'small','후속 업무 '+linked.length+'건 진행 중 · 원본을 수정하거나 중지하려면 후속 업무를 먼저 확정하거나 중지하세요.')

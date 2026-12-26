@@ -22,7 +22,7 @@ export function parse(html,[name,base,valid]){
  }
  return [...links.values()]
 }
-async function read(url,get){
+export async function read(url,get){
  const r=await get(url,{redirect:'error',credentials:'omit',signal:AbortSignal.timeout(8500),headers:{accept:'text/html'}})
  if(!r.ok||!r.headers.get('content-type')?.includes('text/html'))throw Error('source')
  const chunks=[];let size=0

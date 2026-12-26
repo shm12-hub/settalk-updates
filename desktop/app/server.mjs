@@ -4,7 +4,7 @@ import {stageRestart} from './restart.mjs'
 import {diagnostics} from './diagnostics.mjs'
 import {verifyBackup,retainVerified} from './update-backups.mjs'
 import {snapshotTo} from './snapshots.mjs'
-import {reference} from './integrations.mjs'
+import {reference,uploadResult} from './integrations.mjs'
 import {secretary} from './secretary.mjs'
 import {dialogue} from './dialogue.mjs'
 import {maintenance} from './maintenance.mjs'
@@ -329,7 +329,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      const data=JSON.parse(body)
      if(managed){
       const allowed=['view','individual-run','individual-save','individual-stop','submit','policy','pause','cancel','priority','retry','accept']
-      if(!allowed.includes(data.op)||data.post)return json({error:'PC에서 관리하세요.'},403)
+      if(!allowed.includes(data.op)||data.post||data.research||data.saveResult)return json({error:'PC에서 관리하세요.'},403)
       const v=desk.command({op:'view'})
       if(data.op.startsWith('individual-')&&v.individual.some(r=>r.owner===data.owner&&r.scope===data.scope&&r.post)||v.jobs.some(j=>j.id===data.id&&j.post))return json({error:'게시 업무는 PC에서 관리하세요.'},403)
      }
@@ -347,10 +347,18 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       data.sourceText=JSON.stringify({reports:picked,staff:v.people[scope].staff.map(({name,role,online,busy})=>({name,role,online,busy}))})
       if(data.sourceText.length>18000)throw Error('분석 자료가 18,000자를 넘어요. 보고를 나눠서 선택하세요.')
      }
+     if(data.op==='result-file'){
+      const doc=desk.command({...data,scope:Number(isDev)})
+      if(data.retry)return json({saved:true})
+      if(data.confirm!==true)throw Error('Drive 저장을 확인하세요.')
+      return json(await uploadResult(doc,data.token))
+     }
      if(data.op==='reference')return json(await reference(data))
      if(data.op==='ig-connect')return json(await desk.ig.connect(data.token))
      if(data.op==='ig-disconnect')return json(desk.ig.disconnect())
-     return json(desk.command(data))
+     const result=desk.command(data)
+     if(managed)for(const job of result.jobs||[])delete job.savedFile
+     return json(result)
     }
     if(p==='/local/room-feed'||p==='/local/offices'){
      if(!managed&&(req.headers['x-remote-device']||req.headers.origin!==base))return json({},403)

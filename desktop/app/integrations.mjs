@@ -127,3 +127,14 @@ export function instagram(dir,send=fetch,crypt=protect){
  }
  return {account,connect,publish,disconnect:()=>{fs.rmSync(file,{force:true});return {ok:true}}}
 }
+
+// Explicitly requested single file creation. Never overwrite or change sharing permissions.
+export async function uploadResult(doc,token,send=fetch){
+ check(typeof token==='string'&&token.length>=8,'Drive 쓰기 권한이 있는 토큰이 필요해요.')
+ const boundary='settalk_'+crypto.randomUUID()
+ const meta=JSON.stringify({name:doc.name,mimeType:'text/plain'})
+ const body=['--'+boundary,'Content-Type: application/json; charset=UTF-8','',meta,'--'+boundary,'Content-Type: text/plain; charset=UTF-8','',doc.text,'--'+boundary+'--',''].join('\r\n')
+ const result=await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,size,sha256Checksum',token,{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body},send)
+ check(/^[\w-]+$/.test(result.id||'')&&Number(result.size)===Buffer.byteLength(doc.text)&&result.sha256Checksum===doc.digest,'저장 검증 실패 · Drive에서 파일을 확인하세요.')
+ return {url:'https://drive.google.com/open?id='+result.id}
+}

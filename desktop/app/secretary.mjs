@@ -1,3 +1,5 @@
+import {archive,output} from './deliverables.mjs'
+import {research} from './research.mjs'
 import {floorOf} from './worker/board.js'
 import {instructions} from './harness.mjs'
 import {instagram} from './integrations.mjs'
@@ -138,6 +140,7 @@ function schedule(jobs,people,usage){
    if(done(t)||busy(t)||t.problem)continue
    if(t.retryAt>now){t.wait='연결 복구 대기';continue}
    if(usage.limit&&usage.used>=usage.limit){t.wait='하루 배정 한도 도달 · 자정 이후 재개';continue}
+   if(j.research&&!j.evidence){t.wait='최신 자료 조사 중';continue}
    const space=people[t.space]
    if(t.deps.some(i=>!done(j.tasks[i]))){t.wait='선행 결과 대기';continue}
    if(space.off){t.wait='출근 대기';continue}
@@ -164,6 +167,10 @@ function schedule(jobs,people,usage){
     }
    }
    const peers=j.analysis||j.parent?[]:pool.filter(p=>(!j.individual||j.peers)&&available(p)&&p.id!==a.id&&(!j.review||space.staff.some(r=>eligible(j,{authors:[...t.authors,a.id,p.id],model:a.model},r))))
+   const quota=usage.caps?.find(x=>x.space===t.space&&x.id===a.id)
+   if(quota&&usage.rows.reduce((n,x)=>n+(x.space===t.space&&x.id===a.id?x.count:0),0)>=quota.limit){
+    t.wait=a.name+' 하루 한도 도달 · 자정 이후 재개';continue
+   }
    const config=j.individual&&t.phase===0?j.planConfig:null
    if(config&&!a.options.some(o=>o.model===config.model&&o.effort===config.effort)){block(t,'계획 모델을 다시 선택하세요.');continue}
    const applied=[t.phase!==3&&j.harness&&'사내',t.phase!==3&&a.officeGuide&&'사무실',t.phase!==3&&a.roomGuide&&'팀',a.guide&&'개인',j.checklist&&'합격 기준'].filter(Boolean).join(' + ')
@@ -236,7 +243,7 @@ function update(j,d,people){
  default:throw Error('지원하지 않는 작업이에요.')
  }
 }
-export function secretary(main,dev,ig=instagram(main.dir),shared=null){
+export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=research){
  const db=new DatabaseSync(path.join(main.dir,'orchestration.sqlite'))
  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, body TEXT NOT NULL, closed INTEGER);CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)')
  db.exec('CREATE INDEX IF NOT EXISTS orders_open ON orders(closed)')
@@ -347,6 +354,9 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null){
    individual.reconcile(jobs)
    for(const j of jobs)if(JSON.stringify(j)!==prior.get(j.id)){
     if(j.tasks.some(t=>t.problem?.includes('시간 초과'))&&prior.get(j.id)&&!prior.get(j.id).includes('시간 초과'))main.health?.record('timeout')
+    if(j.saveResult&&['실행 완료','확정','Instagram 게시 완료'].includes(j.closed)){
+     j.archiving=true;pending=true
+    }
     j.rev++;j.updated=Date.now()
     db.prepare('INSERT INTO orders VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,closed=excluded.closed').run(j.id,JSON.stringify(j),Number(!!j.closed))
    }
@@ -387,7 +397,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null){
   const now=new Date(Date.now())
   const day=[now.getFullYear(),now.getMonth()+1,now.getDate()].join('-')
   const current=JSON.parse(read('daily')||'{}')
-  return current.day===day?current:{day,limit:current.limit||0,used:0,rows:[]}
+  return current.day===day?current:{day,limit:current.limit||0,caps:current.caps||[],used:0,rows:[]}
  }
  const assign=(jobs,people)=>{
   for(const j of jobs)if(j.harness===undefined)Object.assign(j,policy())
@@ -395,7 +405,40 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null){
   schedule(jobs,people,usage)
   if(usage.used!==before)write('daily',JSON.stringify(usage))
  }
- let sending=false,closed=false
+ let sending=false,closed=false,collecting=false
+ const pendingArchive=db.prepare("SELECT id,body FROM orders WHERE closed=1 AND CASE WHEN json_valid(body) THEN json_extract(body,'$.archiving')=1 END LIMIT 1")
+ let pending=!!pendingArchive.get()
+ function flushResult(){
+  if(!pending)return
+  tx(()=>{
+   const row=pendingArchive.get()
+   if(!row){pending=false;return}
+   const j=readOrder(row)
+   if(!j)return
+   try{j.savedFile=archive(main.dir,j);delete j.saveError}
+   catch{j.saveError='결과 저장 실패 · 경로, 파일 충돌 및 인증 정보 확인 필요'}
+   delete j.archiving
+   db.prepare('UPDATE orders SET body=? WHERE id=?').run(JSON.stringify(j),j.id)
+  })
+ }
+ async function gather(candidate){
+  collecting=true
+  try{
+   let result
+   try{result=guard(await collect(candidate.research))}catch{}
+   if(closed)return
+   tx(jobs=>{
+    const j=jobs.find(x=>x.id===candidate.id)
+    if(!j||!active(j)||j.evidence)return
+    if(!result){block(j.tasks[0],'최신 자료 수집 실패 · 브라우저, 네트워크 및 대상 확인 후 재시도');main.health?.record('source');return}
+    const raw=JSON.parse(result)
+    j.evidence={at:raw.at,urls:raw.rows.map(r=>r.url),missing:raw.missing}
+    if(result.length+(j.reference?.length||0)>16000){delete j.evidence;block(j.tasks[0],'참고 자료가 너무 깁니다. 저장한 자료의 분량을 줄여 주세요.');return}
+    j.reference=[result,j.reference].filter(Boolean).join('\n')
+    assign(jobs,team())
+   })
+  }catch{main.health?.record('source')}finally{collecting=false}
+ }
  const queue=()=>{
   if(sending||closed)return
   const job=live().find(j=>j.post?.state==='ready'&&active(j))
@@ -435,6 +478,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null){
   }
  })
  const tick=()=>{
+  flushResult()
   const now=Date.now()
   const due=routines().some(r=>r.enabled&&r.next<=now)
   const personal=individual.due(now)
@@ -453,6 +497,10 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null){
    if(personal)individual.tick(now,people,jobs)
    assign(jobs,people)
   })
+  if(!collecting){
+   const candidate=live().find(j=>active(j)&&j.research&&!j.evidence&&!j.tasks[0].problem&&j.tasks[0].wait==='최신 자료 조사 중')
+   if(candidate)void gather(candidate)
+  }
   queue()
  }
  function view(){
@@ -483,6 +531,29 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null){
   if(d.op?.startsWith('memory-'))return memory(d)
   if(shared&&d.op==='policy'){shared.command(d);return view()}
   if(d.op==='view')return view()
+  if(d.op==='result-file'){
+   const row=db.prepare('SELECT id,body FROM orders WHERE id=? AND closed=1').get(d.id)
+   check(row,'저장할 업무를 찾지 못했어요.')
+   const j=readOrder(row)
+   check(j&&j.scope===d.scope,'현재 사무실의 완료 결과만 선택하세요.')
+   if(d.retry){
+    j.savedFile=archive(main.dir,j);delete j.saveError;delete j.archiving
+    db.prepare('UPDATE orders SET body=? WHERE id=?').run(JSON.stringify(j),j.id)
+    return {saved:true}
+   }
+   return output(main.dir,j)
+  }
+  if(d.op==='employee-limit'){
+   check(Number.isSafeInteger(d.limit)&&d.limit>=0&&d.limit<=10000&&[0,1].includes(d.space)&&team()[d.space].staff.some(x=>x.id===d.owner),'직원과 한도를 확인하세요.')
+   tx(()=>{
+    const u=daily(),match=x=>x.space===d.space&&x.id===d.owner
+    check((u.caps?.find(match)?.limit||0)===d.previous,'한도가 변경됐어요. 다시 열어 주세요.')
+    u.caps=(u.caps||[]).filter(x=>!match(x))
+    if(d.limit)u.caps.push({space:d.space,id:d.owner,limit:d.limit})
+    write('daily',JSON.stringify(u))
+   })
+   return view()
+  }
   if(d.op==='daily-limit'){
    check(Number.isSafeInteger(d.limit)&&d.limit>=0&&d.limit<=10000,'0~10,000 사이의 정수를 입력하세요.')
    tx(()=>{const usage=daily();check(d.previous===usage.limit,'한도가 변경됐어요. 다시 열어 주세요.');usage.limit=d.limit;write('daily',JSON.stringify(usage))})
@@ -497,7 +568,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null){
   tx(jobs=>{
    if(receipt){
     if(decisionSeen(receipt))return
-    check(['accept','revise'].includes(d.op)&&jobs.some(j=>j.id===d.id&&!j.post&&status(j)==='결과 확인'),'최신 결재 대상을 확인하세요.')
+    check(jobs.some(j=>j.id===d.id&&!j.post&&(d.op==='pause'?j.individual&&!j.tasks.every(done):['accept','revise'].includes(d.op)&&status(j)==='결과 확인')),'최신 결재 대상을 확인하세요.')
     db.prepare('INSERT INTO mobile_decisions VALUES(?)').run(receipt)
    }
    if(d.op==='brief'||d.op==='coordinate'){
@@ -686,5 +757,5 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null){
  let error=''
  const timer=setInterval(()=>{try{tick();error=''}catch{main.health?.record('desk');error='비서실 저장 상태를 확인하세요.'}},1600)
  timer.unref()
- return {decisionSeen,decide:(id,d)=>command(d,id),policy,ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
+ return {decisionSeen,decide:(id,d)=>command(d,id),policy,ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||collecting||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
 }

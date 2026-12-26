@@ -279,6 +279,14 @@ function showInbox(inbox){
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
      }
     }
+    if(r.control&&inbox.grant){
+     const {version,action}=r.control
+     const label=action==='resume'?'업무 재개':'새 배정 일시 정지'
+     const btn=el(content,'button',label)
+     btn.disabled=queued('approve',version)
+     if(btn.disabled)btn.textContent='PC에 전달 대기'
+     btn.onclick=()=>{if(confirm(r.title+' · '+label+'할까요? 이미 전달한 요청은 끝날 수 있어요.'))send('approve',scoped(action,{key:r.key,version},r.office),btn)}
+    }
     if(r.version&&inbox.grant)review(content,r)
    }
    entry.ontoggle=()=>{if(entry.isConnected)expand()}
@@ -382,7 +390,7 @@ function paint(){
 function showCommands(){
  const box=card('보낸 요청'),items=commands.filter(belongs)
  if(!items.length)el(box,'p','아직 보낸 요청이 없어요.')
- for(const q of items)row(box,(q.result||'노트북 전달 대기')+' · '+date(q.created),q.body?.text||(q.body?.action==='accept'?'결과 승인':({approve:'원고 승인',start:'소재 조사'})[q.kind]))
+ for(const q of items)row(box,(q.result||'노트북 전달 대기')+' · '+date(q.created),q.body?.text||(q.body?.action==='pause'?'일시 정지':q.body?.action==='resume'?'업무 재개':q.body?.action==='accept'?'결과 승인':({approve:'원고 승인',start:'소재 조사'})[q.kind]))
 }
 async function refresh(){
  if(busy||!api)return
