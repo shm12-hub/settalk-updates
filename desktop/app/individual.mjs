@@ -25,7 +25,7 @@ export function individualDesk({read,write,step,clean,account}){
    post:r.post?{accountId:r.accountId,image:r.images[0],revision:r.revision}:null,
    memo:read('memo'),used:0,cap:r.review||r.continuous?48:8,at:now,rev:0,tasks:[step(r.scope,r.goal,[],0)]}
   jobs.push(j)
-  r.last=now;r.lastJob=j.id;r.issue='';r.next=r.enabled&&!r.continuous?now+r.minutes*60000:0
+  r.delays=0;r.last=now;r.lastJob=j.id;r.issue='';r.next=r.enabled&&!r.continuous?now+r.minutes*60000:0
  }
  function command(d,people,jobs){
   const rows=list(),r=rows.find(x=>same(x,d)),now=Date.now()
@@ -45,7 +45,7 @@ export function individualDesk({read,write,step,clean,account}){
     review,continuous,post,accountId:post?d.accountId:'',images:post?imageList(d.images):[],
     previous:r?.goal===d.goal?r.previous:'',reference:d.scope===1&&d.reference?.trim()?clean(d.reference,8000):'',
     goal:clean(d.goal,1000),criteria:d.criteria?.trim()?clean(d.criteria,400):'',peers:d.peers===true,
-    enabled:d.enabled===true,issue:'',revision:randomUUID(),next:d.enabled===true?now+(continuous?0:d.minutes*60000):0}
+    enabled:d.enabled===true,delays:0,issue:'',revision:randomUUID(),next:d.enabled===true?now+(continuous?0:d.minutes*60000):0}
    if(r)Object.assign(r,row)
    else rows.push(row)
   }else{
@@ -66,7 +66,13 @@ export function individualDesk({read,write,step,clean,account}){
   const rows=list()
   for(const r of rows.filter(x=>x.enabled&&x.next>0&&x.next<=now).sort((a,b)=>a.next-b.next)){
    try{launch(r,people,jobs,now)}
-   catch(e){r.issue=e.message;r.next=now+60000}
+   catch(e){
+    r.issue=e.message
+    if(/접속 대기|종료 대기|진행 중|업무가 많/.test(r.issue)){
+     r.delays=(r.delays||0)+1
+     r.next=now+Math.min(15,2**Math.min(4,r.delays-1))*60000
+    }else{r.enabled=false;r.next=0;r.revision=randomUUID()}
+   }
   }
   save(rows)
  }

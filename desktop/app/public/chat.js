@@ -223,6 +223,7 @@ function fillReports(){
   if(r)put(el,'small',r.desk+' 자동 접수 → 사장실 전달 · '+new Date(r.at).toLocaleString('ko-KR'))
  }
  if(admin()){
+  if(isDesktopPC)put(box,'button','비서실장 보고 분석 · 후속 배정','primary full').onclick=()=>secretaryUI.brief()
   const cards=state.cards.filter(c=>c.stage==='approve')
   put(box,'button','대표 결재 대기 · '+cards.length+'건','option').onclick=()=>openBoard(5)
   for(const c of cards){

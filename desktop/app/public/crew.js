@@ -128,6 +128,7 @@ function staffHub(focusId){
   const count=put(body,'small','')
   guide.oninput=()=>{count.textContent=guide.value.length+' / 1500자 · 다음 요청부터 적용'}
   guide.oninput()
+  if(isDesktopPC&&a.kind==='guest')secretaryUI.memories(body,a)
   const actions=put(body,'div','','crewActions')
   if(isDesktopPC&&a.kind==='guest'&&['codex','agy'].includes(a.provider)&&!connected(a))button(actions,'이 PC에서 연결',()=>connectHire(a))
   if(isDesktopPC&&a.kind==='guest'&&['browser','dot'].includes(a.provider))button(actions,'업무함 재연결',async()=>{

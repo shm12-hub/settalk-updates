@@ -323,6 +323,20 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       const v=desk.command({op:'view'})
       if(data.op.startsWith('individual-')&&v.individual.some(r=>r.owner===data.owner&&r.scope===data.scope&&r.post)||v.jobs.some(j=>j.id===data.id&&j.post))return json({error:'게시 업무는 PC에서 관리하세요.'},403)
      }
+     if(data.op==='brief-list'||data.op==='brief'||data.op==='coordinate'||data.op?.startsWith('memory-'))data.scope=Number(isDev)
+     if(data.op==='brief-list'||data.op==='brief'){
+      const v=desk.command({op:'view'}),scope=data.scope
+      const chief=v.people[scope].staff.find(a=>a.id===v.chiefs[scope])
+      const rows=reportOffice('current','',env.readOffice()||{},v.jobs,scope).rows.filter(r=>r.parts.length)
+      const digest=r=>createHash('sha256').update(JSON.stringify(r)).digest('hex')
+      if(data.op==='brief-list')return json({chief:chief&&{id:chief.id,name:chief.name},rows:rows.map(r=>({key:digest(r),title:r.title,kind:r.kind,author:r.author,status:r.status,at:r.at,urgent:r.urgent}))})
+      if(!Array.isArray(data.keys)||!data.keys.length||data.keys.length>5||new Set(data.keys).size!==data.keys.length)throw Error('보고를 1~5건 선택하세요.')
+      const picked=data.keys.map(k=>rows.find(r=>digest(r)===k))
+      if(picked.some(x=>!x))throw Error('보고가 변경됐어요. 목록을 다시 열어 주세요.')
+      data.title=picked.length+'건 · '+picked[0].title.slice(0,100)
+      data.sourceText=JSON.stringify({reports:picked,staff:v.people[scope].staff.map(({name,role,online,busy})=>({name,role,online,busy}))})
+      if(data.sourceText.length>18000)throw Error('분석 자료가 18,000자를 넘어요. 보고를 나눠서 선택하세요.')
+     }
      if(data.op==='reference')return json(await reference(data))
      if(data.op==='ig-connect')return json(await desk.ig.connect(data.token))
      if(data.op==='ig-disconnect')return json(desk.ig.disconnect())

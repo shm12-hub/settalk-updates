@@ -17,6 +17,7 @@ const secretaryUI=(()=>{
   notice.textContent=''
   try{
    const data=await localAction('secretary',d)
+   if(['brief','coordinate'].includes(d.op))conversations.updateDesk(data)
    if(d.op==='submit')selected=d.id
    success?.(data)
    last='';conversations.updateDesk(data)
@@ -261,6 +262,83 @@ const secretaryUI=(()=>{
    }
    attempt=null;$('deskOptions').open=false})
  }
+ async function brief(){
+  try{
+   const {chief,rows}=await localAction('secretary',{op:'brief-list'})
+   show('비서실장 보고 분석','<div id="briefBox"></div>')
+   const box=$('briefBox')
+   if(!chief)return el(box,'p','비서실 관리에서 이 사무실의 비서실장을 지정해 주세요.')
+   if(!rows.length)return el(box,'p','아직 분석할 보고가 없어요.')
+   el(box,'p',chief.name+'에게 전달할 보고를 최대 5건 선택하세요. 결과와 검토 기록을 읽고 충돌, 결재 사항, 우선순위와 담당자를 제안해요. AI 구독 사용량이 차감됩니다.')
+   const selectedRows=new Set(),id=crypto.randomUUID()
+   const submit=button(box,'선택한 보고 분석',()=>run({op:'brief',id,expectedChief:chief.id,keys:[...selectedRows]},()=>openOrder(id)),'primary full')
+   submit.disabled=true
+   for(const r of rows.sort((a,b)=>Number(b.urgent)-Number(a.urgent)||b.at-a.at)){
+    const label=el(box,'label','','option')
+    const input=el(label,'input');input.type='checkbox';input.style.width='auto'
+    label.append(' '+[r.kind,r.author,r.status].filter(Boolean).join(' · '))
+    el(label,'p',r.title.slice(0,150))
+    input.onchange=()=>{
+     if(input.checked&&selectedRows.size===5){input.checked=false;return err(Error('5건까지 선택할 수 있어요.'))}
+     if(input.checked)selectedRows.add(r.key);else selectedRows.delete(r.key)
+     submit.disabled=!selectedRows.size
+     submit.textContent='선택한 보고 분석 · '+selectedRows.size+'건'
+    }
+   }
+  }catch(e){err(e)}
+ }
+ function openOrder(id){
+  selected=id;last='';modal.close();conversations.enter('secretary')
+ }
+ function coordinate(j){
+  show('후속 업무 배정','<div id="coordinateBox"></div>')
+  const box=$('coordinateBox'),id=crypto.randomUUID()
+  const result=el(box,'details');result.open=true
+  el(result,'summary','비서실장 분석');el(result,'p',j.tasks[0].result).style.whiteSpace='pre-wrap'
+  const people=current.people[j.spaces[0]].staff
+  const person=choice(el(box,'label','담당자'),[['','직원 선택'],...people.map(a=>[a.id,a.name+' · '+a.role+(a.online?(a.busy?' · 업무 중':' · 접속 중'):' · 접속 대기')])],'','후속 담당자')
+  const goal=el(el(box,'label','후속 업무와 완료 조건'),'textarea');goal.rows=4;goal.maxLength=1000
+  function toggle(title){
+   const label=el(box,'label'),input=el(label,'input')
+   input.type='checkbox';input.style.width='auto';label.append(' '+title)
+   return input
+  }
+  const high=toggle('긴급 우선 배정'),review=toggle('작성자와 분리해 검토')
+  el(box,'small','담당자에게 분석 내용도 전달합니다. 원본 결재 상태는 유지돼요.')
+  button(box,'업무 배정',()=>{
+   if(!goal.value.trim()||!person.value)return err(Error('담당자와 할 일을 입력하세요.'))
+   run({op:'coordinate',id,parent:j.id,rev:j.rev,goal:goal.value,person:person.value,high:high.checked,review:review.checked},()=>openOrder(id))
+  },'primary full')
+ }
+ function memories(parent,a){
+  const panel=el(parent,'details')
+  el(panel,'summary','장기 기억 · 업무 경험')
+  const content=el(panel,'div')
+  let loading=false
+  async function load(op='memory-view',fields={}){
+   if(loading)return
+   loading=true
+   try{
+    const m=await localAction('secretary',{op,owner:a.id,...fields})
+    content.replaceChildren()
+    el(content,'p','비서실에서 확정한 업무와 독립 검토를 통과한 개별 결과를 이 PC에 최대 20건 보관해요. 관련 경험 최대 3건을 계획·작성·수정에 참고해요. 독립 검토와 게시 작업에는 쓰지 않아요.')
+    const label=el(content,'label'),enabled=el(label,'input')
+    enabled.type='checkbox';enabled.checked=m.enabled;enabled.style.width='auto';label.append(' 경험 저장 및 활용')
+    const note=el(content,'textarea');note.value=m.note;note.placeholder='직원이 기억할 선호나 작업 방법';note.maxLength=800;note.rows=3
+    const rev={revision:m.revision}
+    button(content,'기억 설정 저장',()=>load('memory-edit',{...rev,note:note.value,enabled:enabled.checked}),'option')
+    if(op!=='memory-view')el(content,'small','기억 변경을 저장했어요.')
+    for(const x of m.entries){
+     const row=el(content,'details');el(row,'summary',new Date(x.at).toLocaleDateString('ko-KR')+' · '+x.goal.slice(0,55))
+     el(row,'p',x.result);if(x.lesson)el(row,'p','검토 · '+x.lesson)
+     button(row,'이 경험 삭제',()=>load('memory-remove',{...rev,key:x.key}))
+    }
+    button(content,'기억 전체 비우기',()=>{if(confirm('저장한 메모와 경험을 삭제할까요? 기존 업무 기록은 유지됩니다.'))load('memory-clear',rev)})
+   }catch(e){el(content,'p',e.message);button(content,'다시 읽기',()=>load())}
+   finally{loading=false}
+  }
+  panel.ontoggle=()=>{if(panel.open&&!content.childElementCount)load()}
+ }
  function individual(data=current,scope=Number(devMode),id='',message=''){
   show('개별 오케스트레이션','<div id="individualBox"></div>')
   const box=$('individualBox'),office=data.people[scope]
@@ -281,6 +359,7 @@ const secretaryUI=(()=>{
    const j=data.jobs.find(j=>j.id===r.lastJob)
    const status=el(box,'div','','individualStatus')
    el(status,'strong',r.enabled?'자동 실행 중':'수동 실행')
+   if(r.delays&&r.issue)el(status,'small','실행 대기 '+r.delays+'회 · 연결과 진행 중인 업무를 다시 확인해요.')
    if(r.issue&&!r.next)el(status,'small',r.issue)
    if(r.next)el(status,'small',(r.issue?r.issue+' · 재확인 ':'다음 실행 ')+new Date(r.next).toLocaleString('ko-KR'))
    if(j)button(status,'최근 업무 · '+j.status,()=>{selected=j.id;last='';modal.close();paint(true,data)},'option')
@@ -468,6 +547,8 @@ const secretaryUI=(()=>{
   const bar=el(card,'progress');bar.max=j.tasks.length;bar.value=finished
   const next=j.tasks.find(t=>t.problem||t.wait)
   el(card,'p',j.closed==='취소'?'새 호출을 중단했어요. 전달된 요청은 끝날 수 있어요.':finished===j.tasks.length?'결과 '+finished+'건 준비됨 · '+(j.review?'검토 완료':'검토 생략'):finished+'/'+j.tasks.length+' 완료'+(next?' · '+(next.problem||next.wait):''))
+  if(isDesktopPC&&j.analysis&&['결과 확인','확정'].includes(j.status)&&j.spaces[0]===Number(devMode))button(card,'후속 업무 배정',()=>coordinate(j),'primary full')
+  if(j.parent)el(card,'small','비서실장 분석에서 배정된 업무')
   if(!j.closed){
    const actions=el(card,'div','','deskRow')
    if(j.status==='결과 확인')button(actions,'결과 확정',()=>act('accept'),'primary')
@@ -483,6 +564,7 @@ const secretaryUI=(()=>{
    if(j.tasks.length>1||t.goal!==j.goal)el(box,'strong',(i+1)+'. '+t.goal)
    if(t.call)el(box,'p',t.call.name+(t.call.applied?' · '+t.call.applied+' 적용':'')+' · '+(t.call.started?'작성 중':t.call.received?'수신':'전달 대기'))
    if(!j.closed&&(t.problem||t.wait))el(box,'p',t.problem||t.wait,'deskWarn')
+   if(j.individual&&t.recoveries)el(box,'small','미수신 자동 복구 '+t.recoveries+'/2회'+(!j.closed&&t.retryAt?' · '+new Date(t.retryAt).toLocaleTimeString('ko-KR')+' 이후 재연결 대기':''))
    if(t.result){
     if(t.phase===5)el(box,'p',t.result.slice(0,95)+(t.result.length>95?'…':''))
     const sec=el(box,'details');sec.dataset.item='r'+i
@@ -496,7 +578,7 @@ const secretaryUI=(()=>{
    if(!j.closed&&!t.call&&!j.pause){
     const row=el(box,'div','','deskRow')
     if(t.phase===0)button(row,'간편 분배',()=>act('simple',i))
-    if(t.problem&&!t.escalated)button(row,'재시도',()=>{if(confirm(j.individual?'이전 응답을 확인했나요? 8회 한도 안에서 재시도해요.':'이전 응답을 확인했나요? 필요하면 호출 한도를 최대 2회 늘려 재시도해요.'))act('retry',i)})
+    if(t.problem&&!t.escalated)button(row,'재시도',()=>{if(confirm(j.individual?'이전 응답을 확인했나요? '+j.cap+'회 한도 안에서 재시도해요.':'이전 응답을 확인했나요? 필요하면 호출 한도를 최대 2회 늘려 재시도해요.'))act('retry',i)})
     if(!j.individual&&!t.escalated&&[1,3].includes(t.phase))button(row,'담당 지정',()=>modify(j,i,'assign'))
     if(t.result)button(row,'수정 요청',()=>modify(j,i,'revise'))
    }
@@ -537,5 +619,5 @@ const secretaryUI=(()=>{
   if(feed.dataset.selection!==(selected||''))officeMotion.enter(feed,16,0)
   feed.dataset.selection=selected||''
  }
- return {paint,individual,policy,select(id){selected=id;last=''}}
+ return {paint,individual,policy,brief,memories,select(id){selected=id;last=''}}
 })()
