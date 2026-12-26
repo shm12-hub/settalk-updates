@@ -15,7 +15,7 @@ const grant=crypto.randomUUID(),space='development'
 let inbox
 async function run(action,fields={},id=crypto.randomUUID(),enabled=true){
  let result
- const q={id,kind:['accept','revise','pause','resume'].includes(action)?'approve':'ask',body:{action,space,grant,...fields}}
+ const q={id,kind:['accept','revise','pause','resume','urgent','normal'].includes(action)?'approve':'ask',body:{action,space,grant,...fields}}
  await tick(main,async(url,rows)=>{
   if(url==='rpc/st_poll')return action?q:{}
   if(url.startsWith('st_commands'))result=rows.result
@@ -154,6 +154,11 @@ try{
  assert.match(await run('pause',old,pauseReceipt),/이미 처리/)
  assert.match(await run('resume',old),/확인 필요/)
  assert.match(await run('resume',await control()),/재개/)
+ const originalPriority=await control()
+ assert.match(await run('urgent',originalPriority),/우선 배정/)
+ assert.match(await run('normal',originalPriority),/확인 필요/)
+ assert.match(await run('normal',await control()),/일반 순서/)
+ console.log('PASS mobile priority and stale command')
  console.log('PASS mobile pause, stale command, duplicate and resume')
  const finish=async text=>{
   desk.tick()

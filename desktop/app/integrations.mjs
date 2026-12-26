@@ -32,7 +32,15 @@ export async function reference({source,link,token},send=fetch){
  try{u=new URL(link)}catch{throw Error('파일 링크를 확인하세요.')}
  check(u.protocol==='https:'&&!u.username&&!u.password,'HTTPS 파일 링크가 필요해요.')
  let text
- if(source==='article'){
+ if(source==='drive'&&u.host==='drive.google.com'&&/^\/drive\/(?:u\/\d+\/)?folders\/[\w-]+\/?$/.test(u.pathname)){
+  check(token,'Drive 폴더를 읽을 액세스 토큰을 입력하세요.')
+  const folder=u.pathname.split('/').filter(Boolean).at(-1)
+  const params=new URLSearchParams({q:"'"+folder+"' in parents and trashed=false",orderBy:'modifiedTime desc',pageSize:'50',fields:'nextPageToken,files(id,name,mimeType,modifiedTime)',supportsAllDrives:'true',includeItemsFromAllDrives:'true'})
+  const data=await request('https://www.googleapis.com/drive/v3/files?'+params,token,{},send)
+  const files=data.files?.filter(f=>/^[\w-]+$/.test(f.id)&&/^(?:text\/|application\/(?:vnd\.google-apps\.(?:document|presentation|spreadsheet)|json|xml|javascript)$)/.test(f.mimeType))
+  check(files?.length,'최근 50개 항목에 읽을 수 있는 문서가 없어요.')
+  return {files:files.map(f=>({name:guard(String(f.name).slice(0,180)),link:'https://drive.google.com/file/d/'+f.id+'/view',at:f.modifiedTime}))}
+ }else if(source==='article'){
   check(!token,'공개 기사에 토큰을 사용할 수 없어요.')
   text=await article(u,send)
  }else if(source==='github'&&u.host==='github.com'&&/^\/[\w.-]+\/[\w.-]+\/(issues|pull)\/[1-9]\d*\/?$/.test(u.pathname)){

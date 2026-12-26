@@ -346,6 +346,12 @@ const secretaryUI=(()=>{
     for(const x of m.entries){
      const row=el(content,'details');el(row,'summary',(x.pinned?'📌 ':'')+new Date(x.at).toLocaleDateString('ko-KR')+' · '+x.goal.slice(0,55))
      el(row,'p',x.result);if(x.lesson)el(row,'p','검토 · '+x.lesson)
+     if(x.uses>1)el(row,'small','같은 결과 승인 '+x.uses+'회')
+     if(x.correction||x.lesson)button(row,'기억 메모에 추가 후 편집',()=>{
+      const text=[note.value,x.goal+' · '+(x.correction||x.lesson)].filter(Boolean).join('\n')
+      if(text.length>note.maxLength)return err(Error('메모를 800자 이내로 줄여 주세요.'))
+      note.value=text;note.dispatchEvent(new Event('input',{bubbles:true}));note.focus()
+     })
      matches.push([row,[x.goal,x.result,x.lesson].join(' ').toLowerCase()])
      button(row,x.pinned?'고정 해제':'경험 고정',()=>load('memory-pin',{...rev,key:x.key}))
      button(row,'이 경험 삭제',()=>load('memory-remove',{...rev,key:x.key}))
@@ -406,8 +412,19 @@ const secretaryUI=(()=>{
    const enabled=toggle('자동 실행 켜기',r?.enabled)
    const carry=toggle('다음 회차의 계획에 직전 완료 결과 참고 (최대 1,200자)',r?.carry)
    const continuous=toggle('상시 자율 · 완료 직후 다음 업무 시작',r?.continuous)
-   el(box,'small','상시 모드는 주기와 총 실행 횟수 제한 없이 반복해요. 검토에 별도 PC 직원이 필요해요. 오류나 반려 3회 후에는 확인을 기다려요. PC와 셋톡을 켜 두세요.')
+   el(box,'small','상시 모드는 완료 직후 반복합니다. 시간대와 횟수는 무인 운영에서 설정하세요. 검토에 별도 PC 직원이 필요해요. 오류나 반려 3회 후에는 확인을 기다려요. PC와 셋톡을 켜 두세요.')
    let account=data.instagram,post,images,reference
+   const timing=el(box,'details','','integration')
+   timing.open=!!(r?.hours||r?.dailyRuns)
+   el(timing,'summary','무인 운영 · 시간대와 하루 실행 횟수')
+   const hours=Array.from({length:24},(_,h)=>[h,String(h).padStart(2,'0')+'시'])
+   const start=choice(timing,[['','시간 제한 없음'],...hours],r?.hours?.[0]??'','자동 시작 가능 시각')
+   const end=choice(timing,hours,r?.hours?.[1]??18,'자동 시작 마감 시각')
+   start.onchange=()=>{end.hidden=start.value===''};start.onchange()
+   const countLabel=el(timing,'label','하루 자동 시작 횟수 (0은 제한 없음)')
+   const dailyRuns=el(countLabel,'input');dailyRuns.type='number';dailyRuns.min=0;dailyRuns.max=1440;dailyRuns.required=true;dailyRuns.value=r?.dailyRuns||0
+   el(timing,'small','PC 시간 기준 · 종료 시각은 제외합니다. 22시~06시처럼 자정을 넘겨도 됩니다. 이미 시작한 업무와 수동 실행은 계속됩니다. 조사만 한 회차도 포함합니다.')
+   if(r?.runDay===new Date().toDateString())el(timing,'small','오늘 자동으로 시작한 업무 '+r.runs+'회')
    const tools=el(box,'details','','integration')
    tools.hidden=isManagedDevice
    tools.open=!!(r?.research||r?.saveResult)
@@ -416,8 +433,10 @@ const secretaryUI=(()=>{
    const query=el(tools,'input');query.value=r?.research?.query||''
    const pages=choice(tools,[[1,'사이트당 1건'],[2,'사이트당 2건'],[3,'사이트당 3건']],r?.research?.pages||1,'사이트당 기사 수')
    const retry=toggle('조사 실패 시 1분, 5분, 15분 뒤 다시 읽기',r?.research?.retry)
-   tools.append(retry.parentNode)
-   const plan=()=>({kind:sourceMode.value,query:query.value,pages:+pages.value,retry:retry.checked})
+   const deep=toggle('다음 목록도 탐색 · 사이트마다 최대 3페이지',r?.research?.deep)
+   const changes=toggle('수집한 내용이 같으면 AI 배정 생략 · 마지막 성공 결과와 비교',r?.research?.changes)
+   tools.append(deep.parentNode,retry.parentNode,changes.parentNode)
+   const plan=()=>({kind:sourceMode.value,query:query.value,pages:+pages.value,deep:deep.checked,retry:retry.checked,changes:changes.checked})
    const explain=el(tools,'small')
    let previewRevision=0
    const preview=button(tools,'조사 미리보기 · AI 배정 없음',async()=>{
@@ -426,7 +445,7 @@ const secretaryUI=(()=>{
     try{
      const raw=await localAction('secretary',{op:'preview-research',research:plan()})
      if(rev!==previewRevision)return
-     output.textContent=raw.rows.length+'건 확인'+(raw.missing.length?' · 누락 '+raw.missing.join(', '):'')+(raw.truncated?' · 용량 제한으로 일부 생략':'')
+     output.textContent=(raw.visits?raw.visits+'페이지 방문 · ':'')+raw.rows.length+'건 확인'+(raw.missing.length?' · 누락 '+raw.missing.join(', '):'')+(raw.truncated?' · 용량 제한으로 일부 생략':'')
      for(const v of raw.rows){
       el(output,'strong',v.title||v.url)
       el(output,'small',v.text.slice(0,270))
@@ -440,7 +459,7 @@ const secretaryUI=(()=>{
    const describe=()=>{
     query.hidden=!sourceMode.value
     const github=sourceMode.value==='github'
-    pages.hidden=query.hidden||github;preview.hidden=retry.parentNode.hidden=query.hidden
+    pages.hidden=deep.parentNode.hidden=query.hidden||github;preview.hidden=changes.parentNode.hidden=retry.parentNode.hidden=query.hidden
     query.placeholder=github?'https://github.com/소유자/저장소/issues/1':'제목에 포함할 단어 (선택)'
     explain.textContent=!sourceMode.value?'저장된 참고 자료만 사용합니다.':(github?'공개 이슈·PR 또는 저장소의 /actions 및 /releases 목록 주소를 입력하세요.':'쉼표로 검색어를 구분하세요. Edge 또는 Chrome이 제목에서 일치하는 단어가 많은 순서로 기사를 읽습니다. 개인 로그인은 사용하지 않습니다.')+' 수집 자료가 담당 AI에 전달됩니다. 전체 실패 시 배정을 보류합니다. 자동 게시 및 상시 모드와 함께 사용할 수 없습니다.'
    }
@@ -454,18 +473,30 @@ const secretaryUI=(()=>{
     const source=choice(linkBox,[['github','GitHub'],['drive','Google Drive'],['article','공식 기사']],scope===1?'github':'article','자료 출처')
     const link=el(linkBox,'input');link.type='url';link.placeholder='파일 공유 링크'
     const token=el(linkBox,'input');token.type='password';token.autocomplete='off';token.placeholder='읽기 토큰 · 공개 GitHub는 생략'
-    source.onchange=()=>{token.value='';token.hidden=source.value==='article';link.placeholder=token.hidden?'삼성·Apple 한국 뉴스룸 또는 Windows 블로그 기사 주소':source.value==='github'?'파일, 이슈 또는 PR 주소':'파일 공유 링크'}
+    source.onchange=()=>{token.value='';token.hidden=source.value==='article';link.placeholder=token.hidden?'삼성·Apple 한국 뉴스룸 또는 Windows 블로그 기사 주소':source.value==='github'?'파일, 이슈, PR, Actions 또는 Releases 주소':'파일 또는 폴더 공유 링크'}
     source.onchange()
     el(linkBox,'small','공식 기사, GitHub 파일·이슈·PR 변경 목록·Actions·Releases 또는 Drive 문서·슬라이드·시트 첫 탭·텍스트를 가져와요. 토큰은 저장하지 않아요. 아래 내용은 설정 저장 후 AI에 전달되니 민감한 부분을 지우세요.')
     const note=el(linkBox,'small')
+    const picker=el(linkBox,'div')
+    el(linkBox,'small','Drive 폴더 링크를 넣으면 최근 50개 중 읽을 수 있는 문서를 선택할 수 있어요. 토큰은 문서를 선택하거나 취소할 때 지웁니다.')
     const loadFile=button(linkBox,'미리보기 가져오기',async()=>{
      loadFile.disabled=true;note.textContent='자료 확인 중…'
+     picker.replaceChildren()
+     let choosing=false
      try{
       const v=await localAction('secretary',{op:'reference',source:source.value,link:link.value.trim(),token:token.value.trim()})
+      if(v.files){
+       const list=choice(picker,v.files.map(f=>[f.link,f.name+' · '+String(f.at||'').slice(0,10)]),v.files[0].link,'Drive 문서')
+       note.textContent='문서를 선택하세요. 아직 업무에 추가되지 않았어요.'
+       button(picker,'선택한 문서 읽기',()=>{link.value=list.value;loadFile.click()},'option')
+       button(picker,'선택 취소',()=>{picker.replaceChildren();token.value='';note.textContent='취소했어요.'},'option')
+       choosing=true;return
+      }
       reference.value=v.text;reference.dispatchEvent(new Event('input'))
       note.textContent=v.more?'앞 8,000자만 가져왔어요.':'가져왔어요. 설정 저장 시 이 사본을 사용해요.'
-     }catch(e){note.textContent=e.message}finally{token.value='';loadFile.disabled=false}
+     }catch(e){note.textContent=e.message}finally{if(!choosing)token.value='';loadFile.disabled=false}
     },'option')
+    for(const field of [source,link,token])field.addEventListener('input',()=>picker.replaceChildren())
     reference=el(linkBox,'textarea');reference.maxLength=8000;reference.rows=7;reference.value=r?.reference||'';reference.placeholder='업무에 포함할 자료'
     if(reference.value)linkBox.open=true
    }
@@ -501,13 +532,16 @@ const secretaryUI=(()=>{
    }
    continuous.onchange=syncMode;if(post)post.onchange=syncMode;syncMode()
    const save=()=>{
+    if(!dailyRuns.checkValidity()||start.value!==''&&start.value===end.value){
+     timing.open=true;dailyRuns.focus();err(Error('시작과 마감 시각은 다르게, 횟수는 0~1440 사이 정수로 입력하세요.'));return
+    }
     if(!goal.value.trim()){goal.focus();err(Error('업무 목표를 입력하세요.'));return}
     if(sourceMode.value&&(post?.checked||continuous.checked)){
      sourceMode.focus();err(Error('조사는 수동 또는 간격 실행만 가능해요. 상시 모드와 자동 게시를 꺼 주세요.'));return
     }
-    if(continuous.checked&&!confirm('중지할 때까지 다음 업무를 계속 실행하며 구독 사용량이 발생해요. 켤까요?'))return
+    if(continuous.checked&&!confirm('설정한 시간과 횟수 안에서 다음 업무를 반복하며 구독 사용량이 발생해요. 켤까요?'))return
     if(post?.checked&&!confirm('@'+account.name+'에 검토 통과 후 추가 승인 없이 사진과 캡션을 게시할까요?'))return
-    run({...ref,op:'individual-save',planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,approval:approval.checked,review:review.checked,reference:reference?.value,research:sourceMode.value?plan():null,carry:carry.checked,saveResult:saveResult.checked,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
+    run({...ref,op:'individual-save',dailyRuns:+dailyRuns.value,hours:start.value===''?null:[+start.value,+end.value],planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,approval:approval.checked,review:review.checked,reference:reference?.value,research:sourceMode.value?plan():null,carry:carry.checked,saveResult:saveResult.checked,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
    }
    function group(title,...items){
     const section=el(box,'section','','setupGroup')
@@ -630,20 +664,23 @@ const secretaryUI=(()=>{
     if(limit&&n>=0.8*limit)el(box,'small',name+' · '+(n>=limit?'한도 도달':'남은 배정 '+(limit-n)+'회'),'limitAlert')
    }
    warn('비서실',u.used,u.limit)
+   for(const cap of u.models||[])warn(cap.model,u.rows.filter(x=>x.model===cap.model).reduce((n,x)=>n+x.count,0),cap.limit)
    for(const c of u.caps||[]){
     const rows=u.rows.filter(x=>x.space===c.space&&x.id===c.id)
     if(rows.length)warn(rows[0].name,rows.reduce((s,x)=>s+x.count,0),c.limit)
    }
    if(!isManagedDevice){
     const people=current.people.flatMap((p,space)=>p.staff.map(a=>({space,owner:a.id,label:p.name+' · '+a.name})))
+    const models=new Set([...u.rows,...(u.models||[]),...current.people.flatMap(p=>p.staff.flatMap(a=>[a,...(a.options||[])]))].map(x=>x.model?.toLowerCase()).filter(Boolean))
+    for(const model of models)people.push({model,label:'모델 전체 · '+model})
     const scope=choice(panel,[['','비서실 전체'],...people.map((a,i)=>[i,a.label])],'','한도 대상')
     const target=()=>people[scope.value]
-    const saved=()=>target()?u.caps?.find(x=>x.id===target().owner&&x.space===target().space)?.limit||0:u.limit
+    const saved=()=>target()?.model?u.models?.find(x=>x.model===target().model)?.limit||0:target()?u.caps?.find(x=>x.id===target().owner&&x.space===target().space)?.limit||0:u.limit
     const input=el(panel,'input');input.type='number';input.min=0;input.max=10000;input.value=u.limit
     const remaining=el(panel,'strong')
     scope.onchange=()=>{
      input.value=saved()
-     const a=target(),used=a?u.rows.filter(x=>x.space===a.space&&x.id===a.owner).reduce((s,x)=>s+x.count,0):u.used
+     const a=target(),used=a?u.rows.filter(x=>a.model?x.model===a.model:x.space===a.space&&x.id===a.owner).reduce((s,x)=>s+x.count,0):u.used
      remaining.textContent='오늘 '+used+'회 배정 · '+(saved()?'잔여 '+Math.max(0,saved()-used)+'회':'한도 없음')
     }
     scope.onchange()
@@ -652,7 +689,7 @@ const secretaryUI=(()=>{
     const note=el(panel,'p')
     button(panel,'한도 저장',async()=>{
      if(!input.value||!input.checkValidity()){note.textContent='0~10,000 정수를 입력하세요.';return}
-     try{current=await localAction('secretary',{op:target()?'employee-limit':'daily-limit',...target(),limit:Number(input.value),previous:saved()});list()}
+     try{current=await localAction('secretary',{op:target()?.model?'model-limit':target()?'employee-limit':'daily-limit',...target(),limit:Number(input.value),previous:saved()});list()}
      catch(e){note.textContent=e.message}
     },'option')
    }

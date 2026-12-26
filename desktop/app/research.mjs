@@ -15,7 +15,7 @@ export function researchPlan(kind,input,options={}){
  }else if(!['news','samsung','windows','apple'].includes(kind)||query.length>80)throw Error('조사처와 제목 필터(80자 이내)를 확인하세요.')
  const pages=options.pages??1
  if(![1,2,3].includes(pages))throw Error('기사 수를 확인하세요.')
- return {kind,query,...(options.retry===true?{retry:true}:{}),...(kind!=='github'&&pages>1?{pages}:{})}
+ return {kind,query,...(options.deep===true&&kind!=='github'?{deep:true}:{}),...(options.changes===true?{changes:true}:{}),...(options.retry===true?{retry:true}:{}),...(kind!=='github'&&pages>1?{pages}:{})}
 }
 function installed(){
  const choices=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean)
@@ -72,6 +72,7 @@ async function browse(plan,get,exe,extra){
   const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result.value
   async function visit(url){
    if(failed)throw Error('브라우저 시간 초과')
+   visited.push(url)
    const html=await read(url,get)
    expected=url;body=Buffer.from(html).toString('base64')
    const result=await call('Page.navigate',{url})
@@ -82,12 +83,29 @@ async function browse(plan,get,exe,extra){
    }
    throw Error('페이지 응답 지연')
   }
-  const rows=[],missing=[]
+  const rows=[],missing=[],visited=[]
   for(const [i,[name,base,rule]] of publishers.entries()){
    if(plan.kind!=='news'&&plan.kind!==['samsung','windows','apple'][i])continue
    try{
     await visit(base)
     const links=await evaluate('Array.from(document.links).slice(0,800).map(a=>[a.href.slice(0,900),(a.innerText||a.title||"").trim().slice(0,240)])')
+    if(plan.deep){
+     const seen=new Set([base])
+     for(let page=2;page<=3;page++){
+      const href=await evaluate('Array.from(document.links).find(a=>a.rel==="next"||/^(다음|next|older posts|다음 페이지|›|→)$/i.test(a.innerText.trim()))?.href')
+      if(!href)break
+      const u=new URL(href),root=new URL(base)
+      if(u.origin!==root.origin||u.username||u.password||u.hash||seen.has(u.href))break
+      const numbered=u.pathname===root.pathname+'page/'+page+'/'&&!u.search
+      const parameter=u.pathname===root.pathname&&['?page='+page,'?paged='+page].includes(u.search)
+      if(!numbered&&!parameter)break
+      seen.add(u.href)
+      try{
+       await visit(u.href)
+       links.push(...await evaluate('Array.from(document.links).slice(0,800).map(a=>[a.href.slice(0,900),(a.innerText||a.title||"").trim().slice(0,240)])'))
+      }catch{break}
+     }
+    }
     const terms=[...new Set(plan.query.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean))]
     const candidates=new Map()
     for(const [href,title] of links){
@@ -96,7 +114,7 @@ async function browse(plan,get,exe,extra){
      if(terms.length&&!score)continue
      try{
       const u=new URL(href)
-      if(u.origin===new URL(base).origin&&!u.username&&!u.password&&rule.test(u.pathname)&&u.pathname.length<=800){
+      if(!/\/page\/\d+\/?$/.test(u.pathname)&&u.origin===new URL(base).origin&&!u.username&&!u.password&&rule.test(u.pathname)&&u.pathname.length<=800){
        const url=u.origin+u.pathname
        if(!candidates.has(url)||score>candidates.get(url).score)candidates.set(url,{name,title,url,score})
       }
@@ -107,7 +125,7 @@ async function browse(plan,get,exe,extra){
      if(hits>=plan.pages||++attempts>plan.pages+2)break
      try{
     await visit(chosen.url)
-    const text=await evaluate('Array.from(document.querySelectorAll("article p,main p")).map(p=>p.innerText.trim()).filter(s=>s.length>18).join(" ").slice(0,1300)')
+    const text=await evaluate('["article p","main p","[itemprop=articleBody] p",".entry-content p"].map(sel=>Array.from(document.querySelectorAll(sel)).map(p=>p.innerText.trim()).filter(s=>s.length>18).join(" ").slice(0,1300)).find(Boolean)')
     if(!text)continue
     rows.push({...chosen,text});hits++
      }catch{if(failed)throw Error('브라우저 중단')}
@@ -116,7 +134,7 @@ async function browse(plan,get,exe,extra){
    }catch{missing.push(name)}
   }
   if(!rows.length)throw Error('조사 결과 없음 · 네트워크, 기사 제목 필터와 본문을 확인하세요.')
-  return {rows,missing}
+  return {rows,missing,visits:visited.length}
  }finally{
   clearTimeout(timer)
   if(ws?.readyState===1){ws.send(JSON.stringify({id:++seq,method:'Browser.close'}));await sleep(250)}
@@ -126,8 +144,8 @@ async function browse(plan,get,exe,extra){
  }
 }
 export async function research(plan,get=fetch,exe,extra=[]){
- const {kind,query,pages=1}=researchPlan(plan.kind,plan.query,plan)
- const result=kind==='github'?{rows:[{url:query,text:(await reference({source:'github',link:query},get)).text.slice(0,4800)}],missing:[]}:await browse({kind,query,pages},get,exe||installed(),extra)
+ const {kind,query,pages=1,deep}=researchPlan(plan.kind,plan.query,plan)
+ const result=kind==='github'?{rows:[{url:query,text:(await reference({source:'github',link:query},get)).text.slice(0,4800)}],missing:[]}:await browse({kind,query,pages,deep},get,exe||installed(),extra)
  // Keep complete URLs and reserve room for the user's saved notes.
  const payload={at:new Date().toISOString(),...result}
  while(JSON.stringify(payload).length>7950&&payload.rows.length>1){

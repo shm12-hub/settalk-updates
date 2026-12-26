@@ -101,6 +101,9 @@ function openProjectDesk(seed=''){
     }catch(e){note.textContent=e.message}finally{check.disabled=false}
    }
   }
+  if(j.after)for(const name of Object.keys(j.after)){
+   if(/\.html$/i.test(name)&&j.after[name])staticReview(info,j.before,j.after,name)
+  }
   if(j.after)for(const n of j.edit){
    if(j.before[n]===j.after[n])continue
    const diff=reviewLines(j.before[n],j.after[n])
@@ -132,7 +135,7 @@ function openProjectDesk(seed=''){
   function action(label,op,q){
    put(info,'button',label,op==='apply'?'primary full':'option').onclick=async()=>{
     if(!confirm(q))return
-    try{clearTimeout(timer);await api({op,id:j.id,consent:true,manualConfirmed:op==='apply'&&manual});await refresh()}catch(e){report(e)}
+    try{clearTimeout(timer);await api({op,id:j.id,consent:true,manualConfirmed:['branch','apply'].includes(op)&&manual});await refresh()}catch(e){report(e)}
    }
   }
   if(['실패','중단됨'].includes(j.status)&&j.members&&j.calls<j.limit&&j.rounds.length<j.maxRounds)action('중단된 단계부터 재시도','retry','기존 요청과 선택 파일을 같은 직원에게 다시 전송할 수 있습니다. 남은 한도 내에서 계속할까요?')
@@ -145,6 +148,8 @@ function openProjectDesk(seed=''){
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
    }catch(e){report(e)}
   }
+  if(j.branchInfo)put(info,'pre','로컬 검토 브랜치 · '+j.branchInfo.count+'개 파일\n'+j.branchInfo.branch+'\n'+j.branchInfo.commit)
+  else if(j.status==='승인 대기')action('별도 Git 브랜치에 저장','branch',(manual?'미검사 파일을 직접 확인했나요? ':'')+'현재 HEAD에서 로컬 검토 브랜치와 커밋을 만듭니다. 원본 폴더, 스테이징 영역, 원격 저장소는 유지합니다. 진행할까요?')
   if(j.status==='승인 대기')action(manual?'직접 검증 후 반영':'검토 완료 · 원본 반영','apply',manual?'자동 검사가 끝나지 않았습니다. 미검사 파일을 직접 검증했고 원본에 반영할까요?':'변경 내용을 검토했나요? 선택한 원본 파일에 적용합니다.')
   if(j.status==='승인 대기'&&j.members&&j.rounds.length<j.maxRounds&&j.calls+(j.review?2:1)<=j.limit){
    const edit=put(info,'details','')
@@ -238,4 +243,52 @@ function reviewLines(before,after){
   }
  }
  return {added,removed,lines,first,size:b.length,coarse}
+}
+
+// Inert HTML preview. Only selected local CSS is embedded. No scripts, forms or external resources.
+function staticReview(parent,before,after,name){
+ const section=put(parent,'details')
+ put(section,'summary','화면 미리보기 · '+name)
+ put(section,'small','선택한 HTML과 CSS만 표시합니다. 스크립트와 네트워크는 차단됩니다.')
+ const state=put(section,'select'),size=put(section,'select')
+ state.setAttribute('aria-label','미리보기 버전');size.setAttribute('aria-label','미리보기 너비')
+ state.add(new Option('수정안','after'))
+ if(before[name]!=null)state.add(new Option('원본','before'))
+ for(const [label,width] of [['스마트폰','390'],['태블릿','834'],['PC','1280']])size.add(new Option(label+' · '+width+'px',width))
+ const viewport=put(section,'div')
+ viewport.style.cssText='overflow:auto;max-width:100%;padding:6px;background:#e7eef7;border-radius:12px'
+ function render(){
+  viewport.replaceChildren()
+  if(!section.open)return
+  const files=state.value==='after'?after:before
+  const frame=document.createElement('iframe')
+  frame.setAttribute('sandbox','')
+  frame.referrerPolicy='no-referrer'
+  frame.title='정적 화면 미리보기'
+  frame.style.cssText='display:block;background:white;border:0;height:460px;max-width:none;width:'+Number(size.value)+'px'
+  frame.tabIndex=-1
+  const template=document.createElement('template')
+  template.innerHTML=files[name]
+  const body=template.content
+  for(const node of body.querySelectorAll('script,meta,base,object,iframe,frame,embed,svg,math,template,noscript'))node.remove()
+  for(const link of body.querySelectorAll('link')){
+   const url=new URL('https://preview.invalid/'+name)
+   let key
+   try{
+    const target=new URL(link.getAttribute('href')||'',url)
+    if(target.origin===url.origin)key=decodeURIComponent(target.pathname.slice(1))
+   }catch{}
+   if(link.rel==='stylesheet'&&key?.endsWith('.css')&&Object.hasOwn(files,key)&&files[key]){
+    const css=document.createElement('style')
+    css.textContent=files[key].replaceAll('<','\\3c ')
+    link.replaceWith(css)
+   }else link.remove()
+  }
+  for(const tag of body.querySelectorAll('*')){
+   for(const attr of [...tag.attributes])if(/^(on|href|src|action|target|poster|data$|ping|formaction|autofocus)/i.test(attr.name))tag.removeAttribute(attr.name)
+  }
+  frame.srcdoc='<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'+template.innerHTML
+  viewport.append(frame)
+ }
+ section.ontoggle=state.onchange=size.onchange=render
 }

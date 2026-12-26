@@ -64,7 +64,13 @@ try{
  assert.equal(cmd('view').usage.limit,usage.used)
  assert(!get(run.id).tasks[0].call)
  assert.throws(()=>cmd('daily-limit',{limit:0,previous:0}))
+ cmd('model-limit',{model:'demo',limit:usage.used,previous:0})
  cmd('daily-limit',{limit:0,previous:usage.used})
+ desk.tick()
+ assert.match(get(run.id).tasks[0].wait,/demo 하루 한도/)
+ assert.throws(()=>cmd('model-limit',{model:'demo',limit:0,previous:0}))
+ cmd('model-limit',{model:'demo',limit:0,previous:usage.used})
+ console.log('PASS shared model cap, stale edit and release')
  desk.tick()
  const key=get(run.id).tasks[0].call.key
  console.log('PASS budget wait, restart, concurrent edit, resume and memory pin')

@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page = browser.new_page();page.set_default_timeout(10000)
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
-        page.add_init_script("localStorage.personalStarted='yes'")
+        page.add_init_script("if(window===window.top)localStorage.personalStarted='yes'")
         page.goto('http://127.0.0.1:39178/choose.html#local='+token)
         page.locator('#choices button').nth(1).click()
         page.wait_for_selector('.zoneLabel')
@@ -41,16 +41,42 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.get_by_placeholder('제목에 포함',exact=False).fill('신제품')
         page.get_by_label('사이트당 기사 수').select_option('3')
         page.get_by_label('조사 실패 시',exact=False).check()
+        page.get_by_label('다음 목록도',exact=False).check()
+        page.get_by_label('수집한 내용이',exact=False).check()
+        page.get_by_text('무인 운영 · 시간대와 하루 실행 횟수').click()
+        page.get_by_label('자동 시작 가능 시각').select_option('22')
+        page.get_by_label('자동 시작 마감 시각').select_option('6')
+        page.get_by_label('하루 자동 시작 횟수',exact=False).fill('5')
         page.get_by_label('완료 후 직원별',exact=False).check()
         page.get_by_placeholder('예) 다음 주',exact=False).fill('출시 요약')
         page.locator('#individualBox').get_by_text('설정 저장',exact=True).click()
         page.get_by_text('저장했어요. 다음 실행부터 적용돼요.').wait_for()
         assert page.get_by_label('실행 전 조사처').input_value()=='samsung'
         assert page.get_by_label('사이트당 기사 수').input_value()=='3'
+        assert page.get_by_label('하루 자동 시작 횟수',exact=False).input_value()=='5'
+        assert page.get_by_label('자동 시작 가능 시각').input_value()=='22'
+        assert page.get_by_label('다음 목록도',exact=False).is_checked()
+        assert page.get_by_label('수집한 내용이',exact=False).is_checked()
         assert page.get_by_label('조사 실패 시',exact=False).is_checked()
         assert page.evaluate('reviewLines("a\\nb\\nc\\nd","A\\nb\\nc\\nD").lines.length')==4
         assert page.get_by_label('완료 후 직원별',exact=False).is_checked()
         assert not errors,errors
+        page.evaluate("""()=>{
+         modal.close()
+         const area=document.createElement('div')
+         document.body.append(area)
+         staticReview(area,{'demo.html':'<p>원본</p>'},{'demo.html':'<link rel="stylesheet" href="theme.css"><p>수정안</p><script>document.body.textContent="bad"</script><img src="https://invalid.example/fail">','theme.css':'p{color:green}'},'demo.html')
+         area.querySelector('details').open=true
+        }""")
+        frame=page.frame_locator('iframe[title="정적 화면 미리보기"]')
+        frame.get_by_text('수정안',exact=True).wait_for()
+        assert frame.locator('p').evaluate('el=>getComputedStyle(el).color')=='rgb(0, 128, 0)'
+        assert not frame.locator('img').get_attribute('src')
+        page.get_by_label('미리보기 너비').select_option('834')
+        page.get_by_label('미리보기 버전').select_option('before')
+        frame.get_by_text('원본',exact=True).wait_for()
+        assert not errors,errors
+        print('PASS sandboxed project preview, CSS, blocked scripts and image requests')
         print('PASS desktop staff cap, browser schedule, archive persistence')
         from pathlib import Path
         def route(r):
@@ -59,7 +85,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
                 r.fulfill(path=Path('desktop/app/mobile')/url.split('/')[-1].split('?')[0])
             elif '/auth/' in url:r.fulfill(json={'user':{'id':'demo'},'access_token':'a','refresh_token':'b','expires_in':3600})
             elif 'st_sections' in url:
-                row=dict(urgent=True,key='desk:task',at=1234,title='모의 검토',kind='개별 자동화',control=dict(action='pause',version='rev'),author='직원',status='확인 필요',parts=[['제출','보고 예제']])
+                row=dict(urgent=True,key='desk:task',at=1234,title='모의 검토',kind='개별 자동화',control=dict(action='pause',version='rev',priority='urgent'),author='직원',status='확인 필요',parts=[['제출','보고 예제']])
                 r.fulfill(json=[dict(slot='staff',stamp='a',payload={'team':[],'title':'test'}),dict(slot='work',stamp='b',payload={'inbox':{'grant':'demo','offices':[{'title':'회사','id':'main','rows':[row]}]}})])
             else:r.fulfill(json=[])
         page.route('**/*',route)
@@ -81,6 +107,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
                 page.set_viewport_size({'width':834,'height':844})
                 page.locator('.reading h2').wait_for()
             page.get_by_text('새 배정 일시 정지',exact=True).wait_for()
+            page.get_by_text("우선 배정",exact=True).wait_for()
             with page.expect_download() as saved:page.get_by_text('텍스트 저장').click()
             assert '보고 예제' in saved.value.path().read_text()
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

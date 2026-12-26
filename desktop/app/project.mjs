@@ -142,7 +142,7 @@ function parse(raw){
 }
 export function controller(home,roster,ask=pc.projectAsk){
  const file=path.join(home,'project-last.json'),log=path.join(home,'project-events.jsonl')
- let job=null,damaged=false
+ let job=null,damaged=false,branching=false
  try{if(fs.existsSync(file))job=JSON.parse(fs.readFileSync(file))}catch{damaged=true}
  if(job?.status==='실행 중')job.status='중단됨'
  if(job?.status==='반영 중'||job?.status==='복구 중')job.status='복구 확인 필요'
@@ -297,8 +297,9 @@ export function controller(home,roster,ask=pc.projectAsk){
   }
  }
  return async d=>{
-  if(d.op==='busy')return ['실행 중','반영 중','복구 중'].includes(job?.status)
+  if(d.op==='busy')return branching||['실행 중','반영 중','복구 중'].includes(job?.status)
   if(damaged)throw Error('프로젝트 기록을 읽지 못했어요. project-last.json을 보존하고 확인하세요.')
+  check(!branching||['feed','status'].includes(d.op),'브랜치 생성 중입니다.')
   if(d.op==='recommend'){
    check(job?.status!=='실행 중','진행 중인 작업을 먼저 마치세요.')
    const team=await roster(),person=team.find(a=>a.id===d.id)
@@ -345,6 +346,17 @@ export function controller(home,roster,ask=pc.projectAsk){
    return {job}
   }
   check(job&&job.id===d.id,'현재 업무를 다시 확인하세요.')
+  if(d.op==='branch'){
+   check(d.consent===true&&job.status==='승인 대기'&&job.after&&!job.branchInfo,'승인 대기 중인 수정안을 확인하세요.')
+   if(job.manual?.length||job.report?.includes('자동 검사 미지원'))check(d.manualConfirmed===true,'직접 검증을 마쳐 주세요.')
+   const current=job
+   branching=true
+   try{
+    current.branchInfo=await reviewBranch(current,()=>job===current&&current.status==='승인 대기')
+    event('검토 브랜치 생성 · '+current.branchInfo.branch)
+    return current.branchInfo
+   }finally{branching=false}
+  }
   if(d.op==='conflicts'){
    check(['승인 대기','반영 완료'].includes(job.status)&&job.after,'변경 검토 단계에서 확인하세요.')
    const expected=job.status==='승인 대기'?job.before:job.after
@@ -371,7 +383,7 @@ export function controller(home,roster,ask=pc.projectAsk){
     check(typeof d.comment==='string'&&d.comment.trim()&&d.comment.length<=1200,'수정 의견을 1200자 이내로 입력하세요.')
     check(old.calls+(old.review?2:1)<=old.limit,'재검토에 필요한 호출 횟수가 부족합니다.')
     const feedback={reason:d.comment.trim(),previous:Object.fromEntries(old.edit.map(n=>[n,old.after[n]]))}
-    job={...old,id:randomUUID(),status:'실행 중',feedback,instructions:[...(old.instructions||[]),feedback.reason],after:null,checked:false,report:'',summary:''}
+    job={...old,id:randomUUID(),status:'실행 중',branchInfo:null,feedback,instructions:[...(old.instructions||[]),feedback.reason],after:null,checked:false,report:'',summary:''}
     job.roomLog?.push({name:'대표',text:feedback.reason,at:Date.now()});event('대표 수정 요청')
    }else{
     job={...old,id:randomUUID(),status:'실행 중'}
@@ -415,4 +427,50 @@ export function patchFor(j){
   }
  }
  return lines.join('\n')+'\n'
+}
+
+// Build an isolated index from HEAD. Never stage the user's work or run checkout filters.
+async function reviewBranch(j,stillCurrent){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-index-'))
+ const env={...process.env}
+ for(const key of Object.keys(env))if(/^GIT_/i.test(key))delete env[key]
+ Object.assign(env,{GIT_INDEX_FILE:path.join(dir,'index'),GIT_TERMINAL_PROMPT:'0',GIT_NO_LAZY_FETCH:'1',GIT_AUTHOR_NAME:'SetTalk',GIT_AUTHOR_EMAIL:'settalk@localhost',GIT_COMMITTER_NAME:'SetTalk',GIT_COMMITTER_EMAIL:'settalk@localhost'})
+ const git=async(...args)=>{
+  try{
+   const r=await exec('git',['-c','core.hooksPath='+path.join(dir,'disabled'),'-c','core.fsmonitor=false','-c','commit.gpgsign=false','-c','core.splitIndex=false',...args],{cwd:j.root,windowsHide:true,timeout:15000,env})
+   return r.stdout
+  }catch{throw Error('Git 저장소와 첫 커밋, 동일 이름 브랜치가 있는지 확인하세요.')}
+ }
+ try{
+  verifySnapshot(j,j.before)
+  check((await git('rev-parse','--show-prefix')).trim()==='','저장소 최상위 폴더를 선택하세요.')
+  const base=(await git('rev-parse','--verify','HEAD')).trim()
+  check(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base),'커밋을 확인하세요.')
+  await git('read-tree',base)
+  let count=0
+  for(const [name,before] of Object.entries(j.before)){
+   const entry=(await git('ls-tree',base,'--',name)).trim()
+   const mode=entry.split(' ')[0]
+   if(before===null)check(!entry,'이미 추적하는 경로입니다. '+name)
+   else{
+    check(['100644','100755'].includes(mode),'저장소에 먼저 커밋하세요. '+name)
+    const original=await git('cat-file','blob',base+':'+name)
+    check(original.replaceAll('\r\n','\n')===before.replaceAll('\r\n','\n'),'커밋하지 않은 변경을 확인하세요. '+name)
+   }
+   if(!j.edit.includes(name)||j.after[name]===before)continue
+   const file=path.join(dir,'content')
+   fs.writeFileSync(file,guard(j.after[name]),{mode:0o600})
+   const blob=(await git('hash-object','-w','--no-filters','--',file)).trim()
+   await git('update-index','--add','--cacheinfo',mode||'100644',blob,name)
+   count++
+  }
+  check(count>0,'변경 파일이 없어요.')
+  const tree=(await git('write-tree')).trim()
+  const branch='settalk/review-'+j.id
+  const commit=(await git('commit-tree',tree,'-p',base,'-m','SetTalk review '+j.id)).trim()
+  check((await git('rev-parse','HEAD')).trim()===base&&stillCurrent(),'프로젝트가 변경됐어요.')
+  verifySnapshot(j,j.before)
+  await git('update-ref','refs/heads/'+branch,commit,'0'.repeat(base.length))
+  return {branch,commit,base,count}
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }

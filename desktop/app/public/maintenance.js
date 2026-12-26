@@ -85,6 +85,16 @@ async function openMaintenance(){
    if(j.status==='승인 대기')act('rollback','반려하고 원본으로 복구','로컬 개발 브랜치를 작업 전으로 되돌릴까요?')
    else act('dismiss','전송 보류','원격 브랜치는 변경하지 않고 새 작업을 허용할까요?')
   }
+  if(!busy&&j.commit&&['승인 대기','전송 완료','전송 확인 필요'].includes(j.status)){
+   const audit=put(card,'button','원격 브랜치와 설치 파일 비교','option'),note=put(card,'small')
+   audit.onclick=async()=>{
+    audit.disabled=true;note.textContent='GitHub와 로컬 파일을 확인하고 있어요.'
+    try{
+     const r=await localAction('maintenance',{op:'audit',id:j.id,commit:j.commit})
+     note.textContent=[r.unchanged?'main 기준 동일':'main 변경 또는 미확인',r.published?'원격 커밋 일치':'원격 커밋 불일치 또는 미전송','설치 파일 일치 '+r.installed.length+'/'+r.changed].join(' · ')
+    }catch(e){note.textContent=e.message}finally{audit.disabled=false}
+   }
+  }
   if(j.status==='전송 완료'){
    const a=put(card,'a','GitHub 변경 내역 열기')
    a.href='https://github.com/'+settings.repo+'/compare/main...'+j.branch;a.target='_blank';a.rel='noopener'

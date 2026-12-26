@@ -54,10 +54,13 @@ try{
  assert.match(j.diff,/new.js/)
  assert.equal(git('branch','--list','maintenance/*'),'')
  const ref={id:j.id,commit:j.commit}
+ assert.deepEqual(await tool.command({op:'audit',...ref}),{published:false,unchanged:true,changed:2,installed:[]})
  await assert.rejects(tool.command({op:'publish',...ref}))
  await assert.rejects(tool.command({op:'publish',...ref,confirm:true,commit:original}))
  tool.close();tool=maintenance(opts)
  await tool.command({op:'publish',...ref,confirm:true})
+ assert((await tool.command({op:'audit',...ref})).published)
+ console.log('PASS remote commit and installed source comparison')
  assert.equal(git('show',j.branch+':desktop/app/new.js'),'export const ok=true')
  assert.equal(git('rev-parse','main'),original)
  assert.equal(git('diff','HEAD'),'')

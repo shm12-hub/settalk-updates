@@ -310,7 +310,13 @@ function showInbox(inbox){
      }
     }
     if(r.control&&inbox.grant){
-     const {version,action}=r.control
+     const {version,action,priority}=r.control
+     if(priority){
+      const label=priority==='urgent'?'우선 배정':'일반 순서로 변경'
+      const order=el(content,'button',label)
+      order.disabled=queued('approve',version)
+      order.onclick=()=>{if(confirm(r.title+' · '+label+'할까요? 진행 중인 호출은 유지됩니다.'))send('approve',scoped(priority,{key:r.key,version},r.office),order)}
+     }
      const label=action==='resume'?'업무 재개':'새 배정 일시 정지'
      const btn=el(content,'button',label)
      btn.disabled=queued('approve',version)
@@ -420,7 +426,7 @@ function paint(){
 function showCommands(){
  const box=card('보낸 요청'),items=commands.filter(belongs)
  if(!items.length)el(box,'p','아직 보낸 요청이 없어요.')
- for(const q of items)row(box,(q.result||'노트북 전달 대기')+' · '+date(q.created),q.body?.text||(q.body?.action==='pause'?'일시 정지':q.body?.action==='resume'?'업무 재개':q.body?.action==='accept'?'결과 승인':({approve:'원고 승인',start:'소재 조사'})[q.kind]))
+ for(const q of items)row(box,(q.result||'노트북 전달 대기')+' · '+date(q.created),q.body?.text||(q.body?.action==='urgent'?'우선 배정':q.body?.action==='normal'?'일반 순서로 변경':q.body?.action==='pause'?'일시 정지':q.body?.action==='resume'?'업무 재개':q.body?.action==='accept'?'결과 승인':({approve:'원고 승인',start:'소재 조사'})[q.kind]))
 }
 async function refresh(){
  if(busy||!api)return

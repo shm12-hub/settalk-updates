@@ -78,6 +78,11 @@ try{
  const git=(...args)=>execFileSync('git',args,{cwd:root})
  git('init','-q')
  fs.writeFileSync(path.join(root,'main.js'),'let x=2')
+ git('add','main.js')
+ git('-c','user.name=QA','-c','user.email=qa@localhost','commit','-qm','baseline')
+ const original=git('rev-parse','HEAD').toString()
+ fs.writeFileSync(path.join(root,'pending.md'),'unrelated')
+ git('add','pending.md')
  const files=['main.js','foo.js','bar.js'].map((n,i)=>({path:n,content:'const x='+i+';\n'}))
  const project=controller(path.join(home,'proj'),async()=>[{id:'a',name:'a',config:{model:'demo'}}],async()=>JSON.stringify({files}))
  await project({op:'start',ids:['a'],previous:'',goal:'files',root,names:files.map(x=>x.path),fresh:['foo.js','bar.js'],consent:true})
@@ -89,6 +94,16 @@ try{
  fs.writeFileSync(path.join(root,'main.js'),'let x=3')
  assert.deepEqual((await inspect()).conflicts,['main.js'])
  fs.writeFileSync(path.join(root,'main.js'),'let x=2')
+ const branch={op:'branch',id:p.id,consent:true}
+ await assert.rejects(project({...branch,consent:false}))
+ const review=await project(branch)
+ assert.equal(git('show',review.branch+':foo.js').toString(),files[1].content)
+ assert.equal(git('rev-parse','HEAD').toString(),original)
+ assert.equal(git('diff','--cached','--name-only').toString().trim(),'pending.md')
+ assert(!git('ls-tree','--name-only',review.branch).toString().includes('pending.md'))
+ await assert.rejects(project(branch))
+ git('reset','-q','--','pending.md');fs.unlinkSync(path.join(root,'pending.md'))
+ console.log('PASS isolated Git index, staged work preserved, branch, duplicate rejection')
  const {patch}=await project({op:'patch',id:p.id})
  execFileSync('git',['apply','--check','-'],{cwd:root,input:patch})
  await project({op:'apply',id:p.id})
@@ -119,10 +134,18 @@ try{
   assert.match(result,/조사 성공/);assert.deepEqual(seen,['https://news.samsung.com/kr/','https://news.samsung.com/kr/example-article'])
   const multi=await research({kind:'samsung',query:'제품,출시',pages:2},async url=>url.endsWith('/kr/')?new Response('<a href="/kr/other-article">제품</a><a href="/kr/first-article">제품 출시</a><a href="/kr/first-article?q=2">제품 출시</a>',{headers:{'Content-Type':'text/html'}}):mock(url),process.env.SETTALK_TEST_CHROME,JSON.parse(process.env.SETTALK_TEST_ARGS||'[]'))
   assert.deepEqual(JSON.parse(multi).rows.map(r=>r.title),['제품 출시','제품'])
+  const trail=[]
+  const deep=await research({kind:'samsung',query:'신제품',deep:true},async url=>{
+   trail.push(url)
+   const html=url.endsWith('/kr/')?'<a href="/kr/page/2/" rel="next">다음</a>':url.endsWith('2/')?'<a href="https://invalid.example/" rel="next">다음</a><a href="/kr/more-article">신제품</a>':'<div class="entry-content"><p>긴 본문입니다. 다른 페이지에서 찾은 기사입니다.</p></div>'
+   return new Response(html,{headers:{'Content-Type':'text/html'}})
+  },process.env.SETTALK_TEST_CHROME,JSON.parse(process.env.SETTALK_TEST_ARGS||'[]'))
+  assert.equal(JSON.parse(deep).visits,3);assert(trail.every(u=>u.startsWith('https://news.samsung.com/kr/')))
+  console.log('PASS bounded pagination, fallback extraction and external link rejection')
   console.log('PASS Chromium DOM, keyword, origin restriction, scripts blocked, article page')
  }
  await answer('done')
- cmd('individual-save',{...base,revision:view().individual[0].revision,research:{kind:'news',retry:true}})
+ cmd('individual-save',{...base,revision:view().individual[0].revision,research:{kind:'news',retry:true,changes:true}})
  reads=0
  run();desk.tick();await sleep(25)
  assert.equal(job().used,0);assert.equal(job().readAttempts,1)
@@ -134,5 +157,13 @@ try{
   desk.tick();await sleep(25)
   assert.equal(reads,2);assert.equal(job().used,1)
  }finally{Date.now=oldNow}
+ await answer(plan);await answer('checked')
+ desk.close();desk=open()
+ reads=1;run();desk.tick();await sleep(35)
+ assert.equal(job().closed,'변경 없음')
+ assert.equal(job().used,0)
+ run();desk.tick();await sleep(35)
+ assert.equal(job().used,1)
+ console.log('PASS unchanged source skip and automatic restart on change')
  console.log('PASS persistent research backoff, no duplicate assignment after restart')
 }finally{desk?.close();main.close();dev.close();fs.rmSync(home,{recursive:true,force:true})}

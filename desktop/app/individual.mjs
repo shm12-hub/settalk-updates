@@ -6,6 +6,17 @@ const requireValue=(v,msg)=>{if(!v)throw Error(msg)}
 const same=(r,d)=>r.scope===d.scope&&r.owner===d.owner
 const running=(jobs,r)=>jobs.find(j=>!j.closed&&j.individual&&same(j,r))
 const cli=a=>['agy','codex'].includes(a.provider)
+// Use local calendar days, including midnight-crossing windows and DST changes.
+export function nextWindow(r,now){
+ const date=new Date(now),h=date.getHours()
+ const full=r.dailyRuns&&r.runDay===date.toDateString()&&r.runs>=r.dailyRuns
+ if(full)date.setHours(24,0,0,0)
+ if(!r.hours)return +date
+ const [start,end]=r.hours,hour=full?0:h
+ if(start<end?hour>=start&&hour<end:hour>=start||hour<end)return +date
+ date.setHours(hour>=start?start+24:start,0,0,0)
+ return +date
+}
 export function individualDesk({read,write,step,clean,account}){
  const list=()=>JSON.parse(read('individual')||'[]')
  const save=rows=>write('individual',JSON.stringify(rows))
@@ -45,11 +56,16 @@ export function individualDesk({read,write,step,clean,account}){
    if(review)requireValue(office.staff.some(a=>cli(a)&&a.model&&a.id!==owner.id&&a.id!==planner.id),'작성자와 계획자를 제외한 별도 PC 검토 직원이 필요해요.')
    const research=researchPlan(d.research?.kind,d.research?.query,d.research||{})
    requireValue(!research||!post&&!continuous,'실시간 조사는 간격 예약 또는 수동 실행에서 사용하세요. 자동 게시와 함께 사용할 수 없습니다.')
-   const row={...r,research,saveResult:d.saveResult===true,scope:d.scope,owner:d.owner,name:owner.name,planner:d.planner,model:d.model,minutes:d.minutes,
+   const sameInputs=r&&JSON.stringify(r.research)===JSON.stringify(research)&&d.goal.trim()===r.goal&&(d.criteria||'').trim()===r.criteria&&(d.reference||'').trim()===r.reference
+   const hours=d.hours??null,dailyRuns=d.dailyRuns??0
+   requireValue(!hours||Array.isArray(hours)&&hours.length===2&&hours[0]!==hours[1]&&hours.every(h=>Number.isInteger(h)&&h>=0&&h<=23),'자동 시작 시간대를 확인하세요.')
+   requireValue(Number.isInteger(dailyRuns)&&dailyRuns>=0&&dailyRuns<=1440,'하루 자동 실행은 0~1440회로 설정하세요.')
+   const row={...r,hours,dailyRuns,digest:sameInputs?r.digest:undefined,research,saveResult:d.saveResult===true,scope:d.scope,owner:d.owner,name:owner.name,planner:d.planner,model:d.model,minutes:d.minutes,
     approval:d.approval===true,review,continuous,post,accountId:post?d.accountId:'',images:post?imageList(d.images):[],
     carry:d.carry===true,previous:(continuous||d.carry===true)&&r?.goal===d.goal&&r.planner===d.planner?r.previous:'',reference:d.reference?.trim()?clean(d.reference,8000):'',
     goal:clean(d.goal,1000),criteria:d.criteria?.trim()?clean(d.criteria,400):'',peers:d.peers===true,
     enabled:d.enabled===true,delays:0,issue:'',revision:randomUUID(),next:d.enabled===true?now+(continuous?0:d.minutes*60000):0}
+   if(row.enabled)row.next=nextWindow(row,row.next)
    if(r)Object.assign(r,row)
    else rows.push(row)
   }else{
@@ -69,7 +85,14 @@ export function individualDesk({read,write,step,clean,account}){
  function tick(now,people,jobs){
   const rows=list()
   for(const r of rows.filter(x=>x.enabled&&x.next>0&&x.next<=now).sort((a,b)=>a.next-b.next)){
-   try{launch(r,people,jobs,now)}
+   try{
+    const next=nextWindow(r,now)
+    if(next>now){r.next=next;r.issue='자동 시작 시간 또는 하루 횟수 대기';continue}
+    launch(r,people,jobs,now)
+    const day=new Date(now).toDateString()
+    r.runs=r.runDay===day?(r.runs||0)+1:1;r.runDay=day
+    if(r.next)r.next=nextWindow(r,r.next)
+   }
    catch(e){
     r.issue=e.message
     if(/접속 대기|종료 대기|진행 중|업무가 많/.test(r.issue)){
@@ -83,7 +106,8 @@ export function individualDesk({read,write,step,clean,account}){
  function finish(j,issue=''){
   const rows=list(),r=rows.find(x=>same(x,j)&&x.lastJob===j.id)
   if(!r)return
-  if(!issue&&(r.continuous||r.carry))r.previous=j.tasks.at(-1).result?.slice(0,1200)||''
+  if(!issue&&j.digest)r.digest=j.digest
+  if(!issue&&j.closed!=='변경 없음'&&(r.continuous||r.carry))r.previous=j.tasks.at(-1).result?.slice(0,1200)||''
   if(!issue&&j.post){
    r.images.shift()
    if(!r.images.length){r.enabled=false;r.next=0;issue='사진을 모두 게시했어요.'}
@@ -92,6 +116,7 @@ export function individualDesk({read,write,step,clean,account}){
   else if(r.enabled&&r.continuous)r.next=Date.now()
   if(!issue&&r.enabled&&!r.continuous&&(!r.next||r.next<=Date.now()))r.next=Date.now()+r.minutes*60000
   if(!issue)r.issue=''
+  if(r.next)r.next=nextWindow(r,r.next)
   delete r.hold
   r.delays=0;r.revision=randomUUID()
   save(rows)

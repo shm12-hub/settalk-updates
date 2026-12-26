@@ -326,6 +326,22 @@ export function maintenance({home,root=import.meta.dirname,roster,ask,events,rem
     busy=true
     try{
      const actual=(await git(cwd,['rev-parse',ref])).trim()
+     if(d.op==='audit'){
+      check(actual===j.commit&&['승인 대기','전송 완료','전송 확인 필요'].includes(j.status),'검토 가능한 브랜치를 확인하세요.')
+      const diff=await git(cwd,['diff','--no-ext-diff','--no-textconv',j.base,j.commit])
+      check(diff===j.diff,'검토한 변경과 다릅니다.')
+      const heads=await git(cwd,['ls-remote',remote,ref,'refs/heads/main'])
+      const published=heads.includes(j.commit+'\t'+ref)
+      const changed=(await git(cwd,['diff','--name-only',j.base,j.commit])).trim().split('\n')
+      const installed=[]
+      for(const file of changed){
+       const name=file.slice(prefix.length)
+       check(file.startsWith(prefix)&&safe(name),'검사 범위를 확인하세요.')
+       const body=await fileAt(cwd,j.commit,name)
+       if(list().includes(name)&&fs.readFileSync(path.join(root,name),'utf8')===body)installed.push(name)
+      }
+      return {published,unchanged:heads.includes(j.base+'\trefs/heads/main'),installed,changed:changed.length}
+     }
      if(d.op==='publish'){
       const diff=await git(cwd,['diff','--no-ext-diff','--no-textconv',j.base,j.commit])
       check(diff===j.diff,'검토한 수정 내역과 일치하지 않습니다.')

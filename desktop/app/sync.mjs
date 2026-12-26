@@ -123,6 +123,10 @@ function deskDecision(target,q,grant){
  const j=deskJobs(target).find(j=>'desk:'+j.id===b.key)
  if(!j||deskVersion(grant,b.space,j)!==b.version)throw Error('보고가 바뀌었어요. 최신 보고를 확인하세요.')
  if(j.status!=='결과 확인'){
+  if(j.individual&&!j.closed&&b.action===(j.high?'normal':'urgent')){
+   target.desk.decide(q.id,{op:'priority',id:j.id,rev:j.rev})
+   return j.high?'일반 순서로 변경':'우선 배정 요청'
+  }
   if(!j.individual||j.closed||b.action!==(j.pause?'resume':'pause'))throw Error('실행 상태가 변경됐어요.')
   target.desk.decide(q.id,{op:'pause',id:j.id,rev:j.rev})
   return j.pause?'업무 재개':'새 배정 일시 정지'
@@ -211,7 +215,7 @@ export async function tick(env,db,device,cache,reports=false,grant=''){
       const j=jobs.find(j=>r.key==='desk:'+j.id)
       if(j&&j.status===r.status&&JSON.stringify(reportOffice(o.id,o.title,{},[j],target.scope).rows[0].parts)===JSON.stringify(r.parts)){
        if(j.status!=='결과 확인'){
-        r.control={version:deskVersion(grant,o.id,j),action:j.pause?'resume':'pause'}
+        r.control={version:deskVersion(grant,o.id,j),action:j.pause?'resume':'pause',priority:j.high?'normal':'urgent'}
         continue
        }
        r.version=deskVersion(grant,o.id,j)
