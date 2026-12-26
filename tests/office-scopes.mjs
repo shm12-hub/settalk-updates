@@ -22,8 +22,13 @@ async function call(op,data={},key=id){
 try{
  start()
  const original=await call('state')
+ const mt=await call('/local/maintenance',{op:'view'})
+ assert(mt.files.includes('sync.mjs')&&!mt.files.includes('server.mjs')&&!mt.auto)
+ await call('/local/ui-event',{code:'ui',message:'discard this data'})
+ assert(!JSON.stringify(await call('/local/maintenance',{op:'view'})).includes('discard this data'))
  id=(await call('/local/add-office',{name:'실험실'})).id
  await assert.rejects(call('state',{},'unknown'))
+ await assert.rejects(call('/local/maintenance',{op:'view'}))
  assert.notEqual((await call('state')).officeCode,original.officeCode)
  await call('/local/secretary',{op:'policy',harness:'전사원칙',checklist:'합격기준',policyVersion:0})
  assert.equal((await call('/local/secretary',{op:'view'},'')).harness,'전사원칙')

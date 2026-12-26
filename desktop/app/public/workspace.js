@@ -94,6 +94,7 @@
    }catch(e){err(e)}
   }),' 확인 필요 결재 진행 중')
   if(admin())item('설정','settings',()=>settings(),' 알림 사무실 이름 화면')
+  if(isDesktopPC&&devMode&&!officeId)item('셋톡 유지보수','board',openMaintenance,' 자율 개발 오류 분석 자동 테스트 GitHub 브랜치')
   if(devMode)item('개발 프로젝트','board',()=>openHuddle(),' 프로젝트 검수 승인',true)
   if(canManage)item('업무 · AI 설정','settings',()=>settings('work'),' 반복 비서실장 자동화',true)
   if(isDesktopPC)item('기기 · 업데이트','link',()=>settings('pc'),' PC 설정 백업 연결 동기화 사진 모바일 재시작 버전',true)

@@ -7,6 +7,7 @@ import {snapshotTo} from './snapshots.mjs'
 import {reference} from './integrations.mjs'
 import {secretary} from './secretary.mjs'
 import {dialogue} from './dialogue.mjs'
+import {maintenance} from './maintenance.mjs'
 import {controller} from './project.mjs'
 import {validate} from './validation.mjs'
 import {officeLimit} from './worker/limits.js'
@@ -190,6 +191,10 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  const projects=controller(devDir,seats(dev,devUid),model(dev))
  const mainChat=dialogue(home,seats(main,uid),model(main)),devChat=dialogue(devDir,seats(dev,devUid),model(dev))
  const health=main.health=diagnostics(main.dir)
+ const upkeep=dev&&maintenance({home:devDir,roster:async()=>{
+  const busy=new Set(pc.workingIds(devKey.slice(0,10).toUpperCase()))
+  return (await seats(dev,devUid)()).filter(a=>!busy.has(a.id))
+ },ask:(a,msg,review)=>review?pc.projectAsk(a,msg):model(dev)(a,msg),events:()=>health.view().events})
  const profiles=directPhotos(main)
  let restarting=false
  const menus=new Map()
@@ -303,7 +308,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    const env=isDev?dev:main
    if(p.startsWith('/local/')){
     if(managed&&!['/local/secretary','/local/room-feed'].includes(p))return json({},403)
-    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
+    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
     if(!admin||req.method!=='POST')return json({},403)
     if(p==='/local/health'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
@@ -381,6 +386,16 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      return json({...feed,desk:view,rev})
     }
     if(p==='/local/dialogue')return !req.headers['x-remote-device']&&req.headers.origin===base?json(await (isDev?devChat:mainChat)(JSON.parse(body))):json({},403)
+    if(p==='/local/ui-event'){
+     if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     const {code}=JSON.parse(body)
+     if(['ui','asyncUI'].includes(code))health.record(code)
+     return json({ok:true})
+    }
+    if(p==='/local/maintenance'){
+     if(!isDev||requested||req.headers['x-remote-device']||req.headers.origin!==base||restarting)return json({},403)
+     return json(await upkeep.command(JSON.parse(body)))
+    }
     if(p==='/local/project')return isDev&&req.headers.origin===base?json(await projects(JSON.parse(body))):json({},403)
     if(p==='/local/publish'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
@@ -404,7 +419,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       const s=space?.readOffice()
       return space?.publishing||space?.sync?.busy?.()||s?.jobs?.some(j=>j.running)||s?.log?.some(m=>(m.broadcast||[m.chat]).some(c=>c?.status==='working'))||s?.huddle?.some(m=>m.status==='작성 중')
      })
-     if(restarting||profiles.busy()||occupied||contexts().some(c=>c.desk.working())||pc.busy()||flags.some(Boolean))throw Error('실행 중인 업무나 동기화가 끝난 뒤 다시 시도하세요.')
+     if(restarting||upkeep?.busy()||profiles.busy()||occupied||contexts().some(c=>c.desk.working())||pc.busy()||flags.some(Boolean))throw Error('실행 중인 업무나 동기화가 끝난 뒤 다시 시도하세요.')
      appBrowser()
      restarting=true
      const returnKey=JSON.parse(body).keepWindow===true?random():''
@@ -478,6 +493,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     if(p==='/local/export')return json(env.backup())
     if(p==='/local/import'){const result=env.restore(JSON.parse(body));saveCopy(isDev?'개발 사무실':'기본 사무실',env.snapshot);return json(result)}
     if(p==='/local/quit'){
+     if(upkeep?.busy())throw Error('셋톡 유지보수 작업이 끝나면 다시 시도하세요.')
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      if(JSON.parse(body.toString()||'{}').install&&(contexts().some(c=>c.desk.working())||pc.busy()||profiles.busy()||[main,...contexts().map(c=>c.dev)].some(e=>e?.publishing||e?.sync?.busy?.())))return json({ok:false,busy:true})
      restarting=true;contexts().forEach(c=>c.desk.freeze());profiles.close()
@@ -532,7 +548,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  }
  const daily=setInterval(snap,3600000);daily.unref()
  server.once('listening',snap)
- server.once('close',()=>{clearInterval(daily);main.sync?.close?.();profiles.close();desk.close();for(const c of offices.values()){c.desk.close();c.dev.close()}})
+ server.once('close',()=>{clearInterval(daily);upkeep?.close();main.sync?.close?.();profiles.close();desk.close();for(const c of offices.values()){c.desk.close();c.dev.close()}})
  return server
 }
 if(process.argv[1]===import.meta.filename){
@@ -594,6 +610,11 @@ if(process.argv[1]===import.meta.filename){
   appBrowser()
 
   if(process.env.SETTALK_TRIAL){
+   // Keep the previous release active until the new local UI and storage pass.
+   for(const f of ['public/office.html','public/maintenance.js','public/app.js','mobile/ui.mjs']){
+    if(!fs.statSync(path.join(root,f)).size)throw Error('업데이트 화면 파일 확인 실패')
+   }
+   if(!env.check()||!dev.check()||!env.DB.officeDesk)throw Error('저장소 시작 검사 실패')
    const next=path.join(home,'next.json')
    if(fs.existsSync(next)&&JSON.parse(fs.readFileSync(next)).folder===process.env.SETTALK_TRIAL){
     fs.renameSync(next,path.join(home,'current.json'))

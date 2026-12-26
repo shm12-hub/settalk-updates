@@ -39,6 +39,10 @@ function openProjectDesk(seed=''){
    const more=put(form,'details','');put(more,'summary','승인안 전체 보기');put(more,'pre',seed);note.after(more)
   }
  }
+ if(!officeId&&isDesktopPC){
+  const own=put(desk,'button','셋톡 자체 유지보수','option')
+  own.onclick=openMaintenance;desk.prepend(own)
+ }
  let root='',previous='',staff=[],timer
  const report=e=>out.textContent=e.message
  const api=d=>localAction('project',d)

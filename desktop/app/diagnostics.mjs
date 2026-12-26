@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 const labels={
+ ui:'화면 동작 오류',asyncUI:'비동기 처리 오류',
  sync:'동기화 재시도',conflict:'다른 PC 연결 감지',resume:'동기화 재개',connected:'동기화 복구',
  backup:'백업 확인 필요',update:'업데이트 확인 실패',desk:'비서실 저장 오류',feed:'대화 기록 확인 필요',
  timeout:'직원 응답 시간 초과',limit:'응답 분량 초과',worker:'직원 연결 확인 필요',source:'자료 수집 오류'
