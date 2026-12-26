@@ -65,6 +65,15 @@ try{
  const next=await answer(plan)
  assert(next.includes('first approved result')&&next.includes('source-3')&&!next.includes('source-2'))
  console.log('PASS employee limit, resumption and prior result handoff')
+ const oldNow=Date.now,day=view().usage
+ try{
+  Date.now=()=>oldNow()+86400000
+  assert.equal(view().usage.used,0)
+  assert.equal(view().usage.history.at(-1).used,day.used)
+  Date.now=()=>oldNow()+32*86400000
+  assert.equal(view().usage.history.length,0)
+ }finally{Date.now=oldNow}
+ console.log('PASS daily roll-over and 30-day summary expiry')
  const root=path.join(home,'repo');fs.mkdirSync(root)
  const git=(...args)=>execFileSync('git',args,{cwd:root})
  git('init','-q')
@@ -75,6 +84,11 @@ try{
  let p
  for(let i=0;i<100;i++){p=(await project({op:'status'})).job;if(p.status!=='실행 중')break;await sleep(30)}
  assert.equal(p.status,'승인 대기')
+ const inspect=()=>project({op:'conflicts',id:p.id})
+ assert.deepEqual(await inspect(),{count:3,conflicts:[]})
+ fs.writeFileSync(path.join(root,'main.js'),'let x=3')
+ assert.deepEqual((await inspect()).conflicts,['main.js'])
+ fs.writeFileSync(path.join(root,'main.js'),'let x=2')
  const {patch}=await project({op:'patch',id:p.id})
  execFileSync('git',['apply','--check','-'],{cwd:root,input:patch})
  await project({op:'apply',id:p.id})
@@ -83,6 +97,17 @@ try{
  assert.deepEqual(fs.readdirSync(root).sort(),['.git','main.js'])
  console.log('PASS multi-file staging, git apply --check and undo')
  assert.throws(()=>researchPlan('github','https://github.com.invalid/o/r/issues/1'))
+ for(const kind of ['actions','releases']){
+  const url='https://github.com/demo/app/'+kind
+  const payload=kind==='actions'?{workflow_runs:[{name:'build',conclusion:'success'}]}:[{tag_name:'v3',body:'release'}]
+  const out=await research({kind:'github',query:url},async target=>{
+   assert(target.startsWith('https://api.github.com/repos/demo/app/'+kind))
+   return Response.json(payload)
+  })
+  assert(out.includes(kind==='actions'?'success':'v3'))
+ }
+ assert.throws(()=>researchPlan('news','',{pages:4}))
+ console.log('PASS GitHub Actions and releases, conflict inspection')
  if(process.env.SETTALK_TEST_CHROME){
   const seen=[]
   const mock=async url=>{
@@ -92,6 +117,22 @@ try{
   }
   const result=await research({kind:'samsung',query:'제품'},mock,process.env.SETTALK_TEST_CHROME,process.env.SETTALK_TEST_ARGS?JSON.parse(process.env.SETTALK_TEST_ARGS):[])
   assert.match(result,/조사 성공/);assert.deepEqual(seen,['https://news.samsung.com/kr/','https://news.samsung.com/kr/example-article'])
+  const multi=await research({kind:'samsung',query:'제품,출시',pages:2},async url=>url.endsWith('/kr/')?new Response('<a href="/kr/other-article">제품</a><a href="/kr/first-article">제품 출시</a><a href="/kr/first-article?q=2">제품 출시</a>',{headers:{'Content-Type':'text/html'}}):mock(url),process.env.SETTALK_TEST_CHROME,JSON.parse(process.env.SETTALK_TEST_ARGS||'[]'))
+  assert.deepEqual(JSON.parse(multi).rows.map(r=>r.title),['제품 출시','제품'])
   console.log('PASS Chromium DOM, keyword, origin restriction, scripts blocked, article page')
  }
+ await answer('done')
+ cmd('individual-save',{...base,revision:view().individual[0].revision,research:{kind:'news',retry:true}})
+ reads=0
+ run();desk.tick();await sleep(25)
+ assert.equal(job().used,0);assert.equal(job().readAttempts,1)
+ desk.close();desk=open();desk.tick();await sleep(25)
+ assert.equal(reads,1)
+ try{
+  Date.now=()=>oldNow()+61000
+  await api('enter',{ticket:a.ticket,connector:'codex',chatVersion:1,catalog:[{model:'demo',efforts:['high']}],config:{model:'demo',effort:'high'}})
+  desk.tick();await sleep(25)
+  assert.equal(reads,2);assert.equal(job().used,1)
+ }finally{Date.now=oldNow}
+ console.log('PASS persistent research backoff, no duplicate assignment after restart')
 }finally{desk?.close();main.close();dev.close();fs.rmSync(home,{recursive:true,force:true})}

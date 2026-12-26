@@ -239,6 +239,18 @@ export function maintenance({home,root=import.meta.dirname,roster,ask,events,rem
   }
   throw Error('검증 미통과 · '+feedback)
  }
+ async function readiness(suite){
+  const checks=[]
+  async function probe(bin,args,label,help){
+   try{
+    await execute(bin,args,{windowsHide:true,timeout:6000,maxBuffer:64000})
+    checks.push({label,ok:true})
+   }catch{checks.push({label,ok:false,help})}
+  }
+  await probe('git',['--version'],'Git','Git 설치와 PATH를 확인하세요.')
+  if(suite)await probe('docker',['image','inspect','--format={{.Id}}','node:24-bookworm-slim'],'격리 검사','Docker 실행과 node:24-bookworm-slim 이미지가 필요해요.')
+  return checks
+ }
  async function start(d,automatic=false){
   check(!busy&&!broken&&!closed,'다른 작업이 진행 중이에요.')
   check(!['승인 대기','전송 확인 필요','복구 확인 필요'].includes(state.job?.status),'대기 중인 작업을 먼저 확인하세요.')
@@ -249,6 +261,8 @@ export function maintenance({home,root=import.meta.dirname,roster,ask,events,rem
   if(d.fresh)check(safe(d.fresh)&&!allowed.includes(d.fresh),'새 파일 이름을 확인하세요.')
   busy=true
   try{
+   const blocked=(await readiness(d.suite===true)).find(x=>!x.ok)
+   check(!blocked,blocked?.help)
    const team=await roster()
    check(!closed&&(!automatic||state.auto?.writer===d.writer&&state.auto?.reviewer===d.reviewer),'자동 배정 중지')
    const pick=id=>{const a=team.find(x=>x.id===id);check(a,'담당자 접속 대기');return {id,name:a.name,model:a.config.model}}
@@ -285,6 +299,13 @@ export function maintenance({home,root=import.meta.dirname,roster,ask,events,rem
  const timer=setInterval(poll,60000);timer.unref()
  async function command(d){
   if(d.op==='view')return view()
+  if(d.op==='readiness'){
+   const checks=await readiness(d.suite===true)
+   const online=new Set((await roster()).map(a=>a.id))
+   checks.push({label:'작성·검토 담당',ok:online.has(d.writer)&&online.has(d.reviewer)&&d.writer!==d.reviewer,help:'출근한 서로 다른 직원 두 명을 지정하세요.'})
+   checks.push({label:'작업 대기열',ok:!busy&&!broken&&!closed&&!['승인 대기','전송 확인 필요','복구 확인 필요'].includes(state.job?.status),help:'이전 작업 또는 로컬 기록 확인이 필요해요.'})
+   return {checks}
+  }
   check(!broken&&!closed,'유지보수 기록 확인 필요')
   if(d.op==='start')await start(d)
   else if(d.op==='auto'){

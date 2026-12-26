@@ -414,12 +414,35 @@ const secretaryUI=(()=>{
    el(tools,'summary','실행 도구 · 매회 조사와 결과 저장')
    const sourceMode=choice(tools,[['','조사 안 함'],['news','공식 뉴스룸 3곳'],['samsung','삼성전자 뉴스룸'],['apple','Apple 한국 뉴스룸'],['windows','Windows 블로그'],['github','공개 GitHub 이슈 또는 PR']],r?.research?.kind||'','실행 전 조사처')
    const query=el(tools,'input');query.value=r?.research?.query||''
+   const pages=choice(tools,[[1,'사이트당 1건'],[2,'사이트당 2건'],[3,'사이트당 3건']],r?.research?.pages||1,'사이트당 기사 수')
+   const retry=toggle('조사 실패 시 1분, 5분, 15분 뒤 다시 읽기',r?.research?.retry)
+   tools.append(retry.parentNode)
+   const plan=()=>({kind:sourceMode.value,query:query.value,pages:+pages.value,retry:retry.checked})
    const explain=el(tools,'small')
+   let previewRevision=0
+   const preview=button(tools,'조사 미리보기 · AI 배정 없음',async()=>{
+    const rev=++previewRevision
+    preview.disabled=true;output.textContent='자료를 읽는 중…'
+    try{
+     const raw=await localAction('secretary',{op:'preview-research',research:plan()})
+     if(rev!==previewRevision)return
+     output.textContent=raw.rows.length+'건 확인'+(raw.missing.length?' · 누락 '+raw.missing.join(', '):'')+(raw.truncated?' · 용량 제한으로 일부 생략':'')
+     for(const v of raw.rows){
+      el(output,'strong',v.title||v.url)
+      el(output,'small',v.text.slice(0,270))
+      if(v.title)el(output,'small',v.url)
+     }
+    }catch(e){if(rev===previewRevision)output.textContent=e.message}
+    finally{preview.disabled=false}
+   },'option')
+   const output=el(tools,'div','','readPreview');output.setAttribute('aria-live','polite')
+   tools.addEventListener('input',()=>{previewRevision++;output.replaceChildren()})
    const describe=()=>{
     query.hidden=!sourceMode.value
     const github=sourceMode.value==='github'
+    pages.hidden=query.hidden||github;preview.hidden=retry.parentNode.hidden=query.hidden
     query.placeholder=github?'https://github.com/소유자/저장소/issues/1':'제목에 포함할 단어 (선택)'
-    explain.textContent=!sourceMode.value?'저장된 참고 자료만 사용합니다.':(github?'매번 공개 원문을 읽습니다.':'Edge 또는 Chrome에서 사이트별 첫 일치 기사 1건을 읽습니다. 개인 로그인은 사용하지 않습니다.')+' 수집 자료가 담당 AI에 전달됩니다. 전체 실패 시 배정을 보류합니다. 자동 게시 및 상시 모드와 함께 사용할 수 없습니다.'
+    explain.textContent=!sourceMode.value?'저장된 참고 자료만 사용합니다.':(github?'공개 이슈·PR 또는 저장소의 /actions 및 /releases 목록 주소를 입력하세요.':'쉼표로 검색어를 구분하세요. Edge 또는 Chrome이 제목에서 일치하는 단어가 많은 순서로 기사를 읽습니다. 개인 로그인은 사용하지 않습니다.')+' 수집 자료가 담당 AI에 전달됩니다. 전체 실패 시 배정을 보류합니다. 자동 게시 및 상시 모드와 함께 사용할 수 없습니다.'
    }
    sourceMode.onchange=describe;describe()
    const saveLabel=el(tools,'label','완료 후 직원별 PC 폴더에 텍스트 저장')
@@ -433,7 +456,7 @@ const secretaryUI=(()=>{
     const token=el(linkBox,'input');token.type='password';token.autocomplete='off';token.placeholder='읽기 토큰 · 공개 GitHub는 생략'
     source.onchange=()=>{token.value='';token.hidden=source.value==='article';link.placeholder=token.hidden?'삼성·Apple 한국 뉴스룸 또는 Windows 블로그 기사 주소':source.value==='github'?'파일, 이슈 또는 PR 주소':'파일 공유 링크'}
     source.onchange()
-    el(linkBox,'small','공식 기사, GitHub 파일·이슈·PR 변경 목록 또는 Drive 문서·슬라이드·시트 첫 탭·텍스트를 가져와요. 토큰은 저장하지 않아요. 아래 내용은 설정 저장 후 AI에 전달되니 민감한 부분을 지우세요.')
+    el(linkBox,'small','공식 기사, GitHub 파일·이슈·PR 변경 목록·Actions·Releases 또는 Drive 문서·슬라이드·시트 첫 탭·텍스트를 가져와요. 토큰은 저장하지 않아요. 아래 내용은 설정 저장 후 AI에 전달되니 민감한 부분을 지우세요.')
     const note=el(linkBox,'small')
     const loadFile=button(linkBox,'미리보기 가져오기',async()=>{
      loadFile.disabled=true;note.textContent='자료 확인 중…'
@@ -478,17 +501,40 @@ const secretaryUI=(()=>{
    }
    continuous.onchange=syncMode;if(post)post.onchange=syncMode;syncMode()
    const save=()=>{
+    if(!goal.value.trim()){goal.focus();err(Error('업무 목표를 입력하세요.'));return}
+    if(sourceMode.value&&(post?.checked||continuous.checked)){
+     sourceMode.focus();err(Error('조사는 수동 또는 간격 실행만 가능해요. 상시 모드와 자동 게시를 꺼 주세요.'));return
+    }
     if(continuous.checked&&!confirm('중지할 때까지 다음 업무를 계속 실행하며 구독 사용량이 발생해요. 켤까요?'))return
     if(post?.checked&&!confirm('@'+account.name+'에 검토 통과 후 추가 승인 없이 사진과 캡션을 게시할까요?'))return
-    run({...ref,op:'individual-save',planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,approval:approval.checked,review:review.checked,reference:reference?.value,research:sourceMode.value?{kind:sourceMode.value,query:query.value}:null,carry:carry.checked,saveResult:saveResult.checked,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
+    run({...ref,op:'individual-save',planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,approval:approval.checked,review:review.checked,reference:reference?.value,research:sourceMode.value?plan():null,carry:carry.checked,saveResult:saveResult.checked,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
    }
-   button(box,'설정 저장',save,'primary full')
+   function group(title,...items){
+    const section=el(box,'section','','setupGroup')
+    const nodes=items.map(i=>i.closest('label')||i)
+    box.insertBefore(section,nodes[0])
+    el(section,'strong',title)
+    section.append(...nodes)
+   }
+   group('담당자',spaces,employee,planner,models)
+   group('업무 내용',goal,criteria)
+   group('협업과 승인',peers,review,approval,carry)
+   group('실행 일정',interval,enabled,continuous,continuous.parentNode.nextElementSibling)
+   const actions=el(box,'div','','saveRule')
+   const hint=el(actions,'small');hint.setAttribute('aria-live','polite')
+   function describeMode(){
+    hint.textContent=a.name+' · '+(continuous.checked?'상시 반복':enabled.checked?interval.selectedOptions[0].text+'마다 실행':'수동 실행')+(post?.checked?' · 자동 게시':approval.checked?' · 승인 필요':'')
+   }
+   box.addEventListener('change',describeMode);describeMode()
+   button(actions,'설정 저장',save,'primary full')
    if(r){
-    const launch=button(box,'저장한 설정으로 지금 실행',()=>run({...ref,op:'individual-run'},fresh=>{selected=fresh.individual.find(x=>x.scope===scope&&x.owner===owner).lastJob;modal.close()}),'option')
+    const launch=button(actions,'저장한 설정으로 지금 실행',()=>run({...ref,op:'individual-run'},fresh=>{selected=fresh.individual.find(x=>x.scope===scope&&x.owner===owner).lastJob;modal.close()}),'option')
     for(const input of box.querySelectorAll('textarea,select,input'))input.addEventListener('input',()=>{launch.disabled=true})
    }
   }
   if(r&&isDesktopPC)button(box,'설정 삭제',()=>{if(confirm('자동 실행과 진행 업무를 중지하고 설정을 삭제할까요? 업무 기록은 유지됩니다.'))refreshRule('individual-delete')},'option')
+  if(box.querySelector('.saveRule'))box.append(box.querySelector('.saveRule'))
+  modal.scrollTop=0
  }
  function init(){
   const pane=document.createElement('div');pane.id='deskPane';pane.hidden=true
@@ -549,17 +595,58 @@ const secretaryUI=(()=>{
   const box=$('deskList')
   const u=current.usage
   if(u){
-   const panel=el(box,'details')
+   const panel=el(box,'details','','usagePanel')
    el(panel,'summary','오늘 비서실 배정 '+u.used+'회 · '+(u.limit?'한도 '+u.limit+'회':'한도 없음'))
    el(panel,'p','개별 자동화 포함 · PC 자정에 초기화합니다. 재배정도 포함하며 실제 결제액이나 구독 잔량과 다릅니다. 일반 채팅, 코드 작업, 자체 유지보수는 제외됩니다.')
-   for(const r of u.rows)el(panel,'p',current.people[r.space].name+' · '+r.name+' · '+r.model+' · '+r.count+'회')
+   const trend=el(panel,'div','','trend')
+   const period=choice(trend,[[7,'최근 7일'],[30,'최근 30일']],7,'배정 추이 기간')
+   const total=el(trend,'strong'),bars=el(trend,'div')
+   period.onchange=()=>{
+    const [y,m,d]=u.day.split('-').map(Number)
+    const days=Array.from({length:+period.value},(_,i)=>{
+     const date=new Date(y,m-1,d-period.value+1+i)
+     const day=[date.getFullYear(),date.getMonth()+1,date.getDate()].join('-')
+     return day===u.day?u:u.history?.find(x=>x.day===day)||{day,used:0}
+    })
+    total.textContent='기록된 배정 '+days.reduce((s,v)=>s+v.used,0)+'회'
+    bars.replaceChildren()
+    const max=Math.max(1,...days.map(v=>v.used))
+    for(const v of days){
+     const bar=el(bars,'span')
+     bar.style.height=Math.max(3,100*v.used/max)+'%'
+     bar.title=v.day+' · '+v.used+'회'
+     bar.setAttribute('aria-label',bar.title);bar.setAttribute('role','img')
+    }
+   }
+   period.onchange()
+   el(panel,'small','왼쪽부터 날짜순 · 마지막 막대는 오늘입니다. 기록이 없는 날은 0으로 표시합니다.')
+   const breakdown=el(panel,'div')
+   if(u.rows.length)button(panel,'오늘 직원·모델별 내역',()=>{
+    breakdown.hidden=!breakdown.hidden
+   },'option')
+   breakdown.hidden=true
+   for(const r of u.rows)el(breakdown,'p',current.people[r.space].name+' · '+r.name+' · '+r.model+' · '+r.count+'회')
+   const warn=(name,n,limit)=>{
+    if(limit&&n>=0.8*limit)el(box,'small',name+' · '+(n>=limit?'한도 도달':'남은 배정 '+(limit-n)+'회'),'limitAlert')
+   }
+   warn('비서실',u.used,u.limit)
+   for(const c of u.caps||[]){
+    const rows=u.rows.filter(x=>x.space===c.space&&x.id===c.id)
+    if(rows.length)warn(rows[0].name,rows.reduce((s,x)=>s+x.count,0),c.limit)
+   }
    if(!isManagedDevice){
     const people=current.people.flatMap((p,space)=>p.staff.map(a=>({space,owner:a.id,label:p.name+' · '+a.name})))
     const scope=choice(panel,[['','비서실 전체'],...people.map((a,i)=>[i,a.label])],'','한도 대상')
     const target=()=>people[scope.value]
     const saved=()=>target()?u.caps?.find(x=>x.id===target().owner&&x.space===target().space)?.limit||0:u.limit
     const input=el(panel,'input');input.type='number';input.min=0;input.max=10000;input.value=u.limit
-    scope.onchange=()=>{input.value=saved()}
+    const remaining=el(panel,'strong')
+    scope.onchange=()=>{
+     input.value=saved()
+     const a=target(),used=a?u.rows.filter(x=>x.space===a.space&&x.id===a.owner).reduce((s,x)=>s+x.count,0):u.used
+     remaining.textContent='오늘 '+used+'회 배정 · '+(saved()?'잔여 '+Math.max(0,saved()-used)+'회':'한도 없음')
+    }
+    scope.onchange()
     input.setAttribute('aria-label','하루 배정 한도')
     el(panel,'small','0은 제한 없음 · 한도에 도달하면 새 배정만 대기합니다.')
     const note=el(panel,'p')
@@ -643,7 +730,11 @@ const secretaryUI=(()=>{
   if(j.evidence){
    const refs=el(card,'details')
    el(refs,'summary','조사 출처 '+j.evidence.urls.length+'건 · '+new Date(j.evidence.at).toLocaleString('ko-KR'))
-   for(const url of j.evidence.urls)el(refs,'p',url).style.overflowWrap='anywhere'
+   for(const [i,url] of j.evidence.urls.entries()){
+    if(j.evidence.titles?.[i])el(refs,'strong',j.evidence.titles[i])
+    el(refs,'p',url).style.overflowWrap='anywhere'
+   }
+   if(j.evidence.truncated)el(refs,'small','자료 크기 제한으로 일부 기사를 제외했어요.')
    if(j.evidence.missing.length)el(refs,'p','누락 · '+j.evidence.missing.join(', '))
   }
   if(j.individual&&isDesktopPC&&j.scope===Number(devMode)&&['실행 완료','확정','Instagram 게시 완료'].includes(j.closed)){

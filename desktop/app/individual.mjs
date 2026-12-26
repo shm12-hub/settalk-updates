@@ -43,7 +43,7 @@ export function individualDesk({read,write,step,clean,account}){
    requireValue(!(post&&d.approval),'대표 결재 대기와 자동 게시를 동시에 켤 수 없어요.')
    if(post)requireValue(d.scope===0&&d.accountId&&d.accountId===account()?.id,'수익 사무실에서 Instagram 계정을 확인하세요.')
    if(review)requireValue(office.staff.some(a=>cli(a)&&a.model&&a.id!==owner.id&&a.id!==planner.id),'작성자와 계획자를 제외한 별도 PC 검토 직원이 필요해요.')
-   const research=researchPlan(d.research?.kind,d.research?.query)
+   const research=researchPlan(d.research?.kind,d.research?.query,d.research||{})
    requireValue(!research||!post&&!continuous,'실시간 조사는 간격 예약 또는 수동 실행에서 사용하세요. 자동 게시와 함께 사용할 수 없습니다.')
    const row={...r,research,saveResult:d.saveResult===true,scope:d.scope,owner:d.owner,name:owner.name,planner:d.planner,model:d.model,minutes:d.minutes,
     approval:d.approval===true,review,continuous,post,accountId:post?d.accountId:'',images:post?imageList(d.images):[],

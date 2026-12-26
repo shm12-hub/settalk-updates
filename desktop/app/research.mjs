@@ -7,13 +7,15 @@ import {publishers,read} from './sources.mjs'
 import {reference} from './integrations.mjs'
 import {guard} from './sensitive.mjs'
 
-export function researchPlan(kind,input){
+export function researchPlan(kind,input,options={}){
  if(!kind)return null
  const query=guard(String(input||'').trim())
  if(kind==='github'){
-  if(!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/(issues|pull)\/[1-9]\d*\/?$/.test(query))throw Error('공개 GitHub 이슈 또는 PR 주소를 넣어 주세요.')
+  if(!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/(?:(?:issues|pull)\/[1-9]\d*|actions|releases)\/?$/.test(query))throw Error('공개 GitHub 이슈, PR, Actions 또는 Releases 주소를 넣어 주세요.')
  }else if(!['news','samsung','windows','apple'].includes(kind)||query.length>80)throw Error('조사처와 제목 필터(80자 이내)를 확인하세요.')
- return {kind,query}
+ const pages=options.pages??1
+ if(![1,2,3].includes(pages))throw Error('기사 수를 확인하세요.')
+ return {kind,query,...(options.retry===true?{retry:true}:{}),...(kind!=='github'&&pages>1?{pages}:{})}
 }
 function installed(){
  const choices=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean)
@@ -86,19 +88,31 @@ async function browse(plan,get,exe,extra){
    try{
     await visit(base)
     const links=await evaluate('Array.from(document.links).slice(0,800).map(a=>[a.href.slice(0,900),(a.innerText||a.title||"").trim().slice(0,240)])')
-    let chosen
+    const terms=[...new Set(plan.query.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean))]
+    const candidates=new Map()
     for(const [href,title] of links){
-     if(!title||!title.toLowerCase().includes(plan.query.toLowerCase()))continue
+     if(!title)continue
+     const score=terms.filter(q=>title.toLowerCase().includes(q)).length
+     if(terms.length&&!score)continue
      try{
       const u=new URL(href)
-      if(u.origin===new URL(base).origin&&!u.username&&!u.password&&rule.test(u.pathname)&&u.pathname.length<=800){chosen={name,title,url:u.origin+u.pathname};break}
+      if(u.origin===new URL(base).origin&&!u.username&&!u.password&&rule.test(u.pathname)&&u.pathname.length<=800){
+       const url=u.origin+u.pathname
+       if(!candidates.has(url)||score>candidates.get(url).score)candidates.set(url,{name,title,url,score})
+      }
      }catch{}
     }
-    if(!chosen)throw Error('검색 결과 없음')
+    let hits=0,attempts=0
+    for(const chosen of [...candidates.values()].sort((a,b)=>b.score-a.score)){
+     if(hits>=plan.pages||++attempts>plan.pages+2)break
+     try{
     await visit(chosen.url)
     const text=await evaluate('Array.from(document.querySelectorAll("article p,main p")).map(p=>p.innerText.trim()).filter(s=>s.length>18).join(" ").slice(0,1300)')
-    if(!text)throw Error('본문 없음')
-    rows.push({...chosen,text})
+    if(!text)continue
+    rows.push({...chosen,text});hits++
+     }catch{if(failed)throw Error('브라우저 중단')}
+    }
+    if(!hits)missing.push(name)
    }catch{missing.push(name)}
   }
   if(!rows.length)throw Error('조사 결과 없음 · 네트워크, 기사 제목 필터와 본문을 확인하세요.')
@@ -112,7 +126,14 @@ async function browse(plan,get,exe,extra){
  }
 }
 export async function research(plan,get=fetch,exe,extra=[]){
- const {kind,query}=researchPlan(plan.kind,plan.query)
- const result=kind==='github'?{rows:[{url:query,text:(await reference({source:'github',link:query},get)).text.slice(0,4800)}],missing:[]}:await browse({kind,query},get,exe||installed(),extra)
- return guard(JSON.stringify({at:new Date().toISOString(),...result}))
+ const {kind,query,pages=1}=researchPlan(plan.kind,plan.query,plan)
+ const result=kind==='github'?{rows:[{url:query,text:(await reference({source:'github',link:query},get)).text.slice(0,4800)}],missing:[]}:await browse({kind,query,pages},get,exe||installed(),extra)
+ // Keep complete URLs and reserve room for the user's saved notes.
+ const payload={at:new Date().toISOString(),...result}
+ while(JSON.stringify(payload).length>7950&&payload.rows.length>1){
+  const row=payload.rows.reduce((a,b)=>a.text.length>b.text.length?a:b)
+  if(row.text.length>300)row.text=row.text.slice(0,row.text.length-160)
+  else{payload.rows.pop();payload.truncated=true}
+ }
+ return guard(JSON.stringify(payload))
 }

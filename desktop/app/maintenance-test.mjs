@@ -39,6 +39,9 @@ async function finish(){
 try{
  assert.equal(findings([...events,{name:'동기화 복구',at:time+1,count:1}],time+1).length,0)
  tool=maintenance(opts)
+ assert((await tool.command({...start,op:'readiness'})).checks.every(x=>x.ok))
+ assert(!(await tool.command({...start,op:'readiness',writer:start.reviewer})).checks.every(x=>x.ok))
+ console.log('PASS maintenance readiness, Git and separate reviewers')
  for(const bad of [{reviewer:'a'},{consent:false},{fresh:'../a.js'},{fresh:'boot.mjs'},{files:['server.mjs']}]){
   await assert.rejects(tool.command({...start,...bad}))
  }

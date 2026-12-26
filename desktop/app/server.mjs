@@ -4,6 +4,7 @@ import {stageRestart} from './restart.mjs'
 import {diagnostics} from './diagnostics.mjs'
 import {verifyBackup,retainVerified} from './update-backups.mjs'
 import {snapshotTo} from './snapshots.mjs'
+import {research} from './research.mjs'
 import {reference,uploadResult} from './integrations.mjs'
 import {secretary} from './secretary.mjs'
 import {dialogue} from './dialogue.mjs'
@@ -331,7 +332,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       const allowed=['view','individual-run','individual-save','individual-stop','submit','policy','pause','cancel','priority','retry','accept']
       if(!allowed.includes(data.op)||data.post||data.research||data.saveResult)return json({error:'PC에서 관리하세요.'},403)
       const v=desk.command({op:'view'})
-      if(data.op.startsWith('individual-')&&v.individual.some(r=>r.owner===data.owner&&r.scope===data.scope&&r.post)||v.jobs.some(j=>j.id===data.id&&j.post))return json({error:'게시 업무는 PC에서 관리하세요.'},403)
+      if(data.op.startsWith('individual-')&&v.individual.some(r=>r.owner===data.owner&&r.scope===data.scope&&(r.post||data.op==='individual-save'&&(r.research||r.saveResult)))||v.jobs.some(j=>j.id===data.id&&j.post))return json({error:'조사·저장 설정 변경과 게시 업무는 PC에서 관리하세요.'},403)
      }
      if(data.op==='brief-list'||data.op==='brief'||data.op==='coordinate'||data.op?.startsWith('memory-'))data.scope=Number(isDev)
      if(data.op==='brief-list'||data.op==='brief'){
@@ -353,6 +354,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       if(data.confirm!==true)throw Error('Drive 저장을 확인하세요.')
       return json(await uploadResult(doc,data.token))
      }
+     if(data.op==='preview-research')return json(JSON.parse(await research(data.research)))
      if(data.op==='reference')return json(await reference(data))
      if(data.op==='ig-connect')return json(await desk.ig.connect(data.token))
      if(data.op==='ig-disconnect')return json(desk.ig.disconnect())

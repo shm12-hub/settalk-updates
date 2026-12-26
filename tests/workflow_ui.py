@@ -39,11 +39,16 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.get_by_text('실행 도구 · 매회 조사와 결과 저장').click()
         page.get_by_label('실행 전 조사처').select_option('samsung')
         page.get_by_placeholder('제목에 포함',exact=False).fill('신제품')
+        page.get_by_label('사이트당 기사 수').select_option('3')
+        page.get_by_label('조사 실패 시',exact=False).check()
         page.get_by_label('완료 후 직원별',exact=False).check()
         page.get_by_placeholder('예) 다음 주',exact=False).fill('출시 요약')
         page.locator('#individualBox').get_by_text('설정 저장',exact=True).click()
         page.get_by_text('저장했어요. 다음 실행부터 적용돼요.').wait_for()
         assert page.get_by_label('실행 전 조사처').input_value()=='samsung'
+        assert page.get_by_label('사이트당 기사 수').input_value()=='3'
+        assert page.get_by_label('조사 실패 시',exact=False).is_checked()
+        assert page.evaluate('reviewLines("a\\nb\\nc\\nd","A\\nb\\nc\\nD").lines.length')==4
         assert page.get_by_label('완료 후 직원별',exact=False).is_checked()
         assert not errors,errors
         print('PASS desktop staff cap, browser schedule, archive persistence')
@@ -65,7 +70,16 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
             page.fill('input[type=password]','demo')
             page.click('#login button')
             page.get_by_text('보고 1',exact=True).click()
+            page.get_by_label('보고서 검색').fill('없는 검색어')
+            assert page.locator('.reportList summary').count()==0
+            page.get_by_text('초기화',exact=True).click()
             page.locator('.reportList summary').click()
+            if w==834:
+                page.locator('.reading h2').wait_for()
+                page.set_viewport_size({'width':650,'height':844})
+                page.locator('.reportList details[open] pre').wait_for()
+                page.set_viewport_size({'width':834,'height':844})
+                page.locator('.reading h2').wait_for()
             page.get_by_text('새 배정 일시 정지',exact=True).wait_for()
             with page.expect_download() as saved:page.get_by_text('텍스트 저장').click()
             assert '보고 예제' in saved.value.path().read_text()

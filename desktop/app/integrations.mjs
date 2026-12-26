@@ -49,6 +49,17 @@ export async function reference({source,link,token},send=fetch){
     ...files.map(f=>f.status+' '+f.filename+' +'+f.additions+' -'+f.deletions))
   }
   text=[...info,item.body||''].join('\n')
+ }else if(source==='github'&&u.host==='github.com'&&/^\/[\w-]+\/[\w.-]+\/(actions|releases)\/?$/.test(u.pathname)){
+  const [,owner,repo,kind]=u.pathname.split('/')
+  check(!['.','..'].includes(repo)&&!u.search&&!u.hash,'목록 기본 주소를 사용하세요.')
+  const api='https://api.github.com/repos/'+owner+'/'+repo+'/'
+  const runs=kind==='actions'
+  const data=await request(api+(runs?'actions/runs?per_page=10':'releases?per_page=5'),token,{},send)
+  const records=runs?data.workflow_runs:data
+  check(Array.isArray(records)&&records.length,'조회할 실행 또는 배포 내역이 없습니다.')
+  text=[u.origin+u.pathname,...records.map(v=>runs?
+   [v.name,v.head_branch,v.head_sha,v.status,v.conclusion||'결과 대기',v.updated_at,v.html_url].join(' · '):
+   [v.tag_name,v.draft?'초안':v.prerelease?'사전 공개':'정식',v.published_at,v.html_url,String(v.body||'').slice(0,600)].join(' · '))].join('\n')
  }else if(source==='github'){
   const [,owner,repo,kind,ref,...file]=u.pathname.split('/')
   check(u.host==='github.com'&&kind==='blob'&&file.length&&[owner,repo,ref].every(s=>s&&/^[\w.-]+$/.test(s)),'GitHub 파일 링크를 입력하세요. 브랜치명에 /가 있으면 커밋 링크를 사용하세요.')

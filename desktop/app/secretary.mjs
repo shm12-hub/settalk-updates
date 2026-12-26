@@ -140,7 +140,10 @@ function schedule(jobs,people,usage){
    if(done(t)||busy(t)||t.problem)continue
    if(t.retryAt>now){t.wait='연결 복구 대기';continue}
    if(usage.limit&&usage.used>=usage.limit){t.wait='하루 배정 한도 도달 · 자정 이후 재개';continue}
-   if(j.research&&!j.evidence){t.wait='최신 자료 조사 중';continue}
+   if(j.research&&!j.evidence){
+    t.wait=j.readAfter>now?'자료 재시도 '+j.readAttempts+'/3 · '+new Date(j.readAfter).toLocaleTimeString('ko-KR')+' 예정':'최신 자료 조사 중'
+    continue
+   }
    const space=people[t.space]
    if(t.deps.some(i=>!done(j.tasks[i]))){t.wait='선행 결과 대기';continue}
    if(space.off){t.wait='출근 대기';continue}
@@ -397,7 +400,14 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
   const now=new Date(Date.now())
   const day=[now.getFullYear(),now.getMonth()+1,now.getDate()].join('-')
   const current=JSON.parse(read('daily')||'{}')
-  return current.day===day?current:{day,limit:current.limit||0,caps:current.caps||[],used:0,rows:[]}
+  if(current.day===day)return current
+  const history=current.history||[]
+  if(current.day)history.push({day:current.day,used:current.used,limit:current.limit})
+  const cutoff=new Date(now.getFullYear(),now.getMonth(),now.getDate()-29)
+  return {day,limit:current.limit||0,caps:current.caps||[],used:0,rows:[],history:history.filter(x=>{
+   const [y,m,d]=x.day.split('-').map(Number)
+   return new Date(y,m-1,d)>=cutoff&&x.day!==day
+  }).slice(-29)}
  }
  const assign=(jobs,people)=>{
   for(const j of jobs)if(j.harness===undefined)Object.assign(j,policy())
@@ -430,9 +440,16 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
    tx(jobs=>{
     const j=jobs.find(x=>x.id===candidate.id)
     if(!j||!active(j)||j.evidence)return
+    if(!result&&j.research.retry&&(j.readAttempts||0)<3){
+     j.readAfter=Date.now()+[1,5,15][j.readAttempts||0]*60000
+     j.readAttempts=(j.readAttempts||0)+1
+     assign(jobs,team())
+     return
+    }
+    delete j.readAfter
     if(!result){block(j.tasks[0],'최신 자료 수집 실패 · 브라우저, 네트워크 및 대상 확인 후 재시도');main.health?.record('source');return}
     const raw=JSON.parse(result)
-    j.evidence={at:raw.at,urls:raw.rows.map(r=>r.url),missing:raw.missing}
+    j.evidence={at:raw.at,urls:raw.rows.map(r=>r.url),titles:raw.rows.map(r=>r.title||""),missing:raw.missing,truncated:!!raw.truncated}
     if(result.length+(j.reference?.length||0)>16000){delete j.evidence;block(j.tasks[0],'참고 자료가 너무 깁니다. 저장한 자료의 분량을 줄여 주세요.');return}
     j.reference=[result,j.reference].filter(Boolean).join('\n')
     assign(jobs,team())

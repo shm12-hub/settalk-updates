@@ -89,13 +89,43 @@ function openProjectDesk(seed=''){
   if(j.notes)panel(info,'직원별 검토 의견',j.notes.join('\n\n'))
   if(j.summary)put(info,'p',j.summary)
   if(j.report)put(info,'pre',j.report)
+  let feedback
+  if(j.after&&['승인 대기','반영 완료'].includes(j.status)){
+   const check=put(info,'button','원본 충돌 확인','option'),note=put(info,'p')
+   note.setAttribute('role','status')
+   check.onclick=async()=>{
+    check.disabled=true
+    try{
+     const {conflicts,count}=await api({op:'conflicts',id:j.id})
+     note.textContent=conflicts.length?'외부 변경 또는 읽기 실패 · '+conflicts.join(', '):count+'개 파일 일치 · 실제 반영 시 다시 검사합니다.'
+    }catch(e){note.textContent=e.message}finally{check.disabled=false}
+   }
+  }
   if(j.after)for(const n of j.edit){
    if(j.before[n]===j.after[n])continue
-   const a=j.before[n]?.split('\n')||[],b=j.after[n]?.split('\n')||[]
-   let i=0,k=0
-   while(i<a.length&&i<b.length&&a[i]===b[i])i++
-   while(k<a.length-i&&k<b.length-i&&a[a.length-1-k]===b[b.length-1-k])k++
-   panel(info,n+' · '+(j.before[n]===null?'신규':(i+1)+'행부터 변경'),[...a.slice(i,a.length-k).map(x=>'- '+x),...b.slice(i,b.length-k).map(x=>'+ '+x)].join('\n'))
+   const diff=reviewLines(j.before[n],j.after[n])
+   const section=put(info,'details'),title=put(section,'summary',n+' · '+(j.before[n]===null?'신규 · ':'')+'+'+diff.added+' / −'+diff.removed)
+   if(diff.coarse)put(section,'small','큰 변경은 첫 줄부터 마지막 변경 줄까지 묶어 표시합니다.')
+   section.ontoggle=()=>{
+    if(!section.open||section.querySelector('pre'))return
+    const block=put(section,'pre')
+    for(const line of diff.lines){
+     const part=put(block,'span',line.text+'\n')
+     part.style.background=line.sign==='+'?'#dcf9e9':line.sign==='-'?'#ffe2df':'transparent'
+    }
+    if(feedback){
+     const number=put(section,'input')
+     number.type='number';number.min=1;number.max=diff.size;number.value=diff.first
+     number.setAttribute('aria-label','수정안 줄 번호')
+     put(section,'button','이 줄을 수정 요청에 추가','option').onclick=()=>{
+      if(!number.value||!number.reportValidity())return
+      const tag=n+' '+number.value+'행 · '
+      if(feedback.value.length+tag.length+1>feedback.maxLength)return report(Error('추가 의견의 길이를 줄여 주세요.'))
+      feedback.value+=(feedback.value?'\n':'')+tag
+      feedback.parentNode.open=true;feedback.focus()
+     }
+    }
+   }
   }
   const manual=!!j.manual?.length||!!j.report?.includes('자동 검사 미지원')
   if(manual&&j.status==='승인 대기')put(info,'strong','검증 미완료 · 미검사 파일을 직접 확인한 뒤 반영하세요.').style.color='#b44218'
@@ -183,4 +213,29 @@ function openProjectDesk(seed=''){
   }catch(e){report(e)}finally{this.disabled=false}
  }
  refresh().catch(report)
+}
+
+// Bound matrix memory for generated or heavily rearranged files.
+function reviewLines(before,after){
+ const a=before===null?[]:before.split('\n'),b=after.split('\n')
+ let i=0,j=0,m=a.length,n=b.length,added=0,removed=0
+ while(i<m&&i<n&&a[i]===b[i])i++
+ j=i
+ while(m>i&&n>j&&a[m-1]===b[n-1]){m--;n--}
+ const first=Math.min(j+1,b.length),width=n-j+1,base=i,lines=[]
+ const coarse=(m-i+1)*width>1500000
+ const matrix=coarse?null:new Uint32Array((m-i+1)*width)
+ const pos=(x,y)=>(x-base)*width+y-base
+ if(matrix)for(let x=m-1;x>=i;x--)for(let y=n-1;y>=j;y--){
+  matrix[pos(x,y)]=a[x]===b[y]?matrix[pos(x+1,y+1)]+1:Math.max(matrix[pos(x+1,y)],matrix[pos(x,y+1)])
+ }
+ while(i<m||j<n){
+  if(!coarse&&i<m&&j<n&&a[i]===b[j]){i++;j++;continue}
+  if(i<m&&(coarse||j===n||matrix[pos(i+1,j)]>=matrix[pos(i,j+1)])){
+   removed++;lines.push({sign:'-',text:'− '+(i+1)+' │ '+a[i++]})
+  }else{
+   added++;lines.push({sign:'+',text:'+ '+(j+1)+' │ '+b[j++]})
+  }
+ }
+ return {added,removed,lines,first,size:b.length,coarse}
 }

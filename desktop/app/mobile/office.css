@@ -37,3 +37,18 @@ nav button:nth-child(4){order:-2}nav button:nth-child(5){order:-1}
 .officePicker{width:100%;margin:10px 0;font-weight:650;color:#164991}.reportList button{margin:4px 8px 4px 0}.roomTitle b{flex:1;overflow-wrap:anywhere}.roomTitle button{flex-shrink:0}
 .officePicker,.roomTitle,.messages{grid-column:1/-1}.roomTitle button{font-size:14px;padding:10px}.officePicker~.messages{height:clamp(190px,calc(100dvh - 390px),780px)}
 .projectOptions{grid-column:1/-1;padding:8px 14px;background:#fff;border-top:1px solid #e6ebf1}.projectOptions summary{font-size:14px;color:#245b9c}.projectOptions textarea{min-height:80px}
+.reportBar button{min-height:44px}
+.reportList summary{cursor:pointer}
+@media(min-width:760px){
+ #view:has(.reading){grid-template-columns:minmax(265px,36%) minmax(0,1fr);grid-template-rows:auto 1fr}
+ #view:has(.reading)>.card:first-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center}
+ #view:has(.reading)>.card:first-child>*{margin:0}
+ .reportList{display:grid;gap:10px;max-height:60dvh;overflow:auto}
+ .reportList details[open]{background:#eaf3ff;border-color:#397ccc}
+ .reportList [open] summary{border:none;margin:0;padding:0}
+ .reportList summary:after{content:'열기 →'}
+ .reportList [open] summary:after{content:'읽는 중'}
+ .reading{min-width:0;max-height:60dvh;overflow:auto;padding:22px;border-radius:18px;background:white;overflow-wrap:anywhere}
+ .reading pre{white-space:pre-wrap;font:inherit;line-height:1.75}
+ .reading button{min-height:44px;margin:4px}
+}

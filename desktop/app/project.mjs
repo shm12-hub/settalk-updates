@@ -345,6 +345,14 @@ export function controller(home,roster,ask=pc.projectAsk){
    return {job}
   }
   check(job&&job.id===d.id,'현재 업무를 다시 확인하세요.')
+  if(d.op==='conflicts'){
+   check(['승인 대기','반영 완료'].includes(job.status)&&job.after,'변경 검토 단계에서 확인하세요.')
+   const expected=job.status==='승인 대기'?job.before:job.after
+   const conflicts=Object.keys(expected).filter(n=>{
+    try{return read(job.root,n)!==expected[n]}catch{return true}
+   })
+   return {conflicts,count:Object.keys(expected).length}
+  }
   if(d.op==='patch'){
    check(['승인 대기','반영 완료'].includes(job.status)&&job.after,'검토 가능한 변경이 없습니다.')
    return {patch:patchFor(job)}

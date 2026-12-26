@@ -208,6 +208,8 @@ function chatRooms(staff,room,talk){
 }
 tabs.forEach((b,i)=>b.onclick=()=>navigate(i))
 const filters={office:'',kind:'',query:'',urgent:false,opened:new Set()}
+const reportWidth=globalThis.matchMedia?.('(min-width:760px)')
+if(reportWidth)reportWidth.onchange=()=>{if(tab===4&&view.querySelector('.reportList'))paint()}
 function showInbox(inbox){
  const panel=card('업무 보고')
  if(!inbox){
@@ -219,6 +221,10 @@ function showInbox(inbox){
  list.sort((a,b)=>Number(b.urgent)-Number(a.urgent)||b.at-a.at)
  const controls=el(panel,'div','','reportFilters')
  const results=el(view,'div','','reportList')
+ const wide=reportWidth
+ const reading=el(view,'div','','reading')
+ const hint='왼쪽에서 읽을 보고서를 선택하세요.'
+ reading.hidden=!wide?.matches
  function select(key,label,options){
   const field=el(controls,'select')
   field.setAttribute('aria-label',label)
@@ -236,10 +242,19 @@ function showInbox(inbox){
  search.value=filters.query
  search.oninput=()=>{filters.query=search.value;render()}
  const bar=el(panel,'div','','reportBar')
- const urgent=el(bar,'button'),count=el(bar,'small')
+ const urgent=el(bar,'button'),reset=el(bar,'button','초기화'),count=el(bar,'small')
+ reset.onclick=()=>{
+  filters.query=filters.kind=filters.office=search.value=''
+  filters.urgent=false
+  for(const f of controls.querySelectorAll('select'))f.value=''
+  render()
+ }
  urgent.onclick=()=>{filters.urgent=!filters.urgent;render()}
  function render(){
   results.replaceChildren()
+  reset.hidden=!(filters.query||filters.kind||filters.office||filters.urgent)
+  reading.textContent=hint
+  if(wide?.matches&&filters.opened.size>1)filters.opened=new Set([...filters.opened].slice(-1))
   const q=filters.query.trim().toLowerCase()
   const matches=list.filter(r=>(!filters.office||filters.office===r.office)&&(!filters.kind||filters.kind===r.kind)&&
    (!q||[r.title,r.author,r.status,r.via,...r.parts.flat()].join(' ').toLowerCase().includes(q)))
@@ -258,7 +273,22 @@ function showInbox(inbox){
    el(title,'small',[r.author,r.at&&date(r.at)].filter(Boolean).join(' · '))
    const content=el(entry,'div')
    function expand(){
-    if(!entry.open){filters.opened.delete(key);return}
+    if(!entry.open){
+     filters.opened.delete(key)
+     if(wide?.matches&&reading.contains(content))reading.textContent=hint
+     return
+    }
+    if(wide?.matches){
+     if(reading.contains(content))return
+     for(const item of results.querySelectorAll('details[open]'))if(item!==entry)item.open=false
+     filters.opened.clear()
+     reading.dataset.report=key
+     reading.replaceChildren()
+     el(reading,'small',r.label+' · '+r.kind+' · '+(r.author||''))
+     el(reading,'h2',r.title)
+     reading.append(content)
+     reading.scrollTop=0
+    }
     filters.opened.add(key)
     if(content.childElementCount)return
     if(r.via)el(content,'small',r.via+' 접수 → 사장실 전달')
@@ -428,7 +458,11 @@ async function refresh(){
     const search=view.querySelector('input[type=search]')
     const focus=search&&document.activeElement===search
     const start=search?.selectionStart,end=search?.selectionEnd
+    const old=view.querySelector('.reading'),listOffset=view.querySelector('.reportList')?.scrollTop
     paint()
+    const nextReading=view.querySelector('.reading'),nextList=view.querySelector('.reportList')
+    if(nextList&&listOffset)nextList.scrollTop=listOffset
+    if(old?.dataset?.report&&old.dataset.report===nextReading?.dataset?.report)nextReading.scrollTop=old.scrollTop
     if(focus){
      const next=view.querySelector('input[type=search]')
      next?.focus({preventScroll:true});next?.setSelectionRange(start,end)

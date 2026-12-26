@@ -24,7 +24,7 @@ async function openMaintenance(){
  #maint .mtFiles label{padding:5px}#maint .mtFiles [hidden],#maint [hidden]{display:none!important}
  #maint output{color:#ab3d16}
  </style>
- <article class="mtStatus"><strong>개발 사무실 · GitHub</strong><small>원본 확인 중…</small></article>
+ <article class="mtStatus"><strong>개발 사무실 · GitHub</strong><small>원본 확인 중…</small><button id="mtCheck" class="option">실행 환경 점검</button><div id="mtReadiness" role="status"></div></article>
  <div id="mtJob" aria-live="polite"></div>
  <article><h3>오류 진단</h3><div id="mtIssues"></div><small>최근 24시간 중 현재 버전에서 발생한 오류만 배정합니다. 이전 버전과 기록 시점이 불명확한 오류는 비교용입니다. 오류는 원인 확인이 필요한 단서입니다.</small></article>
  <article><h3>담당자</h3><div class="mtRow"><label>제작<select id="mtWriter"></select></label><label>독립 검토<select id="mtReviewer"></select></label></div>
@@ -135,6 +135,20 @@ async function openMaintenance(){
  }
  const members=()=>({writer:$('mtWriter').value,reviewer:$('mtReviewer').value,suite:$('mtSuite').checked,reserve:$('mtReserve').checked,consent:true})
  $('mtSearch').oninput=e=>{for(const label of files.children)label.hidden=!label.textContent.toLowerCase().includes(e.target.value.toLowerCase())}
+ const checkButton=$('mtCheck'),result=$('mtReadiness')
+ let generation=0
+ box.addEventListener('change',()=>{generation++;result.replaceChildren()})
+ checkButton.onclick=async()=>{
+  const id=++generation
+  checkButton.disabled=true;result.textContent='로컬 환경 확인 중…'
+  try{
+   const {checks}=await localAction('maintenance',{op:'readiness',...members()})
+   if(id!==generation)return
+   result.replaceChildren()
+   for(const v of checks)put(result,'p',v.label+' · '+(v.ok?'준비됨':v.help))
+   put(result,'small','GitHub 접속 권한은 실제 작업 시 확인합니다.')
+  }catch(e){result.textContent=e.message}finally{checkButton.disabled=false}
+ }
  $('mtRefresh').onclick=()=>load({op:'view'},true).catch(err)
  auto.onclick=()=>{
   if(settings&&(settings.auto||confirm(($('mtReserve').checked?'매 작업마다 공개 GitHub 브랜치를 생성합니다. ':'')+'반복 오류의 관련 소스를 선택한 AI 직원에게 자동으로 전송하고 수정·검토할까요? 구독 사용량이 발생합니다.')))send({op:'auto',enabled:!settings.auto,...members()})
