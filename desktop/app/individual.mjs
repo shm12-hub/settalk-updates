@@ -44,7 +44,7 @@ export function individualDesk({read,write,step,clean,account}){
    if(review)requireValue(office.staff.some(a=>cli(a)&&a.model&&a.id!==owner.id&&a.id!==planner.id),'작성자와 계획자를 제외한 별도 PC 검토 직원이 필요해요.')
    const row={...r,scope:d.scope,owner:d.owner,name:owner.name,planner:d.planner,model:d.model,minutes:d.minutes,
     approval:d.approval===true,review,continuous,post,accountId:post?d.accountId:'',images:post?imageList(d.images):[],
-    previous:r?.goal===d.goal?r.previous:'',reference:d.scope===1&&d.reference?.trim()?clean(d.reference,8000):'',
+    previous:r?.goal===d.goal?r.previous:'',reference:d.reference?.trim()?clean(d.reference,8000):'',
     goal:clean(d.goal,1000),criteria:d.criteria?.trim()?clean(d.criteria,400):'',peers:d.peers===true,
     enabled:d.enabled===true,delays:0,issue:'',revision:randomUUID(),next:d.enabled===true?now+(continuous?0:d.minutes*60000):0}
    if(r)Object.assign(r,row)

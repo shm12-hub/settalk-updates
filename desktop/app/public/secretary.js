@@ -323,13 +323,13 @@ const secretaryUI=(()=>{
   const content=el(panel,'div')
   let loading=false,draft=()=>null,commit=()=>{}
   async function load(op='memory-view',fields={}){
-   if((op==='memory-remove'||op==='memory-view')&&draft()&&!confirm('저장하지 않은 기억 설정을 버리고 계속할까요?'))return
+   if((op==='memory-pin'||op==='memory-remove'||op==='memory-view'||op==='memory-clear')&&draft()&&!confirm('저장하지 않은 기억 설정을 버리고 계속할까요?'))return
    if(loading)return
    loading=true;content.inert=true
    try{
     const m=await localAction('secretary',{op,owner:a.id,...fields})
     content.replaceChildren()
-    el(content,'p','비서실에서 확정한 업무와 독립 검토를 통과한 개별 결과를 이 PC에 최대 20건 보관해요. 관련 경험 최대 3건을 계획·작성·수정에 참고해요. 독립 검토와 게시 작업에는 쓰지 않아요.')
+    el(content,'p','비서실에서 확정한 업무와 독립 검토를 통과한 개별 결과를 이 PC에 최대 50건 보관해요. 고정한 경험은 관련된 업무에서 우선 참고해요. 관련 경험 최대 3건을 계획·작성·수정에 참고해요. 독립 검토와 게시 작업에는 쓰지 않아요.')
     const label=el(content,'label'),enabled=el(label,'input')
     enabled.type='checkbox';enabled.checked=m.enabled;enabled.style.width='auto';label.append(' 경험 저장 및 활용')
     const note=el(content,'textarea');note.value=m.note;note.placeholder='직원이 기억할 선호나 작업 방법';note.maxLength=800;note.rows=3
@@ -340,9 +340,14 @@ const secretaryUI=(()=>{
     button(content,'기억 설정 저장',()=>load('memory-edit',{...rev,note:note.value,enabled:enabled.checked}),'option')
     button(content,'기억 다시 읽기',()=>load(),'option')
     if(op!=='memory-view')el(content,'small','기억 변경을 저장했어요.')
+    const query=el(content,'input');query.type='search';query.placeholder='목표, 결과, 검토 내용 검색'
+    const matches=[]
+    query.oninput=()=>{for(const [row,text] of matches)row.hidden=!text.includes(query.value.trim().toLowerCase())}
     for(const x of m.entries){
-     const row=el(content,'details');el(row,'summary',new Date(x.at).toLocaleDateString('ko-KR')+' · '+x.goal.slice(0,55))
+     const row=el(content,'details');el(row,'summary',(x.pinned?'📌 ':'')+new Date(x.at).toLocaleDateString('ko-KR')+' · '+x.goal.slice(0,55))
      el(row,'p',x.result);if(x.lesson)el(row,'p','검토 · '+x.lesson)
+     matches.push([row,[x.goal,x.result,x.lesson].join(' ').toLowerCase()])
+     button(row,x.pinned?'고정 해제':'경험 고정',()=>load('memory-pin',{...rev,key:x.key}))
      button(row,'이 경험 삭제',()=>load('memory-remove',{...rev,key:x.key}))
     }
     button(content,'기억 전체 비우기',()=>{if(confirm('저장한 메모와 경험을 삭제할까요? 기존 업무 기록은 유지됩니다.'))load('memory-clear',rev)})
@@ -403,12 +408,14 @@ const secretaryUI=(()=>{
    el(box,'small','상시 모드는 주기와 총 실행 횟수 제한 없이 반복해요. 검토에 별도 PC 직원이 필요해요. 오류나 반려 3회 후에는 확인을 기다려요. PC와 셋톡을 켜 두세요.')
    let account=data.instagram,post,images,reference
    const linkBox=el(box,'details','','integration');linkBox.hidden=isManagedDevice
-   if(scope===1){
-    el(linkBox,'summary','개발 자료 · GitHub / Google Drive')
-    const source=choice(linkBox,[['github','GitHub'],['drive','Google Drive']],'github','자료 출처')
+   {
+    el(linkBox,'summary','참고 자료 · 공식 기사 / GitHub / Google Drive')
+    const source=choice(linkBox,[['github','GitHub'],['drive','Google Drive'],['article','공식 기사']],scope===1?'github':'article','자료 출처')
     const link=el(linkBox,'input');link.type='url';link.placeholder='파일 공유 링크'
     const token=el(linkBox,'input');token.type='password';token.autocomplete='off';token.placeholder='읽기 토큰 · 공개 GitHub는 생략'
-    el(linkBox,'small','GitHub 파일 또는 Drive 문서·슬라이드·시트 첫 탭·텍스트를 가져와요. 토큰은 저장하지 않아요. 아래 내용은 설정 저장 후 AI에 전달되니 민감한 부분을 지우세요.')
+    source.onchange=()=>{token.value='';token.hidden=source.value==='article';link.placeholder=token.hidden?'삼성·Apple 한국 뉴스룸 또는 Windows 블로그 기사 주소':source.value==='github'?'파일, 이슈 또는 PR 주소':'파일 공유 링크'}
+    source.onchange()
+    el(linkBox,'small','공식 기사, GitHub 파일·이슈·PR 변경 목록 또는 Drive 문서·슬라이드·시트 첫 탭·텍스트를 가져와요. 토큰은 저장하지 않아요. 아래 내용은 설정 저장 후 AI에 전달되니 민감한 부분을 지우세요.')
     const note=el(linkBox,'small')
     const loadFile=button(linkBox,'미리보기 가져오기',async()=>{
      loadFile.disabled=true;note.textContent='자료 확인 중…'
@@ -420,7 +427,9 @@ const secretaryUI=(()=>{
     },'option')
     reference=el(linkBox,'textarea');reference.maxLength=8000;reference.rows=7;reference.value=r?.reference||'';reference.placeholder='업무에 포함할 자료'
     if(reference.value)linkBox.open=true
-   }else{
+   }
+   if(scope!==1){
+    const linkBox=el(box,'details','','integration');linkBox.hidden=isManagedDevice
     el(linkBox,'summary','Instagram · 사진 자동 게시')
     const note=el(linkBox,'strong')
     const token=el(linkBox,'input');token.type='password';token.autocomplete='off';token.placeholder='Instagram Login 액세스 토큰'
@@ -520,6 +529,23 @@ const secretaryUI=(()=>{
  function list(){
   show('업무 현황','<div id="deskList"></div>')
   const box=$('deskList')
+  const u=current.usage
+  if(u){
+   const panel=el(box,'details')
+   el(panel,'summary','오늘 비서실 배정 '+u.used+'회 · '+(u.limit?'한도 '+u.limit+'회':'한도 없음'))
+   el(panel,'p','개별 자동화 포함 · PC 자정에 초기화합니다. 재배정도 포함하며 실제 결제액이나 구독 잔량과 다릅니다. 일반 채팅, 코드 작업, 자체 유지보수는 제외됩니다.')
+   for(const r of u.rows)el(panel,'p',current.people[r.space].name+' · '+r.name+' · '+r.model+' · '+r.count+'회')
+   if(!isManagedDevice){
+    const input=el(panel,'input');input.type='number';input.min=0;input.max=10000;input.value=u.limit;input.setAttribute('aria-label','하루 배정 한도')
+    el(panel,'small','0은 제한 없음 · 한도에 도달하면 새 배정만 대기합니다.')
+    const note=el(panel,'p')
+    button(panel,'한도 저장',async()=>{
+     if(!input.value||!input.checkValidity()){note.textContent='0~10,000 정수를 입력하세요.';return}
+     try{current=await localAction('secretary',{op:'daily-limit',limit:Number(input.value),previous:u.limit});list()}
+     catch(e){note.textContent=e.message}
+    },'option')
+   }
+  }
   const search=el(box,'input');search.type='search';search.placeholder='업무, 담당자, 사무실 검색'
   const bar=el(box,'div','','jobFilters'),rows=el(box,'div')
   const filters=['전체','확인 필요','결재 대기','진행 중','종료']
@@ -580,6 +606,16 @@ const secretaryUI=(()=>{
   const next=j.tasks.find(t=>t.problem||t.wait)
   el(card,'p',j.closed==='취소'?'새 호출을 중단했어요. 전달된 요청은 끝날 수 있어요.':finished===j.tasks.length?'결과 '+finished+'건 준비됨 · '+(j.review?'검토 완료':'검토 생략'):finished+'/'+j.tasks.length+' 완료'+(next?' · '+(next.problem||next.wait):''))
   if(isDesktopPC&&j.analysis&&['결과 확인','확정'].includes(j.status)&&j.spaces[0]===Number(devMode))button(card,'후속 업무 배정',()=>coordinate(j),'primary full')
+  if(finished&&isDesktopPC)button(card,'완료 결과 저장 · '+finished+'건',()=>{
+   const parts=[j.goal,j.status,new Date(j.at).toLocaleString('ko-KR')]
+   j.tasks.forEach((t,i)=>{
+    if(t.phase===5)parts.push([(i+1)+'. '+t.goal,t.result,t.review&&'검토 의견 · '+t.review].filter(Boolean).join('\n'))
+   })
+   const link=document.createElement('a')
+   link.href=URL.createObjectURL(new Blob(['\uFEFF',parts.join('\n\n')],{type:'text/plain;charset=utf-8'}))
+   link.download='SetTalk-results-'+j.at+'.txt'
+   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  },'option')
   if(j.parent)el(card,'small','비서실장 분석에서 배정된 업무')
   const linked=j.analysis&&current.jobs.filter(x=>!x.closed&&x.parent===j.id)
   if(linked?.length)el(card,'small','후속 업무 '+linked.length+'건 진행 중 · 원본을 수정하거나 중지하려면 후속 업무를 먼저 확정하거나 중지하세요.')

@@ -2,6 +2,15 @@ import {client,login} from './net.mjs'
 const $=id=>document.getElementById(id),view=$('view'),form=$('ask'),who=form.querySelector('select'),msg=form.querySelector('textarea')
 let api,tab=0,busy=false,timer,commands=[],cache={},stamps={},signature='',notice
 function say(t){clearTimeout(notice);$('note').textContent=t;notice=setTimeout(()=>$('note').textContent='',6000)}
+let alerts=null
+function alertInbox(inbox){
+ const pending=new Set((inbox?.offices||[]).flatMap(o=>o.rows.filter(r=>r.urgent).map(r=>JSON.stringify([o.id,r.key,r.version||r.at,r.status]))))
+ const count=pending.size
+ if(tabs[4])tabs[4].textContent=count?'보고 '+count:'업무 보고'
+ document.title=(count?'('+count+') ':'')+'셋톡 · 내 사무실'
+ if(alerts&&[...pending].some(id=>!alerts.has(id)))say('확인할 업무가 도착했어요. 업무 보고에서 확인하세요.')
+ alerts=pending
+}
 let owner,signingIn=false,leaving=false
 let images
 function clearImages(){
@@ -27,6 +36,7 @@ $('login').onsubmit=async e=>{
 $('exit').onclick=async()=>{
  if(leaving||!api)return
  leaving=true
+ alerts=null;alertInbox(null)
  clearImages()
  clearTimeout(timer)
  $('main').hidden=$('exit').hidden=true
@@ -257,6 +267,18 @@ function showInbox(inbox){
      el(content,'strong',label)
      el(content,'pre',body)
     }
+    if(r.parts.length){
+     const report=[r.title,r.label+' · '+r.kind,r.author,r.status,r.at&&date(r.at),...r.parts.map(([label,body])=>label+'\n'+body)].filter(Boolean).join('\n\n')
+     el(content,'button','보고서 복사').onclick=async()=>{
+      try{await navigator.clipboard.writeText(report);say('보고서를 복사했어요.')}catch{say('복사 권한을 확인하세요.')}
+     }
+     el(content,'button','텍스트 저장').onclick=()=>{
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(new Blob(['\uFEFF',report],{type:'text/plain;charset=utf-8'}))
+      a.download='SetTalk-'+(r.at||Date.now())+'.txt'
+      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+     }
+    }
     if(r.version&&inbox.grant)review(content,r)
    }
    entry.ontoggle=()=>{if(entry.isConnected)expand()}
@@ -377,6 +399,8 @@ async function refresh(){
    for(const r of rows){cache[r.slot]=r.payload;stamps[r.slot]=r.stamp}
   }
   if(leaving)return
+  if(!meta.some(x=>x.slot==='work')&&cache.work){delete cache.work;delete stamps.work;changed.push({slot:'work'})}
+  alertInbox(cache.work?.inbox)
   const pulse=meta.find(x=>x.slot==='pulse')?.stamp
   $('status').textContent=!pulse?'노트북에서 동기화를 켜 주세요.':(Date.now()-Date.parse(pulse)>120000?'노트북 연결 대기':channel()?.staff?.off?'퇴근 중':'노트북 연결됨')+' · 마지막 동기화 '+date(pulse)
   const prev=who.value
@@ -406,6 +430,8 @@ async function refresh(){
  }catch(e){$('status').textContent='동기화 중단 · '+e.message;if(e.expired||[401,403].includes(e.status))$('exit').click()}
  finally{busy=false;if(!leaving)timer=setTimeout(refresh,document.hidden?90000:15000)}
 }
+globalThis.addEventListener?.('online',()=>{if(api&&!leaving)refresh()})
+globalThis.addEventListener?.('offline',()=>{if(api)$('status').textContent='인터넷 연결 끊김 · 마지막 동기화 자료입니다.'})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 // Discard pre-4.3.1 persistent credentials. Sessions live only in this page.
 try{localStorage.removeItem('settalkAuth')}catch{say('브라우저에서 이전 로그인 데이터를 삭제해 주세요.')}

@@ -32,7 +32,7 @@ async function openMaintenance(){
  <button id="mtRefresh">직원 · 진단 새로고침</button>
  <label><input id="mtReserve" type="checkbox">시작할 때 GitHub 개발 브랜치 자동 생성</label>
  <small>공개 브랜치에는 원본만 올립니다. 수정본은 승인 후 전송하며, 작업을 취소해도 만든 원격 브랜치는 남습니다.</small>
- <label><input id="mtSuite"  type="checkbox">Docker 격리 기능 테스트 6종 추가</label>
+ <label><input id="mtSuite"  type="checkbox">Docker 격리 기능 테스트 11종 추가</label>
  <small>기본 검사는 소스 문법, 모듈 경로, 화면 구조와 변경 범위입니다. 기능 테스트에는 Docker와 로컬 node:24-bookworm-slim 이미지가 필요합니다.</small>
  <details><summary>반복 오류 자동 배정</summary><p>같은 오류가 24시간 안에 3회 이상 감지되면 관련 소스와 오류 유형을 위 직원에게 전달합니다. 전체 하루 최대 1건, 한 건당 AI 호출 최대 6회입니다. GitHub 전송은 승인 전까지 대기합니다.</p></details>
  <button id="mtAuto"></button></article>

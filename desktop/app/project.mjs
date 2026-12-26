@@ -1,4 +1,6 @@
 import fs from 'node:fs'
+import {stripTypeScriptTypes} from 'node:module'
+import manifest from './package.json' with {type:'json'}
 import path from 'node:path'
 import os from 'node:os'
 import {execFile} from 'node:child_process'
@@ -69,6 +71,20 @@ function change(job,from,to){
   write(job.root,n,to[n]);done.push(n)
  }}catch(e){for(const n of done.reverse())if(read(job.root,n)===to[n])write(job.root,n,from[n]);throw e}
 }
+// Only resolve installed tools outside the selected project. Never run a shell or project scripts.
+function compiler(kind){
+ const win=process.platform==='win32'
+ const names=kind==='java'?['javac']:win?['python','python3']:['python3']
+ const dirs=(process.env.PATH||'').split(path.delimiter)
+ if(kind==='java'&&process.env.JAVA_HOME)dirs.unshift(path.join(process.env.JAVA_HOME,'bin'))
+ for(const dir of dirs){
+  if(!path.isAbsolute(dir)||/WindowsApps/i.test(dir))continue
+  for(const name of names){
+   const bin=path.join(dir,name+(win?'.exe':''))
+   try{fs.accessSync(bin,fs.constants.X_OK);if(fs.statSync(bin).isFile())return bin}catch{}
+  }
+ }
+}
 export async function validate(map,test){
  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-check-'))
  const lines=[]
@@ -76,14 +92,35 @@ export async function validate(map,test){
   for(const [n,t] of Object.entries(map))if(t!==null){
    const p=path.join(cwd,n);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,t)
   }
-  const run=async args=>{
-   const r=await exec(process.execPath,args,{cwd,env:{SystemRoot:process.env.SystemRoot,NO_COLOR:'1'},timeout:20000,killSignal:'SIGKILL',maxBuffer:128000,windowsHide:true})
+  const manual=[],java=[]
+  const run=async (args,bin=process.execPath)=>{
+   const r=await exec(bin,args,{cwd,env:{SystemRoot:process.env.SystemRoot,NO_COLOR:'1'},timeout:20000,killSignal:'SIGKILL',maxBuffer:128000,windowsHide:true})
    return r.stdout
   }
   for(const [n,t] of Object.entries(map))if(t!==null){
    if(/\.[cm]?js$/i.test(n)){await run(['--check',n]);lines.push(n+' 문법 통과')}
    else if(/\.json$/i.test(n)){JSON.parse(t);lines.push(n+' JSON 통과')}
-   else lines.push(n+' 자동 검사 미지원 · 직접 검토')
+   else if(/\.ts$/i.test(n)){
+    const js=stripTypeScriptTypes(t,{mode:'transform'})
+    const tmp=randomUUID()+'.mjs'
+    fs.writeFileSync(path.join(cwd,tmp),js,{flag:'wx'})
+    await run(['--check',tmp]);fs.unlinkSync(path.join(cwd,tmp))
+    lines.push(n+' TS 문법 통과 · 타입 미검사')
+   }else if(/\.py$/i.test(n)){
+    const py=compiler('python')
+    if(!py)manual.push(n+' (Python 3 필요)')
+    else{await run(['-I','-S','-B','-c','import sys; compile(open(sys.argv[1],"rb").read(),sys.argv[1],"exec")',n],py);lines.push(n+' Python 문법 통과')}
+   }else if(/\.java$/i.test(n))java.push(n)
+   else manual.push(n)
+  }
+  if(java.length){
+   const javac=compiler('java')
+   if(!javac)manual.push(...java.map(n=>n+' (JDK 필요)'))
+   else{
+    const out=fs.mkdtempSync(path.join(cwd,'classes-'))
+    await run(['-J-Xmx256m','-proc:none','-implicit:none','-encoding','UTF-8','-classpath',out,'-sourcepath',out,'-d',out,...java],javac)
+    lines.push('Java 컴파일 통과 · '+java.join(', '))
+   }
   }
   if(test){
    const tests=Object.keys(map).filter(n=>testName.test(n))
@@ -92,7 +129,8 @@ export async function validate(map,test){
    check(/^# pass [1-9]/m.test(result),'통과한 테스트가 없습니다.')
    lines.push(result.slice(-1600))
   }
-  return {pass:true,report:lines.join('\n')}
+  if(manual.length)lines.push('자동 검사 미완료 · 직접 확인 필요\n'+manual.join('\n'))
+  return {pass:!manual.length,manual,report:lines.join('\n')}
  }catch(e){return {pass:false,report:[...lines,String(e.stderr||e.stdout||e.message).replaceAll(cwd,'<작업폴더>').slice(-2400)].join('\n')}}
  finally{fs.rmSync(cwd,{recursive:true,force:true})}
 }
@@ -239,13 +277,14 @@ export function controller(home,roster,ask=pc.projectAsk){
      event('검증 · 임시 폴더')
      const v=await validate(j.after,j.test)
      active();j.report=v.report
-     if(!v.pass){reject(v.report);continue}
+     if(!v.pass&&!v.manual?.length){reject(v.report);continue}
+     j.manual=v.manual
      j.checked=true;save()
     }
     if(j.review&&pool.length&&!(await review()))continue
     active()
     verifySnapshot(j,j.before)
-    j.rounds.push({pass:true,reason:j.report})
+    j.rounds.push({pass:!j.manual?.length,manual:!!j.manual?.length,reason:j.report})
     j.status='승인 대기';event('검토 종료 · 원본 반영 전');return
    }
    throw Error('보완 한도에 도달했어요. 이전 검토 내역을 확인하세요.')
@@ -275,7 +314,7 @@ export function controller(home,roster,ask=pc.projectAsk){
   }
   if(d.op==='diagnose'){
    const people=await roster()
-   return {version:'4.6.1',node:process.version,platform:process.platform,connected:people.length,status:job?.status||'대기',events:(job?.events||[]).map(e=>e.split(' · ')[0]),reasons:(job?.events||[]).filter(e=>e.startsWith('응답 실패')).map(e=>e.split(' / ').at(-1)).filter(e=>/^(quota|model|timeout|auth|missing|network|empty|run)$/.test(e))}
+   return {version:manifest.version,node:process.version,platform:process.platform,connected:people.length,status:job?.status||'대기',events:(job?.events||[]).map(e=>e.split(' · ')[0]),reasons:(job?.events||[]).filter(e=>e.startsWith('응답 실패')).map(e=>e.split(' / ').at(-1)).filter(e=>/^(quota|model|timeout|auth|missing|network|empty|run)$/.test(e))}
   }
   if(d.op==='feed'){
    if(!job?.members)return null
@@ -329,6 +368,7 @@ export function controller(home,roster,ask=pc.projectAsk){
   if(d.op==='cancel'&&['실행 중','승인 대기'].includes(job.status)){job.status='취소';event('취소')}
   else if(d.op==='apply'&&job.status==='승인 대기'||d.op==='undo'&&job.status==='반영 완료'){
    const apply=d.op==='apply',prior=job.status
+   if(apply&&(job.manual?.length||job.report?.includes('자동 검사 미지원')))check(d.manualConfirmed===true,'자동 검사하지 못한 파일을 직접 확인하세요.')
    job.status=apply?'반영 중':'복구 중';save()
    try{change(job,apply?job.before:job.after,apply?job.after:job.before)}
    catch(e){job.status=prior;save();throw e}

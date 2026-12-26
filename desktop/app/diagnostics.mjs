@@ -19,7 +19,6 @@ export function diagnostics(home){
   const now=Date.now(),last=events.at(-1)
   if(last?.code===code&&now-last.at<60000){
    last.count++
-   if(last.count%10!==0)return
   }else events.push({code,at:now,count:1})
   if(events.length>80)events.shift()
   try{
@@ -27,6 +26,6 @@ export function diagnostics(home){
    fs.renameSync(file+'.tmp',file);saved=true
   }catch{saved=false}
  }
- return {record,view:()=>({saved,uptime:Math.floor(process.uptime()),rss:Math.round(process.memoryUsage().rss/1048576),
+ return {record,history:()=>events.map(({at,code,count})=>({name:labels[code],at,count})),view:()=>({saved,uptime:Math.floor(process.uptime()),rss:Math.round(process.memoryUsage().rss/1048576),
   events:events.slice(-15).reverse().map(({code,at,count})=>({name:labels[code],at,count}))})}
 }

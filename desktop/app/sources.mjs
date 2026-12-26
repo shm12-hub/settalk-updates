@@ -29,6 +29,15 @@ async function read(url,get){
  for await(const c of r.body){size+=c.length;if(size>2500000)throw Error('large');chunks.push(c)}
  return Buffer.concat(chunks).toString('utf8')
 }
+export async function article(url,get=fetch){
+ const site=publishers.find(([,base,rule])=>url.origin===new URL(base).origin&&rule.test(url.pathname))
+ if(!site||url.username||url.password||url.pathname.length>800)throw Error('삼성전자 뉴스룸, Windows 블로그, Apple 한국 뉴스룸 기사 주소를 확인하세요.')
+ const link=url.origin+url.pathname
+ const html=(await read(link,get)).replace(/<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
+ const rows=[...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map(x=>clean(x[1])).filter(x=>x.length>=20)
+ if(!rows.length)throw Error('기사 본문을 확인할 수 없어요.')
+ return [site[0],link,new Date().toISOString(),clean(html.match(/<title[^>]*>(.*?)<\/title>/is)?.[1]||''),...new Set(rows)].join('\n')
+}
 export async function collect(get=fetch){
  const groups=await Promise.all(publishers.map(async site=>{
   try{

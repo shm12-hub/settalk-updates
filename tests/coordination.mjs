@@ -49,11 +49,25 @@ try{
  assert.equal(cmd('memory-view',m(a.id)).entries.length,0)
  console.log('PASS chief analysis, linked delegation, duplicate rejection and independent review isolation')
  desk.close();desk=secretary(main,dev)
- const mem=cmd('memory-view',m(b.id))
+ let mem=cmd('memory-view',m(b.id))
+ mem=cmd('memory-pin',{...m(b.id),key:mem.entries[0].key,revision:mem.revision})
+ assert(mem.entries[0].pinned)
  assert.equal(mem.entries.length,1)
  assert.throws(()=>cmd('memory-clear',{...m(b.id),revision:0}))
  const rule=cmd('individual-save',{...m(b.id),revision:0,planner:b.id,model:'',goal:'개발 일정',minutes:15,enabled:false}).individual[0]
- const run=cmd('individual-run',rule).jobs[0],key=run.tasks[0].call.key
+ const usage=cmd('view').usage
+ assert(usage.used>0&&usage.rows.reduce((n,r)=>n+r.count,0)===usage.used)
+ cmd('daily-limit',{limit:usage.used,previous:0})
+ const run=cmd('individual-run',rule).jobs[0]
+ assert(!run.tasks[0].call&&run.tasks[0].wait.includes('한도'))
+ desk.close();desk=secretary(main,dev);desk.tick()
+ assert.equal(cmd('view').usage.limit,usage.used)
+ assert(!get(run.id).tasks[0].call)
+ assert.throws(()=>cmd('daily-limit',{limit:0,previous:0}))
+ cmd('daily-limit',{limit:0,previous:usage.used})
+ desk.tick()
+ const key=get(run.id).tasks[0].call.key
+ console.log('PASS budget wait, restart, concurrent edit, resume and memory pin')
  now+=91000;desk.tick()
  assert.equal(get(run.id).tasks[0].recoveries,1)
  desk.close();desk=secretary(main,dev)

@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process'
 import {setTimeout as sleep} from 'node:timers/promises'
 import path from 'node:path'
 import fs from 'node:fs'
+import {article} from './sources.mjs'
 import {guard} from './sensitive.mjs'
 
 const check=(v,m)=>{if(!v)throw Error(m)}
@@ -31,7 +32,24 @@ export async function reference({source,link,token},send=fetch){
  try{u=new URL(link)}catch{throw Error('파일 링크를 확인하세요.')}
  check(u.protocol==='https:'&&!u.username&&!u.password,'HTTPS 파일 링크가 필요해요.')
  let text
- if(source==='github'){
+ if(source==='article'){
+  check(!token,'공개 기사에 토큰을 사용할 수 없어요.')
+  text=await article(u,send)
+ }else if(source==='github'&&u.host==='github.com'&&/^\/[\w.-]+\/[\w.-]+\/(issues|pull)\/[1-9]\d*\/?$/.test(u.pathname)){
+  const [,owner,repo,kind,id]=u.pathname.split('/')
+  const api='https://api.github.com/repos/'+owner+'/'+repo+'/'+(kind==='pull'?'pulls':'issues')+'/'+id
+  const item=await request(api,token,{},send)
+  check(typeof item.title==='string','이슈나 PR을 확인하세요.')
+  const info=[u.origin+u.pathname,item.title,item.state]
+  if(kind==='pull'){
+   const files=await request(api+'/files?per_page=100',token,{},send)
+   check(Array.isArray(files),'변경 파일을 확인하세요.')
+   info.push('기준 '+item.base.ref+' ← '+item.head.ref+' · '+item.head.sha,
+    '변경 파일 '+files.length+' / '+item.changed_files+'건 (최대 100건)',
+    ...files.map(f=>f.status+' '+f.filename+' +'+f.additions+' -'+f.deletions))
+  }
+  text=[...info,item.body||''].join('\n')
+ }else if(source==='github'){
   const [,owner,repo,kind,ref,...file]=u.pathname.split('/')
   check(u.host==='github.com'&&kind==='blob'&&file.length&&[owner,repo,ref].every(s=>s&&/^[\w.-]+$/.test(s)),'GitHub 파일 링크를 입력하세요. 브랜치명에 /가 있으면 커밋 링크를 사용하세요.')
   const name=file.map(p=>encodeURIComponent(decodeURIComponent(p))).join('/')

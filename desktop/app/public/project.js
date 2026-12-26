@@ -27,7 +27,7 @@ function openProjectDesk(seed=''){
  <label>업무당 AI 호출 한도<select id="callLimit"><option value="6">6회</option><option value="12" selected>12회</option><option value="18">18회</option></select></label>
  <label><input type="checkbox" id="allowAlternate">응답 실패 시 선택한 다른 직원에게 한 번 재배정</label>
  <label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
- <p>기본 검사는 JS 문법과 JSON 형식입니다. 테스트에는 선택한 파일만 쓰며 외부 패키지는 설치하지 않습니다. 테스트는 이 PC에서 실행되며 완전히 격리되지 않습니다.</p>
+ <p>JS·TS 문법과 JSON 형식을 확인합니다. Python 3과 JDK가 설치되면 Python 문법과 Java 컴파일도 검사합니다. 외부 의존성은 포함되지 않습니다. 테스트에는 선택한 파일만 쓰며 외부 패키지는 설치하지 않습니다. 테스트는 이 PC에서 실행되며 완전히 격리되지 않습니다.</p>
  <button class="primary full" id="launchCode">전송 범위 확인 후 시작</button></details><button class="option" id="getDiagnostics">프로젝트 진단 저장</button></section>`)
  const desk=$('desk'),out=desk.querySelector('output'),info=$('runInfo'),form=$('newWork'),lead=$('codeLead')
  if(typeof seed==='string'&&seed){
@@ -83,7 +83,7 @@ function openProjectDesk(seed=''){
    if(j.writerName)put(info,'p','통합 담당 · '+j.writerName)
    for(const r of j.reviews)put(info,'pre',r.by+(r.model?' · '+r.model:'')+' · '+(r.pass?'검토 통과':'보완 요청')+'\n'+r.reason)
    if(j.status==='실패'&&(j.calls>=j.limit||j.rounds.length>=j.maxRounds))put(info,'p','보완 또는 호출 한도에 도달했습니다. 원본은 그대로 유지되며 새 작업으로 시작할 수 있습니다.')
-   if(j.rounds.length)panel(info,'검증 및 보완 내역',j.rounds.map((r,i)=>(i+1)+'차 · '+(r.pass?'완료':'보완')+'\n'+r.reason).join('\n'))
+   if(j.rounds.length)panel(info,'검증 및 보완 내역',j.rounds.map((r,i)=>(i+1)+'차 · '+(r.manual?'직접 확인':r.pass?'완료':'보완')+'\n'+r.reason).join('\n'))
    panel(info,'전체 실행 기록',j.events.join('\n'))
   }else put(info,'pre',[...j.events,...(j.plan||[])].join('\n'))
   if(j.notes)panel(info,'직원별 검토 의견',j.notes.join('\n\n'))
@@ -97,14 +97,16 @@ function openProjectDesk(seed=''){
    while(k<a.length-i&&k<b.length-i&&a[a.length-1-k]===b[b.length-1-k])k++
    panel(info,n+' · '+(j.before[n]===null?'신규':(i+1)+'행부터 변경'),[...a.slice(i,a.length-k).map(x=>'- '+x),...b.slice(i,b.length-k).map(x=>'+ '+x)].join('\n'))
   }
+  const manual=!!j.manual?.length||!!j.report?.includes('자동 검사 미지원')
+  if(manual&&j.status==='승인 대기')put(info,'strong','검증 미완료 · 미검사 파일을 직접 확인한 뒤 반영하세요.').style.color='#b44218'
   function action(label,op,q){
    put(info,'button',label,op==='apply'?'primary full':'option').onclick=async()=>{
     if(!confirm(q))return
-    try{clearTimeout(timer);await api({op,id:j.id,consent:true});await refresh()}catch(e){report(e)}
+    try{clearTimeout(timer);await api({op,id:j.id,consent:true,manualConfirmed:op==='apply'&&manual});await refresh()}catch(e){report(e)}
    }
   }
   if(['실패','중단됨'].includes(j.status)&&j.members&&j.calls<j.limit&&j.rounds.length<j.maxRounds)action('중단된 단계부터 재시도','retry','기존 요청과 선택 파일을 같은 직원에게 다시 전송할 수 있습니다. 남은 한도 내에서 계속할까요?')
-  if(j.status==='승인 대기')action('검토 완료 · 원본 반영','apply','변경 내용을 검토했나요? 선택한 원본 파일에 적용합니다.')
+  if(j.status==='승인 대기')action(manual?'직접 검증 후 반영':'검토 완료 · 원본 반영','apply',manual?'자동 검사가 끝나지 않았습니다. 미검사 파일을 직접 검증했고 원본에 반영할까요?':'변경 내용을 검토했나요? 선택한 원본 파일에 적용합니다.')
   if(j.status==='승인 대기'&&j.members&&j.rounds.length<j.maxRounds&&j.calls+(j.review?2:1)<=j.limit){
    const edit=put(info,'details','')
    put(edit,'summary','반영 전 추가 수정 요청')

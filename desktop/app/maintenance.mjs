@@ -33,7 +33,7 @@ async function suite(cwd,round){
   .filter(n=>n&&!n.includes('..')&&/\.(?:m?js|cjs|json|html|css|pem)$/.test(n))
  await git(cwd,['checkout-index','--prefix=suite-'+round+'/','--',...names])
  const name='settalk-test-'+randomUUID()
- const args=['run','--rm','--pull=never','--name',name,'--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=1000:1000','--pids-limit=96','--cpus=1','--memory=512m','--tmpfs=/tmp:rw,nosuid,nodev,size=96m','--mount','type=bind,src='+runDir+',dst=/src,readonly','-w','/src/desktop/app','node:24-bookworm-slim','sh','-ec','for t in quality-test individual-test models-test mobile-ui-test sync-test mobile-office-test; do node "$t.mjs"; done']
+ const args=['run','--rm','--pull=never','--name',name,'--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=1000:1000','--pids-limit=96','--cpus=1','--memory=512m','--tmpfs=/tmp:rw,nosuid,nodev,size=96m','--mount','type=bind,src='+runDir+',dst=/src,readonly','-w','/src/desktop/app','node:24-bookworm-slim','sh','-ec','for t in quality-test individual-test models-test mobile-ui-test sync-test mobile-office-test automation-test skill-test orchestration-test dialogue-test project-test; do node "$t.mjs"; done']
  try{await execute('docker',args,{timeout:120000,windowsHide:true,maxBuffer:256000,killSignal:'SIGKILL'})}
  catch(e){
   if(e.killed)await execute('docker',['rm','-f',name],{windowsHide:true,timeout:5000}).catch(()=>{})
@@ -213,7 +213,7 @@ export function maintenance({home,root=import.meta.dirname,roster,ask,events,rem
     await g('diff','--cached','--check',j.base)
     if(j.suite){
      await suite(cwd,round)
-     j.checks.push('격리 기능 테스트 6종 통과')
+     j.checks.push('격리 기능 테스트 11종 통과')
     }
     const diff=await g('diff','--cached','--no-ext-diff','--no-textconv',j.base)
     check(diff.length<=50000,'변경 범위가 너무 커요.')

@@ -194,7 +194,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  const upkeep=dev&&maintenance({home:devDir,roster:async()=>{
   const busy=new Set(pc.workingIds(devKey.slice(0,10).toUpperCase()))
   return (await seats(dev,devUid)()).filter(a=>!busy.has(a.id))
- },ask:(a,msg,review)=>review?pc.projectAsk(a,msg):model(dev)(a,msg),events:()=>health.view().events})
+ },ask:(a,msg,review)=>review?pc.projectAsk(a,msg):model(dev)(a,msg),events:()=>health.history()})
  const profiles=directPhotos(main)
  let restarting=false
  const menus=new Map()
