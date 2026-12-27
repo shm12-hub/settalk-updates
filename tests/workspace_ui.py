@@ -104,7 +104,6 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
               return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight
             })"""),width
         page.click('#deskNav')
-        page.get_by_role('button',name='AI에 지금 맡기기').click()
         page.wait_for_selector('#deskPane')
         assert not errors, errors
         print('PASS development navigation, staff search, private draft and attachment isolation, six viewport widths')

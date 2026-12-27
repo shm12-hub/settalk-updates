@@ -50,8 +50,9 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#choices button').nth(1).click()
         page.wait_for_selector('.zoneLabel')
         page.locator('#deskNav').click()
-        page.get_by_role('button',name='AI에 지금 맡기기').click()
         page.locator('#deskPane:not([inert]) #deskText').wait_for()
+        assert not page.locator('#deskCap').is_visible()
+        assert '자동 배정' in page.locator('#deskHint').inner_text()
         page.locator('#deskOptions > summary').click()
         for width,height in [(1920,1080),(960,750),(768,1024),(390,844)]:
             page.set_viewport_size({'width':width,'height':height})
@@ -61,17 +62,19 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#deskText').fill('유지할 미제출 초안')
         page.locator('#home').click()
         page.locator('#deskNav').click()
-        page.get_by_role('button',name='AI에 지금 맡기기').click()
         assert page.locator('#deskText').input_value()=='유지할 미제출 초안'
         page.locator('#home').click()
         page.locator('#deskNav').click()
         page.get_by_role('button',name='할 일로 저장',exact=True).click()
+        assert page.locator('#cardText').input_value()=='유지할 미제출 초안'
+        assert not page.locator('#assignee').is_visible()
+        page.locator('#routeCard summary').click()
         page.locator('#projectName').fill('가짜 검수')
         page.locator('#cardText').fill('업무 범위 확인')
         page.locator('#targetFloor').select_option('4')
         page.locator('#assignee').select_option(label='작성직원 · 품질 검토 · 개발')
         page.locator('#reviewer').select_option(label='검토직원 · 품질 검토 · 개발')
-        page.locator('#createCard button').click()
+        page.locator('#createCard button.primary').click()
         page.locator('#board .tile').wait_for()
         page.get_by_role('button',name='브리핑',exact=True).click()
         assert page.get_by_label('팀 범위').input_value()=='4'

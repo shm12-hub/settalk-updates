@@ -206,44 +206,56 @@ function showColumns(){
 }
 function newWorkEntry(fromBoard=false){
  if(!state||!canManage)return
- if(!fromBoard){floorFilter=0;projectFilter='';boardMode='list';boardStage=''}
- show('새 업무','<div id="newWorkEntry"></div>')
- const box=$('newWorkEntry')
- put(box,'p',[state.title,levels[floorFilter],projectFilter].filter(Boolean).join(' / '))
- put(box,'button','할 일로 저장','option').onclick=()=>composeCard(false)
- put(box,'small','보드에 기록합니다. AI를 호출하지 않아요.')
- if(fromBoard){
-  put(box,'button','AI 업무 준비','option').onclick=()=>composeCard(false,true)
-  put(box,'small','팀과 프로젝트를 유지합니다. 저장 후 카드에서 실행을 확인하세요.')
-  return
- }
- put(box,'button','AI에 지금 맡기기','option').onclick=()=>{modal.close();conversations.enter('secretary');document.getElementById('deskText')?.focus()}
- put(box,'small','비서실에서 사무실 단위로 배정합니다. 프로젝트별로 추적하려면 할 일로 저장한 뒤 카드에서 실행하세요.')
+ if(fromBoard)return composeCard(false)
+ if(modal.open)modal.close()
+ conversations.enter('secretary')
 }
-function composeCard(note,prepare=false){
+function composeCard(note,source=null){
  show(note?'공유 문서 추가':'할 일로 저장','<form id="createCard"><label>프로젝트<input id="projectName" required maxlength="40" list="projects" placeholder="기존 이름 선택 또는 새 이름 입력"></label><datalist id="projects"></datalist><label>내용<textarea id="cardText" required rows="4"></textarea></label><div id="routeCard"></div><button class="primary full">저장</button></form><button id="returnBoard">목록</button>')
- if(prepare)$('createCard').querySelector('button').textContent='저장 후 실행 검토'
+ const draft=source?.value||''
+ if(!note){
+  $('cardText').value=draft
+  $('projectName').required=false
+  $('projectName').placeholder='미입력 시 일반 업무'
+  const form=$('createCard')
+  form.prepend($('cardText').parentElement)
+  form.querySelector('button').textContent='할 일로 저장'
+  const more=put(form,'button','저장 후 AI 실행 검토','option full')
+  more.type='submit';more.value='prepare'
+  const hint=document.createElement('small')
+  hint.textContent=state.title+' · 저장만으로 AI가 실행되지 않습니다.'
+  form.before(hint)
+ }
+
  $('returnBoard').onclick=boardHome
- $('projectName').value=projectFilter
+ $('projectName').value=source?'':projectFilter
  for(const p of new Set([...state.cards,...state.notes].map(c=>c.project)))put($('projects'),'option',p).value=p
  $('cardText').maxLength=note?2000:1500
  const route=$('routeCard')
  if(!note){
   route.innerHTML='<label>업무 분류 부서<select id="targetFloor"></select></label><label>담당자<select id="assignee"></select></label><label>제출 후 검토자<select id="reviewer"></select></label><label class="urgent"><input type="checkbox" id="priority"> 우선 처리</label><small>직접 지정은 모든 부서에서 가능합니다. 자동 배정은 해당 부서에서 미완료 업무가 가장 적은 팀원을 선택합니다. 팀원이 없으면 미배정으로 저장합니다. 저장만으로 AI가 실행되지 않습니다.</small>'
+  const options=put(route,'details')
+  const summary=put(options,'summary')
+  const dept=$('targetFloor').parentElement
+  for(const child of [...route.children])if(child!==options&&child!==dept)options.append(child)
+  const describe=()=>summary.textContent='담당 · '+$('assignee').selectedOptions[0].text+' / '+($('reviewer').value?$('reviewer').selectedOptions[0].text:'대표 승인')+($('priority').checked?' · 우선':'')
+  route.onchange=describe
   for(const n of workAreas)$('targetFloor').add(new Option(levels[n],n))
-  $('targetFloor').value=workAreas.includes(floorFilter)?floorFilter:1
+  $('targetFloor').value=!source&&workAreas.includes(floorFilter)?floorFilter:1
   const update=()=>{memberOptions($('assignee'),0);$('assignee').add(new Option('선택 팀에서 자동 배정','auto'),0);$('assignee').value='auto'}
-  update();memberOptions($('reviewer'),0,'바로 대표 승인 요청')
+  update();memberOptions($('reviewer'),0,'바로 대표 승인 요청');describe()
  }
  const requestId=crypto.randomUUID()
  $('createCard').onsubmit=async e=>{
   e.preventDefault()
-  const project=$('projectName').value.trim()
+  const project=$('projectName').value.trim()||(note?'':'일반 업무')
+  const prepare=e.submitter?.value==='prepare'
   const button=e.currentTarget.querySelector('button')
   if(button.disabled)return
   button.disabled=true
   try{await boardPost({action:note?'note':'new',project,text:$('cardText').value,...(note?{}:{requestId,level:+$('targetFloor').value,assignee:$('assignee').value,reviewer:$('reviewer').value,priority:$('priority').checked})})
    projectFilter=project;if(!note)floorFilter=+$('targetFloor').value;boardStage='todo';boardMode=note?'notes':'list'
+   if(source&&source.value===draft&&e.target.querySelector('#cardText').value===draft)source.value=''
    const created=prepare&&state.cards.find(x=>x.id===requestId)
    if(created)detail(created.id);else boardHome()
   }catch(e){err(e);button.disabled=false}
