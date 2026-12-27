@@ -17,7 +17,7 @@ async function api(path,data={}){
 }
 function show(title,content,locked=false){
  const swapping=modal.open
- const returnTo=!locked&&swapping&&($('liveWork')?liveWork:$('rulesHub')?rulesHub:$('workShortcuts')?showWorkAutomation:null)
+ const returnTo=!locked&&swapping&&($('rulesHub')?rulesHub:$('workShortcuts')?showWorkAutomation:null)
  modal.innerHTML='<div class="row"><h2>'+title+'</h2><div class="sp"></div>'+(locked?'':'<button id="close" aria-label="닫기">×</button>')+'</div>'+content+'<p id="error" role="alert"></p>'
  if(title==='수익 프로젝트'&&$('companyBody')&&state?.pilot&&!state.pilot.archived&&!state.pilot.steps[0].crew){
   const link=put($('companyBody'),'button','협업실 · 팀 배정과 대화','hEntry')
@@ -28,8 +28,8 @@ function show(title,content,locked=false){
  if(returnTo){
   const back=put(modal.firstElementChild,'button','← 뒤로','option')
   modal.firstElementChild.prepend(back)
-  back.onclick=()=>{
-   if([...modal.querySelectorAll('textarea,input:not([type=hidden])')].some(n=>n.value!==n.defaultValue&&n.value)&&!confirm('작성 중인 내용을 닫고 돌아갈까요?'))return
+  back.onclick=async()=>{
+   if([...modal.querySelectorAll('textarea,input:not([type=hidden])')].some(n=>n.value!==n.defaultValue&&n.value)&&!await inlineCheck('저장하지 않은 내용을 버리고 돌아갈까요?','버리고 돌아가기'))return
    returnTo()
   }
  }
@@ -39,7 +39,38 @@ function show(title,content,locked=false){
   officeMotion.enter(modal,0,11)
  }
 }
-function err(e){if(modal.open)$('error').textContent=e.message;else alert(e.message)}
+function officeNotice(message,undo){
+ $('officeNotice')?.remove()
+ const bar=put(modal.open?modal:document.body,'div','','officeNotice')
+ bar.id='officeNotice';bar.setAttribute('role','status')
+ put(bar,'span',String(message))
+ if(undo)activityButton(bar,'실행 취소',()=>{bar.remove();undo()})
+ activityButton(bar,'닫기',()=>bar.remove())
+ setTimeout(()=>bar.remove(),7000)
+}
+function inlineCheck(message,label='확인'){
+ if(!modal.open||$('inlineCheck'))return Promise.resolve(false)
+ return new Promise(resolve=>{
+  const panel=put(modal,'div','','inlineCheck')
+  panel.id='inlineCheck';panel.setAttribute('role','alertdialog');panel.setAttribute('aria-label',message)
+  const disabled=[...modal.children].filter(x=>x!==panel&&!x.inert)
+  disabled.forEach(n=>n.inert=true)
+  const stop=()=>finish(false)
+  function finish(value){
+   observer.disconnect()
+   modal.removeEventListener('close',stop)
+   disabled.forEach(n=>n.inert=false)
+   panel.remove();resolve(value)
+  }
+  const observer=new MutationObserver(()=>{if(!panel.isConnected)stop()})
+  observer.observe(modal,{childList:true})
+  modal.addEventListener('close',stop)
+  put(panel,'p',message)
+  activityButton(panel,'취소',stop).focus()
+  activityButton(panel,label,()=>finish(true),'primary')
+ })
+}
+function err(e){if(modal.open)$('error').textContent=e.message;else officeNotice(e.message)}
 logEl.insertAdjacentHTML('beforebegin','<button id="incoming" hidden></button>');const admin=()=>state?.me==='me',current=()=>team.find(a=>a.id===dm)
 function chatStatus(list,person){
  $('chatTools').hidden=!!person

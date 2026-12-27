@@ -4,7 +4,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {spawn} from 'node:child_process'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {installed} from './research.mjs'
-import {webURL} from './public-web.mjs'
+import {webURL,publicIP} from './public-web.mjs'
 import {guard} from './sensitive.mjs'
 
 const check=(v,msg='직원 브라우저를 다시 확인하세요.')=>{if(!v)throw Error(msg)}
@@ -46,16 +46,70 @@ function controls(action,expected){
  return true
 }
 
+import {Resolver} from 'node:dns/promises'
+import {createServer} from 'node:http'
+import {connect,isIP,BlockList} from 'node:net'
+import stopTree from './process-tree.cjs'
+
+const global6=new BlockList(),reserved6=new BlockList()
+global6.addSubnet('2000::',3,'ipv6')
+for(const [prefix,n] of [['2001::',23],['2001:db8::',32],['2002::',16],['3fff::',20]])reserved6.addSubnet(prefix,n,'ipv6')
+const public6=ip=>isIP(ip)===6&&global6.check(ip,'ipv6')&&!reserved6.check(ip,'ipv6')
+async function addresses(host){
+ const resolver=new Resolver({timeout:2000,tries:2})
+ const query=async type=>{
+  try{return await resolver[type](host)}
+  catch(e){if(e.code==='ENODATA')return [];throw e}
+ }
+ return (await Promise.all([query('resolve4'),query('resolve6')])).flat()
+}
+export async function publicTarget(raw,lookup=addresses){
+ const {hostname}=new URL(webURL(raw))
+ const ips=await lookup(hostname)
+ check(ips.length&&ips.every(ip=>publicIP(ip)||public6(ip)),'공개된 인터넷 주소만 열 수 있어요.')
+ return ips[0]
+}
+// Revalidate every CONNECT, then dial a numeric address without another DNS lookup.
+// TLS, SNI and certificate checks stay with Chromium.
+async function browserProxy(lookup){
+ const sockets=new Set()
+ const track=s=>{sockets.add(s);s.once('close',()=>sockets.delete(s));s.on('error',()=>s.destroy());return s}
+ const server=createServer((req,res)=>res.writeHead(403).end())
+ server.on('connection',track)
+ server.on('connect',async(req,client,head)=>{
+  try{
+   check(/^[a-z0-9.-]+:443$/i.test(req.url))
+   const ip=await publicTarget('https://'+req.url+'/',lookup)
+   if(client.destroyed||!server.listening)return
+   const upstream=track(connect({host:ip,port:443}))
+   upstream.setTimeout(15000,()=>upstream.destroy())
+   client.once('close',()=>upstream.destroy())
+   upstream.once('close',()=>client.destroy())
+   upstream.once('connect',()=>{
+    upstream.setTimeout(0)
+    client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+    if(head.length)upstream.write(head)
+    upstream.pipe(client);client.pipe(upstream)
+   })
+  }catch{client.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')}
+ })
+ await new Promise((ok,fail)=>server.once('error',fail).listen(0,'127.0.0.1',ok))
+ return {port:server.address().port,close(){server.close();for(const s of sockets)s.destroy()}}
+}
+
 async function launch(dir,options,exit){
  fs.mkdirSync(dir,{recursive:true,mode:0o700})
  const file=path.join(dir,'DevToolsActivePort')
  const before=fs.existsSync(file)?fs.statSync(file).mtimeMs:0
- const child=spawn(options.exe||installed(),['--no-first-run','--no-default-browser-check','--disable-sync','--disable-extensions','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+dir,...(options.args||[]),'about:blank'],{stdio:'ignore'})
+ const exe=options.exe||installed()
+ const proxy=await browserProxy(options.lookup)
+ let child
+ try{child=spawn(exe,['--no-first-run','--no-default-browser-check','--disable-sync','--disable-extensions','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+dir,...(options.args||[]),'--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--proxy-server=http://127.0.0.1:'+proxy.port,'--proxy-bypass-list=<-loopback>','about:blank'],{stdio:'ignore'})}catch(e){proxy.close();throw e}
  let ws,id=0,session,dead=false
  const pending=new Map()
  function finish(){
   if(dead)return
-  dead=true
+  dead=true;proxy.close()
   for(const p of pending.values())p.reject(Error('직원 창 연결이 종료됐어요.'))
   pending.clear();exit()
  }
@@ -69,7 +123,7 @@ async function launch(dir,options,exit){
  const close=async()=>{
   if(ws?.readyState===1)await call('Browser.close',{},null).catch(()=>{})
   for(let n=0;n<20&&!dead;n++)await sleep(100)
-  if(child.exitCode===null&&!child.killed)child.kill()
+  if(child.exitCode===null&&!child.killed)stopTree(child)
   ws?.close();finish()
  }
  try{
@@ -87,9 +141,21 @@ async function launch(dir,options,exit){
    ws.onopen=()=>{clearTimeout(t);resolve()}
    ws.onerror=()=>{clearTimeout(t);reject(Error('브라우저 연결 실패'))}
   })
-  ws.onclose=()=>{if(child.exitCode===null)child.kill();finish()}
+  ws.onclose=()=>{if(child.exitCode===null)stopTree(child);finish()}
   ws.onmessage=e=>{
    const msg=JSON.parse(e.data),p=pending.get(msg.id)
+   if(msg.method==='Fetch.requestPaused'){
+    const {requestId,request}=msg.params
+    const reply=async()=>{
+     try{
+      await publicTarget(request.url,options.lookup)
+      if(options.fixture)return await options.fixture(call,msg.params)
+      await call('Fetch.continueRequest',{requestId})
+     }catch{await call('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'})}
+    }
+    reply().catch(()=>close().catch(()=>{}))
+    return
+   }
    if(!p)return
    pending.delete(msg.id)
    if(msg.error)p.reject(Error('탭이 바뀌었어요. 다시 확인하세요.'))
@@ -99,8 +165,10 @@ async function launch(dir,options,exit){
   check(target)
   session=(await call('Target.attachToTarget',{targetId:target.targetId,flatten:true})).sessionId
   await call('Page.enable')
-  if(options.fixture)await options.fixture(call,ws)
+  await call('Network.setBypassServiceWorker',{bypass:true})
+  await call('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]})
   async function navigate(url){
+   await publicTarget(url,options.lookup)
    const result=await call('Page.navigate',{url})
    check(!result.errorText,'페이지를 열지 못했어요. 직원 창과 연결 상태를 확인하세요.')
   }

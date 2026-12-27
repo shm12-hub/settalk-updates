@@ -4,11 +4,16 @@ import os from 'node:os'
 import path from 'node:path'
 import {research,researchPlan} from '../desktop/app/research.mjs'
 import {publicIP,webURL} from '../desktop/app/public-web.mjs'
-import {staffBrowsers} from '../desktop/app/staff-browser.mjs'
+import {staffBrowsers,publicTarget} from '../desktop/app/staff-browser.mjs'
 for(const ip of ['10.1.2.3','192.168.1.1','169.254.169.254','127.0.0.1','172.16.1.1','0.0.0.0','::1'])assert.equal(publicIP(ip),false)
 for(const url of ['https://127.1/','file:///etc','https://example.com:9999/','https://user@abc.com','https://abc.local','https://abc.com/?access_token=xx'])assert.throws(()=>webURL(url))
 assert.throws(()=>researchPlan('web',' '))
+for(const addresses of [[],['127.0.0.1'],['169.254.169.254'],['93.184.216.34','::1'],['fe80::1'],['fc00::1'],['::ffff:127.0.0.1']]){
+ await assert.rejects(publicTarget('https://shop.example/',async()=>addresses))
+}
+assert.equal(await publicTarget('https://shop.example/',async()=>['93.184.216.34']),'93.184.216.34')
 const exe=process.env.SETTALK_TEST_CHROME,args=JSON.parse(process.env.SETTALK_TEST_ARGS||'[]')
+if(!exe&&process.env.SETTALK_REQUIRE_BROWSER)throw Error("Chromium required")
 if(!exe){console.log('PASS browser plan and address checks · Chromium skipped');process.exit(0)}
 const seen=[]
 const get=async url=>{
@@ -28,22 +33,28 @@ assert.equal(ranked.rows[0].url,'https://shop.example/two')
 assert.equal(ranked.rows.length,1)
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'staff-test-'))
 const env={dir,officeKey:'main',readOffice:()=>({team:['a','b'].map(id=>({kind:'guest',id}))})}
-const fixture=async(call,ws)=>{
- await call('Fetch.enable',{patterns:[{urlPattern:'*'}]})
- ws.addEventListener('message',e=>{
-  const msg=JSON.parse(e.data)
-  if(msg.method!=='Fetch.requestPaused')return
-  const {requestId,request}=msg.params
-  const html=`<title>test</title><form action="/find" method="get"><input type="search" name="q"></form><button onclick="document.title='next';localStorage.mark='ok'">다음</button><button>게시</button><textarea oninput="document.title='draft'"></textarea><input type="password"><a href="/two">상세</a><script>document.title=localStorage.mark||new URL(location).searchParams.get('q')||'empty'</script>`
-  call('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],body:Buffer.from(html).toString('base64')}).catch(()=>{})
- })
+let redirected=false,privateReached=false
+const lookup=async host=>{
+ if(host==='private.example'){redirected=true;return ['192.168.1.2']}
+ return ['93.184.216.34']
 }
-const browsers=staffBrowsers({exe,args,fixture})
+const fixture=async(call,{requestId,request})=>{
+  if(request.url.startsWith('https://private.example/'))privateReached=true
+  if(request.url.endsWith('/redirect'))return call('Fetch.fulfillRequest',{requestId,responseCode:302,responseHeaders:[{name:'Location',value:'https://private.example/'}]})
+  const html=`<title>test</title><form action="/find" method="get"><input type="search" name="q"></form><button onclick="document.title='next';localStorage.mark='ok'">다음</button><button>게시</button><textarea oninput="document.title='draft'"></textarea><input type="password"><a href="/two">상세</a><script>document.title=localStorage.mark||new URL(location).searchParams.get('q')||'empty'</script>`
+  return call('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],body:Buffer.from(html).toString('base64')}).catch(()=>{})
+}
+const browsers=staffBrowsers({exe,args,fixture,lookup})
 const open={op:'open',url:'https://shop.example/'}
 const run=(d,owner='a',space=env)=>browsers.command(space,{owner,...d})
 const act=(v,kind,text='')=>({op:'act',rev:v.rev,confirm:true,index:v.items.find(i=>i.kind===kind).index,text})
 try{
  await assert.rejects(run(open,'other'))
+ await assert.rejects(run({...open,url:'https://private.example/'}))
+ redirected=false
+ await assert.rejects(run({...open,url:'https://shop.example/redirect'}))
+ assert.ok(redirected&&!privateReached)
+ console.log('PASS browser blocked private DNS and redirected destination')
  let v=await run(open)
  assert.equal(v.title,'empty')
  assert.equal(v.items.length,4)

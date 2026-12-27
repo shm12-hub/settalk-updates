@@ -14,6 +14,7 @@ assert.equal(v.base,'4.0.3')
 const version=JSON.parse(fs.readFileSync('desktop/app/package.json')).version
 assert.equal(v.tag,'v'+version)
 assert.equal(version,JSON.parse(fs.readFileSync('package.json')).version)
+assert.equal(fs.readFileSync('desktop/app/public/office.html','utf8').match(/<title>(.*?)<\/title>/)?.[1],'셋톡 · 개인용 '+version)
 const names=fs.readdirSync('desktop/app',{recursive:true}).filter(n=>fs.lstatSync(path.join('desktop/app',n)).isFile()).map(n=>n.split(path.sep).join('/'))
 assert.deepEqual(names.sort(),Object.keys(v.files).sort())
 for(const name of names){

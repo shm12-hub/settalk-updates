@@ -13,10 +13,10 @@ function staffWindow(owner,fromSettings=false){
  cleanup.onclick=async()=>{
   try{
    const {count,token}=await localAction('staff-browser',{op:'orphans'})
-   if(!count)return alert('남아 있는 퇴사 직원 프로필이 없습니다.')
-   if(!confirm('이 사무실에서 삭제한 직원 프로필 '+count+'개의 창을 닫고 로그인, 쿠키, 방문 기록을 지울까요? 저장하지 않은 입력도 사라집니다.'))return
+   if(!count)return officeNotice('남아 있는 퇴사 직원 프로필이 없습니다.')
+   if(!await inlineCheck('이 사무실에서 삭제한 직원 프로필 '+count+'개의 창을 닫고 로그인, 쿠키, 방문 기록을 지울까요? 저장하지 않은 입력도 사라집니다.'))return
    await localAction('staff-browser',{op:'cleanOrphans',token,confirm:true})
-   alert('퇴사 직원의 브라우저 데이터를 정리했습니다.')
+   officeNotice('퇴사 직원의 브라우저 데이터를 정리했습니다.')
   }catch(e){err(e)}
  }
  if(!staff.length){put(root,'p','먼저 직원을 추가하세요.');return}
@@ -54,7 +54,7 @@ function staffWindow(owner,fromSettings=false){
     button(actions,'마지막 조작을 카드에 기록',async()=>{
      const card=cards.find(c=>c.id===select.value)
      if(!card)return select.focus()
-     if(!confirm(card.project+' · '+card.text.slice(0,50)+'\n'+entry.origin+' · '+labels[entry.kind]+' · '+(entry.observed?'변화 확인':'결과 미확인')+'\n직원명과 시각도 기록합니다. 입력문과 세부 주소는 제외됩니다.'))return
+     if(!await inlineCheck(card.project+' · '+card.text.slice(0,50)+'\n'+entry.origin+' · '+labels[entry.kind]+' · '+(entry.observed?'변화 확인':'결과 미확인')+'\n직원명과 시각도 기록합니다. 입력문과 세부 주소는 제외됩니다.'))return
      try{
       await localAction('staff-browser',{op:'record',owner:id,rev:v.rev,confirm:true,event:entry.id,card:card.id,version:card.version})
       await refresh()
@@ -70,10 +70,10 @@ function staffWindow(owner,fromSettings=false){
    input.setAttribute('aria-label','검색어 또는 초안')
    actions.prepend(input)
    for(const x of v.items.sort((a,b)=>Number(a.kind==='link')-Number(b.kind==='link'))){
-    button(list,labels[x.kind]+' · '+x.title,()=>{
+    button(list,labels[x.kind]+' · '+x.title,async()=>{
      const typed=['draft','search'].includes(x.kind),text=typed?input.value.trim():''
      if(typed&&!text){input.focus();return}
-     if(!confirm(staff.selectedOptions[0].text+' → '+v.origin+'\n'+labels[x.kind]+' · '+x.title+(typed?'\n'+text:'')+(x.kind==='draft'?'\n사이트가 입력과 동시에 자동 저장할 수 있습니다. 게시 버튼은 누르지 않습니다.':'')+'\n진행할까요?'))return
+     if(!await inlineCheck(staff.selectedOptions[0].text+' → '+v.origin+'\n'+labels[x.kind]+' · '+x.title+(typed?'\n'+text:'')+(x.kind==='draft'?'\n사이트가 입력과 동시에 자동 저장할 수 있습니다. 게시 버튼은 누르지 않습니다.':'')+'\n진행할까요?'))return
      send('act',{rev:v.rev,index:x.index,text,confirm:true})
     },'option')
    }
@@ -89,9 +89,9 @@ function staffWindow(owner,fromSettings=false){
  button(bars,'창 열기',()=>{if(!url.reportValidity())return url.focus();send('open',{url:url.value})},'primary')
  button(bars,'화면 읽기',()=>send('read'))
  button(bars,'창 보기',()=>send('focus'))
- const stop=button(bars,'창 종료',()=>{if(confirm('해당 직원의 창과 탭을 모두 닫을까요? 저장하지 않은 입력은 사라질 수 있습니다.'))send('stop')})
+ const stop=button(bars,'창 종료',async()=>{if(await inlineCheck('해당 직원의 창과 탭을 모두 닫을까요? 저장하지 않은 입력은 사라질 수 있습니다.'))send('stop')})
  put(root,'p','로그인은 열린 직원 창에서 직접 진행하세요. 처음 연 탭만 조작합니다. 계정과 쿠키는 직원별로 분리되며 자동 조사에는 사용되지 않습니다.')
- button(root,'이 직원의 브라우저 데이터 지우기',()=>{if(confirm(staff.selectedOptions[0].text+'의 전용 브라우저 로그인, 쿠키, 방문 기록을 이 PC에서 삭제할까요?'))send('clear',{confirm:true})})
+ button(root,'이 직원의 브라우저 데이터 지우기',async()=>{if(await inlineCheck(staff.selectedOptions[0].text+'의 전용 브라우저 로그인, 쿠키, 방문 기록을 이 PC에서 삭제할까요?'))send('clear',{confirm:true})})
  staff.onchange=()=>{url.value='';send('status')}
  send('status')
 }

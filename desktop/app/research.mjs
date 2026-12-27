@@ -1,3 +1,4 @@
+import stopTree from './process-tree.cjs'
 import {webURL,publicRead,explore} from './public-web.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -186,7 +187,7 @@ async function browse(plan,get,exe,extra){
   clearTimeout(timer)
   if(ws?.readyState===1){ws.send(JSON.stringify({id:++seq,method:'Browser.close'}));await sleep(250)}
   ws?.close()
-  if(child.exitCode===null)child.kill()
+  if(child.exitCode===null)stopTree(child)
   await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:4,retryDelay:150}).catch(()=>{})
  }
 }

@@ -39,6 +39,34 @@ const tools=path.join(home,'tools')
 process.env.PATH=[tools,path.join(root,'tools'),path.join(process.env.LOCALAPPDATA||home,'SetTalkDesktop','tools'),path.join(os.homedir(),'.local','bin'),path.join(os.homedir(),'.antigravity','bin'),path.join(process.env.LOCALAPPDATA||home,'agy','bin'),path.join(process.env.APPDATA||home,'npm'),process.env.PATH].join(path.delimiter)
 const mime={html:'text/html; charset=utf-8',js:'text/javascript',mjs:'text/javascript',css:'text/css',wasm:'application/wasm',webmanifest:'application/manifest+json',woff2:'font/woff2',svg:'image/svg+xml',png:'image/png',webp:'image/webp',jpg:'image/jpeg'}
 const random=()=>randomBytes(32).toString('hex')
+export function liveRows(data,space,team,code,active=[]){
+ const rows=data.jobs.filter(j=>j.spaces.includes(space)).map(j=>({
+  id:j.id,card:j.card?.id,title:j.goal,status:j.status,shared:j.spaces.length>1,rev:j.rev,at:j.updated||j.at,closed:j.closed,
+  tasks:j.tasks.filter(t=>j.spaces.length===1||t.space===space).map(t=>({
+   title:t.goal,stage:[t.call?.stage,pc.stage(t.call?.key)].filter(Boolean).join(' · '),worker:t.call?.name,at:t.call?.at,reason:t.problem||t.wait,result:t.result,review:t.review,
+   events:t.history.slice(-40).map(({at,name,stage,text})=>({at,name,stage,text:stage==='검토'?text:undefined}))
+  }))
+ }))
+ const running=(a)=>({events:[],worker:a.name,title:a.channel,stage:pc.stage(a.key)||'준비 중'})
+ for(const a of active.filter(a=>a.channel!=='프로젝트'||!code)){
+  rows.unshift({id:a.id,kind:'call',title:a.channel+' · '+a.name,status:'실행 중',tasks:[running(a)]})
+ }
+ if(space===1&&code){
+  const tasks=code.tasks.map(t=>({worker:t.name,title:t.task,stage:t.state==='작업 중'?t.state:'',events:[{name:t.name,stage:t.state,at:code.at}]}))
+  tasks.push(...active.filter(a=>a.channel==='프로젝트').map(running))
+  tasks.push({title:'통합 결과',result:code.summary,events:code.stages.map(stage=>({stage,name:'개발',at:null}))})
+  rows.unshift({id:'project-'+code.id,kind:'project',title:code.goal,status:code.status,tasks})
+ }
+ if(team?.running){
+  const tasks=team.members.map(a=>{
+   const phase=pc.stage('team:'+team.id+':'+team.round+':'+a.id)
+   return {title:team.goal,worker:a.name,stage:phase,events:[{name:a.name,stage:phase||team.phase,at:null}]}
+  })
+  rows.unshift({id:'team-'+team.id,kind:'team',title:team.goal,status:team.phase,tasks})
+ }
+ return rows
+}
+
 export function storage(dir,space){
  const uid=space===devUid||/^settalk-development:[a-f0-9]{24}$/.test(space)?space:'settalk-personal'
  const key=createHash('sha256').update('office:'+uid).digest('hex')
@@ -203,11 +231,14 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  try{pc.setConcurrency(Number(fs.readFileSync(limitFile,'utf8')))}catch{pc.setConcurrency(2)}
  main.parallel=()=>pc.concurrency
  const desk=secretary(main,dev)
- const model=(env,channel,ledger=desk)=>(person,text,probe=false)=>{
+ const liveCalls=new Map()
+ const model=(env,channel,ledger=desk)=>async(person,text,probe=false)=>{
   const prompt=probe?text:ledger.forStaff(env,person.id)+text
   try{ledger.direct(env===main?0:1,person,channel)}
   catch(e){if(e.message.includes('하루 배정 한도'))e.category='deskLimit';throw e}
-  return pc.projectAsk(person,prompt)
+  const key=Symbol(channel)
+  liveCalls.set(key,{key,env,channel,name:person.name,id:'call-'+randomUUID()})
+  try{return await pc.projectAsk(person,prompt,key)}finally{liveCalls.delete(key)}
  }
  const projects=controller(devDir,seats(dev,devUid),model(dev,'프로젝트'))
  const mainChat=dialogue(home,seats(main,uid),model(main,'토론')),devChat=dialogue(devDir,seats(dev,devUid),model(dev,'토론'))
@@ -354,20 +385,21 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store'})
      let prior='',beat=0
-     const push=()=>{
+     let reading=false
+     const push=async()=>{
+      if(reading)return
       if(restarting||res.destroyed)return end()
       if(res.writableNeedDrain)return
       try{
+       reading=true
+       const code=isDev?await projects({op:'live'}):null
+       if(res.destroyed||res.writableEnded)return
        const data=desk.command({op:'view'})
-       const rows=data.jobs.filter(j=>j.spaces.length===1&&j.spaces[0]===Number(isDev)).map(j=>({
-        id:j.id,card:j.card?.id,title:j.goal,status:j.status,rev:j.rev,at:j.updated||j.at,closed:j.closed,
-        tasks:j.tasks.map(t=>({title:t.goal,stage:[t.call?.stage,pc.stage(t.call?.key)].filter(Boolean).join(' · '),worker:t.call?.name,at:t.call?.at,reason:t.problem||t.wait,result:t.result,review:t.review,
-         events:t.history.slice(-40).map(({at,name,stage,text})=>({at,name,stage,text:stage==='검토'?text:undefined}))}))
-       }))
+       const rows=liveRows(data,Number(isDev),env.readOffice()?.jobs?.[0],code,[...liveCalls.values()].filter(a=>a.env===env))
        const next=JSON.stringify(rows)
        if(next!==prior){prior=next;res.write('data: '+next+'\n\n')}
        else if(++beat%15===0)res.write(': pulse\n\n')
-      }catch{end()}
+      }catch{end()}finally{reading=false}
      }
      const timer=setInterval(push,1000)
      function end(){clearInterval(timer);if(!res.writableEnded)res.end()}

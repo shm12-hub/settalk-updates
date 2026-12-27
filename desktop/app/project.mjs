@@ -364,6 +364,11 @@ export function controller(home,roster,ask=pc.projectAsk){
   }
  }
  return async d=>{
+  if(d.op==='live')return job?.id?{
+   id:job.id,at:job.at,goal:job.goal,status:job.status,summary:job.summary,
+   stages:(job.events||[]).slice(-12).map(line=>line.split(' · ')[0].slice(0,64)),
+   tasks:(job.tasks||[]).map(({name,task,state})=>({name,task,state}))
+  }:null
   if(d.op==='busy')return branching||['실행 중','반영 중','복구 중'].includes(job?.status)
   if(damaged)throw Error('프로젝트 기록을 읽지 못했어요. project-last.json을 보존하고 확인하세요.')
   check(!branching||['feed','status'].includes(d.op),'브랜치 생성 중입니다.')

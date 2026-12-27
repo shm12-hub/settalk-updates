@@ -78,8 +78,10 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.fill('#roomSearch','비서')
         assert page.locator('.talkItem:visible').count()==1
         page.press('#roomSearch','Enter')
-        page.click('#officeMenu')
-        page.get_by_role('button',name='자동화 설정').click()
+        if page.locator('#automationNav').is_visible(): page.click('#automationNav')
+        else:
+            page.click('#officeMenu')
+            page.get_by_role('button',name='자동화 설정').click()
         page.get_by_role('button',name='직원별 자동 실행').click()
         page.wait_for_selector('#individualBox')
         page.click('#close')

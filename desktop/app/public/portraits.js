@@ -23,7 +23,7 @@ function portraitPicker(parent,save){
   try{
    const portrait=await preparePortrait(file)
    await save(portrait);button.textContent='사진 변경'
-  }catch(e){alert(e.message||'사진을 등록하지 못했어요.')}finally{button.disabled=false}
+  }catch(e){officeNotice(e.message||'사진을 등록하지 못했어요.')}finally{button.disabled=false}
  }
 }
 

@@ -109,7 +109,7 @@ async function applyUpdate(button,tag){
   put(modal,'button','이 창 닫기','option').onclick=()=>window.close()
  }catch(e){
   upgrading=false;button.disabled=false;button.replaceChildren(...original)
-  if(modal.open)err(e);else alert(e.message)
+  if(modal.open)err(e);else officeNotice(e.message)
  }
 }
 function offerUpdate(){

@@ -1,3 +1,4 @@
+import manifest from './package.json' with {type:'json'}
 import https from 'node:https'
 import {resolve4} from 'node:dns/promises'
 import {isIP} from 'node:net'
@@ -21,7 +22,7 @@ export async function publicRead(raw,{signal,headers}){
  const ips=await Promise.race([resolve4(url.hostname),new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('주소 확인 지연')),{once:true}))])
  if(!ips.length||!ips.every(publicIP))throw Error('공개 사이트만 조사할 수 있어요.')
  return new Promise((resolve,reject)=>{
-  const req=https.get(url,{signal,agent:false,family:4,lookup:(_,opts,cb)=>cb(null,ips[0],4),headers:{...headers,'user-agent':'SetTalk/5.8 public research'}},res=>{
+  const req=https.get(url,{signal,agent:false,family:4,lookup:(_,opts,cb)=>cb(null,ips[0],4),headers:{...headers,'user-agent':'SetTalk/'+manifest.version+' public research'}},res=>{
    if(res.statusCode!==200||!/^text\/html\b/i.test(res.headers['content-type']||'')){res.destroy();reject(Error('페이지를 읽지 못했어요.'));return}
    resolve(new Response(res,{headers:{'content-type':'text/html'}}))
   })

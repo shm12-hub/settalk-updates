@@ -44,8 +44,8 @@ let pairing=Promise.resolve()
   history.replaceState(null,'',location.pathname+location.search)
   pairing=fetch('/local/pair',{method:'POST',headers:{'x-pair':pair[1]}}).then(r=>r.json()).then(v=>{
    if(v.ok)sessionStorage.removeItem("personal")
-   else alert('연결 시간이 지났어요. PC에서 새 링크를 발급하세요.')
-  }).catch(()=>alert('개인망 연결을 확인하세요.'))
+   else officeNotice('연결 시간이 지났어요. PC에서 새 링크를 발급하세요.')
+  }).catch(()=>officeNotice('개인망 연결을 확인하세요.'))
  }
  const m=/^#local=([a-f0-9]{64})$/.exec(location.hash)
  if(m&&isDesktopPC){sessionStorage.personal=m[1];history.replaceState(null,'',location.pathname+location.search)}
@@ -173,7 +173,7 @@ async function quitSetTalk(){
   if((await localAction('quit')).busy)throw Error('열려 있는 직원 브라우저를 먼저 종료하세요.')
   document.body.textContent='셋톡을 종료하고 있어요. 이 창을 닫아 주세요.'
   window.close()
- }catch(e){alert('종료를 확인하지 못했어요. '+e.message)}
+ }catch(e){officeNotice('종료를 확인하지 못했어요. '+e.message)}
 }
 
 function profilePanel(){

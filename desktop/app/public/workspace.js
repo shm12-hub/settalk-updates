@@ -43,7 +43,7 @@
  for(const id of tabs)sizeObserver.observe($(id))
  window.syncNavigation=()=>{
   const side=innerWidth>820?!document.body.classList.contains('wide'):document.body.classList.contains('chatting')
-  const current=side?'chatTab':'home'
+  const current=$('taskWorkspace')?'openBoard':side?'chatTab':'home'
   const wide=document.body.classList.contains('wide')
   if(lastWide!==wide){
    lastWide=wide
@@ -125,6 +125,11 @@
   item('사무실','office',go(()=>$('home').click()),'',true)
   for(const a of team.filter(a=>a.kind==='guest'))item(a.name+' · 개인 채팅','chat',go(()=>openChat(a.id)),a.role,true)
   const primary=new Set(['애니메이션 켜기','회의실','라운지','직원 브라우저','설정','업데이트','모바일 동기화','자동화 설정'])
+  if(isDesktopPC){
+   primary.add('셋톡 완전히 종료')
+   if(innerWidth>1100)primary.delete('자동화 설정')
+   else primary.delete('모바일 동기화')
+  }
   const more=put($('actionBox'),'button','전체 기능 보기','option')
   let expanded=false
   more.onclick=()=>{expanded=!expanded;more.textContent=expanded?'자주 쓰는 기능만 보기':'전체 기능 보기';input.oninput()}
