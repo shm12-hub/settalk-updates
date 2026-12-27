@@ -18,9 +18,10 @@ export function reportOffice(id,title,s={},orders=[],scope=0){
    via:text(receipt?.desk),urgent,parts:parts.filter(x=>x[1]).map(([name,body])=>[text(name),text(body)])})
  }
  for(const c of s.cards||[]){
+  if(c.run&&orders.some(j=>j.id===c.run.id&&j.spaces.includes(scope)))continue
   if(!c.result&&!c.feedback&&!['approve','done'].includes(c.stage))continue
-  add('card:'+c.id,'결재',c.project+' · '+c.text,({approve:'대표 결재 대기',review:'검토 중',done:'결재 완료'})[c.stage]||'수정 중',c.at,
-   [['업무 내용',c.text],['결과',c.result],['검토 의견',c.feedback]],people.get(c.author||c.assignee),c.stage==='approve')
+  add('card:'+c.id,'결재',c.project+' · '+c.text,c.run?.status||({approve:'대표 결재 대기',review:'검토 중',done:'결재 완료'})[c.stage]||'수정 중',c.at,
+   [['업무 내용',c.text],['확인 사항',c.run?.reason],['다음 행동',c.run?.next],['결과',c.result],['검토 의견',c.feedback]],people.get(c.author||c.assignee),c.stage==='approve')
  }
  for(const p of [s.development,...s.devHistory||[]].filter(Boolean)){
   add('dev:'+p.id,'개발',p.goal,p.status,p.ended||p.at||p.time||p.started,[['완료 기준',p.criteria],['확인 사항',p.issue],...(p.steps||[]).flatMap(t=>[['수정 사항',t.type==='final'&&t.order],[[t.label,t.name].filter(Boolean).join(' · '),t.answer]])],people.get(p.lead),p.status==='검토 대기')
@@ -32,7 +33,11 @@ export function reportOffice(id,title,s={},orders=[],scope=0){
    parts.push([t.goal||'결과',t.result],['확인 사항',t.problem||t.wait])
    for(const m of t.history||[])parts.push([[m.name,m.stage].filter(Boolean).join(' · '),m.text])
   }
-  add('desk:'+j.id,j.individual?'개별 자동화':'비서 보고',j.goal,j.status,j.at,parts,j.ownerName||'비서실',['결과 확인','확인 필요'].includes(j.status))
+  if(j.card){
+   const c=s.cards?.find(x=>x.run?.id===j.id)
+   if(c)parts.push(['팀',s.areaNames?.[c.level]||j.card.team],['담당',people.get(c.assignee)||c.run.person],['단계',c.run.phase],['검토 근거',c.feedback],['다음 행동',c.run.next])
+  }
+  add('desk:'+j.id,j.individual?'개별 자동화':'비서 보고',j.card?j.card.project+' · '+j.goal:j.goal,j.status,j.at,parts,j.ownerName||'비서실',['결과 확인','확인 필요'].includes(j.status))
  }
  for(const j of s.jobs||[]){
   const names=new Map((j.members||[]).map(m=>[m.id,m.name]))
@@ -108,7 +113,7 @@ function decision(state,space,key,grant){
   const t=p.steps[p.index]
   return {version:mobileVersion(grant,space,key,p),op:'development',data:{id:p.id,lead:p.lead,index:p.index,request:t.request}}
  }
- const c=state.cards?.find(x=>'card:'+x.id===key&&x.stage==='approve'&&x.result)
+ const c=state.cards?.find(x=>!x.run&&'card:'+x.id===key&&x.stage==='approve'&&x.result)
  if(c)return {version:mobileVersion(grant,space,key,c),op:'board',data:{id:c.id,version:c.version}}
 }
 function deskVersion(grant,space,j){
@@ -213,7 +218,7 @@ export async function tick(env,db,device,cache,reports=false,grant=''){
      if(!r.urgent&&!r.key.startsWith('desk:'))continue
      if(r.key.startsWith('desk:')){
       const j=jobs.find(j=>r.key==='desk:'+j.id)
-      if(j&&j.status===r.status&&JSON.stringify(reportOffice(o.id,o.title,{},[j],target.scope).rows[0].parts)===JSON.stringify(r.parts)){
+      if(j&&j.status===r.status&&JSON.stringify(reportOffice(o.id,o.title,{team:s.team,areaNames:s.areaNames,cards:s.cards?.filter(c=>c.run?.id===j.id)},[j],target.scope).rows[0].parts)===JSON.stringify(r.parts)){
        if(j.status!=='결과 확인'){
         r.control={version:deskVersion(grant,o.id,j),action:j.pause?'resume':'pause',priority:j.high?'normal':'urgent'}
         continue

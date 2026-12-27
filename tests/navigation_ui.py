@@ -1,0 +1,201 @@
+"""Cloud Chromium regression test with isolated databases and no external calls."""
+import os
+import secrets
+import subprocess
+import tempfile
+from playwright.sync_api import sync_playwright
+
+SERVER = """
+import {create,storage} from './desktop/app/server.mjs'
+import path from 'node:path'
+const dir=process.env.HOME
+const dev=storage(path.join(dir,'development'),'settalk-development')
+import {office} from './desktop/app/worker/office.js'
+const actors=new Map()
+for(const name of ['작성직원','검토직원','개발직원','테스트직원','지원직원']){
+ const u=await office(dev.DB,'settalk-development','invite',{provider:'codex',name,role:'개발',level:4})
+ actors.set(u.id,u)
+ await office(dev.DB,null,'enter',{ticket:u.ticket,connector:'codex',chatVersion:1,catalog:[{model:'demo',efforts:['high']}],config:{model:'demo',effort:'high'}})
+}
+import {createInterface} from 'node:readline'
+createInterface({input:process.stdin}).on('line',async line=>{
+ const card=dev.readOffice().cards.find(x=>x.project==='AI 검증')
+ const person=actors.get(card.assignee)
+ const q=dev.DB.officeDesk.questions(person)[0]
+ const ref={ticket:person.ticket,id:q.id,stage:'draft'}
+ await office(dev.DB,null,'chat-start',ref)
+ await office(dev.DB,null,'chat-end',{...ref,...JSON.parse(line)})
+ console.log('responded')
+})
+create(storage(dir),process.env.UI_TOKEN,()=>{},dev).listen(39178,'127.0.0.1',()=>console.log('ready'))
+"""
+with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
+    token = secrets.token_hex(32)
+    proc = subprocess.Popen(['node','--input-type=module','-e',SERVER], stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                            env=dict(os.environ, HOME=home, USERPROFILE=home, UI_TOKEN=token))
+    try:
+        assert proc.stdout.readline().strip() == b'ready'
+        browser = driver.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),
+                                         args=['--disable-gpu','--disable-webgl'])
+        page = browser.new_page(reduced_motion='reduce',viewport={'width':1920,'height':1080})
+        page.set_default_timeout(7000)
+        errors = []
+        # Newer Chromium reports this inherited cross-document CSS cancellation.
+        navigation_warning = 'Transition was aborted because of invalid state. ViewTransition opt-in disabled'
+        page.on('pageerror', lambda error: errors.append(str(error)) if str(error) != navigation_warning else None)
+        page.on('dialog', lambda d: d.accept())
+        page.route('**/*',lambda r: r.continue_() if r.request.url.startswith('http://127.0.0.1:39178/') else r.abort())
+        page.add_init_script("if(window===window.top)localStorage.personalStarted='yes'")
+        page.goto('http://127.0.0.1:39178/choose.html#local='+token)
+        page.locator('#choices button').nth(1).click()
+        page.wait_for_selector('.zoneLabel')
+        page.locator('#deskNav').click()
+        page.get_by_role('button',name='AI에 지금 맡기기').click()
+        page.locator('#deskPane:not([inert]) #deskText').wait_for()
+        page.locator('#deskOptions > summary').click()
+        for width,height in [(1920,1080),(960,750),(768,1024),(390,844)]:
+            page.set_viewport_size({'width':width,'height':height})
+            for key in ('deskCriteria','deskMust'):
+                box=page.locator('#'+key).bounding_box()
+                assert box and box['width']>=160, (width,key,box)
+        page.locator('#deskText').fill('유지할 미제출 초안')
+        page.locator('#home').click()
+        page.locator('#deskNav').click()
+        page.get_by_role('button',name='AI에 지금 맡기기').click()
+        assert page.locator('#deskText').input_value()=='유지할 미제출 초안'
+        page.locator('#home').click()
+        page.locator('#deskNav').click()
+        page.get_by_role('button',name='할 일로 저장',exact=True).click()
+        page.locator('#projectName').fill('가짜 검수')
+        page.locator('#cardText').fill('업무 범위 확인')
+        page.locator('#targetFloor').select_option('4')
+        page.locator('#assignee').select_option(label='작성직원 · 품질 검토 · 개발')
+        page.locator('#reviewer').select_option(label='검토직원 · 품질 검토 · 개발')
+        page.locator('#createCard button').click()
+        page.locator('#board .tile').wait_for()
+        page.get_by_role('button',name='브리핑',exact=True).click()
+        assert page.get_by_label('팀 범위').input_value()=='4'
+        assert page.get_by_label('프로젝트 선택').input_value()=='가짜 검수'
+        page.get_by_role('button',name='업무 목록',exact=True).click()
+        assert page.get_by_label('팀 범위').input_value()=='4'
+        page.locator('#board .tile').click()
+        page.get_by_role('button',name='대표가 대신 업무 시작').click()
+        page.get_by_role('button',name='업무 목록',exact=True).wait_for()
+        page.locator('.boardStages [data-stage=doing]').click()
+        page.locator('#board .tile').click()
+        page.get_by_placeholder('결과 작성').fill('테스트 보고서')
+        page.get_by_role('button',name='대표가 대신 결과 제출').click()
+        page.get_by_role('button',name='업무 목록',exact=True).wait_for()
+        page.locator('.boardStages [data-stage=review]').click()
+        page.locator('#board .tile').click()
+        page.get_by_placeholder('검토 의견 작성').fill('검토 통과')
+        page.get_by_role('button',name='대표가 대신 대표 승인 요청').click()
+        page.get_by_role('button',name='업무 목록',exact=True).wait_for()
+        page.keyboard.press('Escape')
+        page.locator('#reportTab').click()
+        page.get_by_role('button',name='가짜 검수 · 업무 범위 확인').click()
+        page.get_by_text('테스트 보고서',exact=True).wait_for()
+        approval=page.evaluate("state.cards.find(c=>c.project==='가짜 검수')")
+        page.get_by_role('button',name='최종 승인',exact=True).click()
+        page.get_by_role('button',name='결재할 일 0',exact=True).wait_for()
+        page.get_by_role('button',name='받은 결과',exact=True).click()
+        page.get_by_text('승인 완료',exact=True).wait_for()
+        assert page.evaluate("async c=>{try{await boardPost({id:c.id,version:c.version,action:'approve'});return false}catch{return true}}",approval)
+        import json
+        def respond(data):
+            proc.stdin.write((json.dumps(data)+'\n').encode())
+            proc.stdin.flush()
+            assert proc.stdout.readline().strip()==b'responded'
+            page.evaluate("refresh()")
+        page.keyboard.press('Escape')
+        page.evaluate("""async()=>{
+          await boardPost({action:'new',level:4,project:'AI 검증',text:'모의 요청',assignee:team[0].id,reviewer:team[1].id})
+          detail(state.cards.find(x=>x.project==='AI 검증').id)
+        }""")
+        page.get_by_role('button',name='AI 배정 및 실행').click()
+        page.get_by_text('업무 취소',exact=True).wait_for()
+        respond({'text':'검토 전 초안'})
+        page.get_by_text('AI 배정 2/8회',exact=False).wait_for()
+        respond({'failed':True,'reason':'network'})
+        page.get_by_text('네트워크 오류',exact=True).wait_for()
+        for width,height in [(390,844),(768,1024),(960,750),(1920,1080)]:
+            page.set_viewport_size({'width':width,'height':height})
+            assert page.locator('#modal').evaluate("e=>e.scrollWidth<=e.clientWidth+1"),width
+            page.get_by_role('button',name='검토 단계만 재시도').click(trial=True)
+        page.get_by_role('button',name='검토 단계만 재시도').click()
+        page.get_by_text('AI 배정 3/8회',exact=False).wait_for()
+        respond({'text':'통과\n요청과 일치'})
+        page.keyboard.press('Escape')
+        page.locator('#reportTab').click()
+        page.get_by_role('button',name='결재할 일 1',exact=True).click()
+        page.get_by_role('button',name='AI 검증 · 모의 요청').click()
+        page.get_by_role('button',name='최종 승인',exact=True).click()
+        page.get_by_role('button',name='결재할 일 0',exact=True).wait_for()
+        page.get_by_role('button',name='받은 결과',exact=True).click()
+        page.get_by_role('button',name='AI 검증 · 모의 요청').click()
+        assert '요청과 일치' in page.locator('#cardDetail').inner_text()
+        page.keyboard.press('Escape')
+        for width,height in [(1920,1080),(960,750),(768,1024),(390,844)]:
+            page.set_viewport_size({'width':width,'height':height})
+            for spot,action in [('회의실','＋ 회의 시작'),('라운지','＋ 라운지 대화')]:
+                page.locator('#officeMenu').click()
+                page.locator('#menuList').get_by_role('button',name=spot,exact=True).click()
+                page.get_by_role('button',name=action).click()
+                assert page.locator('#groupPlace').input_value()==spot
+                assert page.locator('#modal').evaluate("e=>e.scrollWidth<=e.clientWidth+1"),(width,spot)
+                page.keyboard.press('Escape')
+        summary=page.evaluate("""()=>{
+          const group={id:'meet',title:'모의 회의',place:'회의실',ids:['a','b']}
+          const messages=[{group,turn:0,roundId:'r',time:1,topic:'일정',body:'일정'},
+            {group,turn:2,roundId:'r',time:2,reply:'금요일',body:'의견 취합'},
+            {group:{id:'talk',title:'잡담',place:'라운지',ids:['a','b','c']},turn:0,topic:'아이디어',body:'아이디어',time:3}]
+          return conversations.collect({...state,huddle:{messages}},{}).map(r=>[r.place,r.round?.topic,r.round?.conclusion])
+        }""")
+        assert ['회의실','일정','금요일'] in summary and ['라운지','아이디어',None] in summary,summary
+        page.reload()
+        page.locator(".zoneLabel").first.wait_for(state="attached")
+        page.wait_for_function("state?.cards?.some(c=>c.project==='AI 검증'&&c.stage==='done'&&c.result==='검토 전 초안')")
+        page.locator('.zoneLabel').first.wait_for(state='attached')
+        page.wait_for_function("state?.cards?.some(c=>c.project==='가짜 검수'&&c.stage==='done')")
+        page.keyboard.press('Escape')
+        page.locator('#officeMenu').click()
+        page.get_by_role('button',name='업데이트',exact=True).click()
+        page.locator('[data-device-section=update][open]').wait_for()
+        page.keyboard.press('Escape')
+        page.locator('#officeMenu').click()
+        page.get_by_role('button',name='모바일 동기화',exact=True).click()
+        page.locator('[data-device-section=mobile][open]').wait_for()
+        page.keyboard.press('Escape')
+        page.evaluate("""()=>{const original=localAction;localAction=(op,d)=>op==='project'&&d?.op==='status'
+         ?Promise.resolve({job:null,staff:team.map(a=>({...a,model:'demo'}))}):original(op,d);openProjectDesk()}""")
+        candidates=page.locator('#crewPick .projectCandidate input')
+        candidates.first.wait_for()
+        assert candidates.count() >= 4
+        for i in range(3):
+            candidates.nth(i).check()
+        assert candidates.nth(3).is_disabled()
+        assert page.locator('#crewPick > small').inner_text().startswith('선택 3/3')
+        page.get_by_role('searchbox',name='실무 후보 검색').fill('없는 이름')
+        assert page.locator('#crewPick .projectCandidate:visible').count()==0
+        page.get_by_role('searchbox',name='실무 후보 검색').fill('')
+        assert candidates.nth(0).is_checked()
+        info=page.evaluate("""()=>{
+          const record={id:'fixture-revenue',title:'소재 조사 중',posted:false}
+          const synthetic={...state,reports:[record],huddle:{messages:[
+            {id:'root',project:record.id,body:'소재 요청',by:'대표',recipient:'직원',time:1,status:'취소'},
+            {id:'child',parent:'root',project:record.id,reply:'보존된 결과',by:'대표',recipient:'직원',time:2,status:'완료'}
+          ]}}
+          return conversations.collect(synthetic,{})[0]
+        }""")
+        assert info['status']=='취소됨' and info['title']=='콘텐츠 프로젝트'
+        assert any(line.get('text')=='보존된 결과' for line in info['lines'])
+        assert not any(line.get('text')=='취소' for line in info['lines'])
+        page.goto('http://127.0.0.1:39178/office.html')
+        page.locator('.zoneLabel').first.wait_for(state='attached')
+        page.wait_for_function("state&&Array.isArray(state.cards)")
+        assert page.evaluate("!state.cards.some(c=>c.project==='가짜 검수')")
+        assert not errors, errors
+        print('PASS: input width at four sizes, draft, team/project scope, save-to-approval flow, mobile and update shortcuts')
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

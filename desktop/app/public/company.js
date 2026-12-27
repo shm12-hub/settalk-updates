@@ -55,16 +55,16 @@
  function home(){
   if(!started||!state)return
   const body=screen(state.title,'home')
-  const duty=panel(body,(off?'전 직원 퇴근':'근무 중')+'   /   '+state.officeCode)
+  const duty=panel(body,(off?'새 업무 접수 중지됨':'새 업무 접수 중')+'   /   '+state.officeCode)
   const r=row(duty)
-  action(r,off?'출근하기':'퇴근하기',()=>shift(off?'resume':'pause'),true)
+  action(r,off?'새 업무 접수 재개':'새 업무 접수 중지',()=>shift(off?'resume':'pause'),true)
 
-  label(duty,'퇴근하면 모든 기기에서 새 업무가 중지돼요. 외부 앱의 확인 예약은 유지돼요.')
+  label(duty,'모든 기기에서 새 업무만 막는 설정입니다. 앱은 종료하지 않으며 외부 앱 확인 예약은 유지됩니다.')
   const orgPanel=panel(body,'조직 관리')
   const types=['총괄이사','운영이사','팀장','직원']
   label(orgPanel,types.map(t=>t+' '+agents().filter(a=>owner(a).rank===t).length+'명').join(' · '))
   const choices=row(orgPanel)
-  action(choices,'조직원 설정',directory);if(agents().some(a=>owner(a).rank==='팀장'))action(choices,'팀에 맡기기',organization)
+  if(agents().some(a=>owner(a).rank==='팀장'))action(choices,'저장된 팀으로 업무 분담',organization)
 
   if(!desktop)return
   const idle=agents().filter(a=>instant(a)&&!connected(a))
@@ -86,7 +86,7 @@
  }
  btn.onclick=home
  async function shift(op){
-  if(op!=='resume'&&!confirm('전체 사무실에서 새 요청을 중단합니다. 진행 중인 답변이 중단될 수 있어요. 퇴근할까요?'))return
+  if(op!=='resume'&&!confirm('전체 사무실에서 새 요청을 중단합니다. 진행 중인 답변이 중단될 수 있어요. 새 업무 접수를 중지할까요?'))return
   await call('shift',{off:op!=='resume'})
 
   home()

@@ -11,24 +11,23 @@ function openProjectDesk(seed=''){
  </style>
  <output role="alert"></output><div id="runInfo"></div>
  <details id="newWork"><summary>새 작업</summary>
- <label>프로젝트 폴더 경로<input id="rootPath" placeholder="C:&#92;Projects&#92;my-app"></label>
+ <h3>1. 요청과 파일 범위</h3><label>수정 요청<textarea id="codeGoal" rows="3" maxlength="2500" placeholder="예) 빈 배열의 합계는 0으로 반환하도록 수정해 줘."></textarea></label><label>프로젝트 폴더 경로<input id="rootPath" placeholder="C:&#92;Projects&#92;my-app"></label>
  <button class="option" id="scanRoot">파일 목록 불러오기</button>
 
  <label>새 파일 · 기존 폴더에 한 줄당 한 경로, 최대 5개<textarea id="newName" rows="2" placeholder="src/helper.js"></textarea></label>
- <label>수정 요청<textarea id="codeGoal" rows="3" maxlength="2500" placeholder="예) 빈 배열의 합계는 0으로 반환하고 기존 테스트를 통과시켜 줘."></textarea></label>
- <label>개발 총괄<select id="codeLead"></select></label><div id="crewPick"></div>
  <div id="scope"></div>
+ <h3>2. 담당자와 검토</h3><label>개발 총괄<select id="codeLead"></select></label><div id="crewPick"></div>
  <details><summary>총괄에게 파일 추천받기 · 선택 사항</summary>
  <p>검색으로 경로를 좁히면 표시된 목록 중 앞 150개까지 총괄에게 보냅니다. 요청문과 파일명만 전달하며 추천은 별도 1회 호출입니다.</p>
  <button class="option" id="suggestCode">보낼 경로 확인</button><p id="suggestResult"></p></details>
- <label><input type="checkbox" id="peerReview" checked>통합안 교차 검토 · 실무 후보가 있을 때</label>
+ <details><summary>검토 방식과 호출 한도</summary><label><input type="checkbox" id="peerReview" checked>통합안 교차 검토 · 실무 후보가 있을 때</label>
  <label><input type="checkbox" id="strictModel">작성 모델과 다른 모델의 검토 필수</label>
  <label><input type="checkbox" id="extraRound"  checked>두 번째 보완까지 허용</label>
  <label>업무당 AI 호출 한도<select id="callLimit"><option value="6">6회</option><option value="12" selected>12회</option><option value="18">18회</option></select></label>
  <label><input type="checkbox" id="allowAlternate">응답 실패 시 선택한 다른 직원에게 한 번 재배정</label>
- <label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
+ </details><h3>3. 시작 전 확인</h3><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
  <p>JS·TS 문법과 JSON 형식을 확인합니다. Python 3과 JDK가 설치되면 Python 문법과 Java 컴파일도 검사합니다. 외부 의존성은 포함되지 않습니다. 테스트에는 선택한 파일만 쓰며 외부 패키지는 설치하지 않습니다. 테스트는 이 PC에서 실행되며 완전히 격리되지 않습니다.</p>
- <button class="primary full" id="launchCode">전송 범위 확인 후 시작</button></details><button class="option" id="getDiagnostics">프로젝트 진단 저장</button></section>`)
+ <div class="projectFooter"><button class="primary full" id="launchCode">전송 범위 확인 후 시작</button></div></details><button class="option" id="getDiagnostics">프로젝트 진단 저장</button></section>`)
  const desk=$('desk'),out=desk.querySelector('output'),info=$('runInfo'),form=$('newWork'),lead=$('codeLead')
  if(typeof seed==='string'&&seed){
   form.open=true
@@ -41,9 +40,10 @@ function openProjectDesk(seed=''){
  }
  if(!officeId&&isDesktopPC){
   const own=put(desk,'button','셋톡 자체 유지보수','option')
-  own.onclick=openMaintenance;desk.prepend(own)
+  own.onclick=openMaintenance
  }
  let root='',previous='',staff=[],timer
+ const picked=new Set()
  const report=e=>out.textContent=e.message
  const api=d=>localAction('project',d)
  $('getDiagnostics').onclick=async()=>{
@@ -59,8 +59,29 @@ function openProjectDesk(seed=''){
  const panel=(el,title,text)=>{const d=put(el,'details','');put(d,'summary',title);put(d,'pre',text)}
  function choose(){
   const c=$('crewPick');c.replaceChildren()
-  put(c,'p',staff.length?'실무 후보 · 최대 3명, 미선택 시 총괄 단독 작업':'출근한 로컬 Codex 또는 Antigravity 직원이 필요합니다. 연결 후 다시 열어 주세요.')
-  for(const a of staff)if(a.id!==lead.value)box(c,a.name+' · '+a.model,a.id)
+  for(const id of picked)if(id===lead.value||!staff.some(a=>a.id===id))picked.delete(id)
+  put(c,'strong','실무 후보')
+  if(!staff.length){put(c,'p','이 사무실에서 실행 가능한 로컬 Codex 또는 Antigravity 직원이 필요합니다.');return}
+  const search=put(c,'input');search.type='search';search.placeholder='이름, 팀 또는 역할 검색';search.setAttribute('aria-label','실무 후보 검색')
+  const summary=put(c,'small','');summary.setAttribute('aria-live','polite')
+  const list=put(c,'div','','projectCandidates'),rows=[]
+  for(const a of staff)if(a.id!==lead.value){
+   const member=team.find(m=>m.id===a.id)
+   const label=put(list,'label','','projectCandidate')
+   const check=put(label,'input');check.type='checkbox';check.value=a.id;check.checked=picked.has(a.id)
+   if(member){const avatar=put(label,'img');avatar.src=staffImage(member);avatar.alt=''}
+   const text=put(label,'span','')
+   put(text,'strong',a.name+(member?.role?' · '+member.role:''))
+   put(text,'small',[levels[member?.level],a.model].filter(Boolean).join(' · '))
+   check.onchange=()=>{if(check.checked)picked.add(a.id);else picked.delete(a.id);render()}
+   rows.push({label,check})
+  }
+  function render(){
+   const phrase=search.value.trim().toLowerCase()
+   for(const {label,check} of rows){label.hidden=!label.textContent.toLowerCase().includes(phrase);check.disabled=picked.size>=3&&!check.checked}
+   summary.textContent='선택 '+picked.size+'/3 · '+(staff.filter(a=>picked.has(a.id)).map(a=>a.name).join(', ')||'총괄 단독 작업')
+  }
+  search.oninput=render;render()
  }
  lead.onchange=choose
  function paint(j){
@@ -169,7 +190,7 @@ function openProjectDesk(seed=''){
   const {job,staff:people}=await api({op:'status'})
   if(!modal.open||!desk.isConnected)return
   staff=people;lead.replaceChildren()
-  for(const a of staff)lead.add(new Option(a.name+' · '+a.model,a.id))
+  for(const a of staff)lead.add(new Option(a.name+(team.find(m=>m.id===a.id)?.role?' · '+team.find(m=>m.id===a.id).role:'')+' — '+a.model,a.id))
   choose();paint(job)
   if(job?.status==='실행 중')timer=setTimeout(()=>{if(modal.open&&desk.isConnected)refresh().catch(report)},1800)
  }

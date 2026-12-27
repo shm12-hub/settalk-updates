@@ -106,7 +106,8 @@ function render(){
  const registered=team.filter(a=>a.kind==='guest').length
  $('count').textContent=state.off?'퇴근 중':registered?'접속 '+team.filter(connected).length+' / '+registered+'명':''
  $('count').classList.toggle('hasOnline',!state.off&&team.some(connected))
- $('quickHire').hidden=!admin()
+ $('quickHire').hidden=!admin()||registered>0
+ $('deskNav').hidden=!canManage
  $('channel').innerHTML=(a?face(a):icon('chat'))+esc(a?.name||'팀 채팅')
  $('back').hidden=!dm&&innerWidth>820
  $('members').innerHTML=icon('users')+team.length
@@ -155,7 +156,7 @@ async function refresh(){
    state.queue=next.queue
    state.pcWorking=next.pcWorking
    if(changed||state.log.some(m=>(m.broadcast||[m.chat]).some(c=>['waiting','working'].includes(c?.status)))||old>state.now||Math.floor(old/60000)!==Math.floor(state.now/60000)||team.some(a=>a.kind==='guest'&&old-a.last<=60000&&!connected(a)))render()
-  }else{if(state?.officeCode&&state.officeCode!==next.officeCode){location.reload();return}state=next;team=state.team;render()}
+  }else{if(state?.officeCode&&state.officeCode!==next.officeCode){location.reload();return}state=next;team=state.team;render();if(modal.open)$('cardDetail')?.sync?.()}
   if(location.search==='?legacy=1'&&window.openRevenue&&state.pilot&&!state.pilot.archived&&!state.pilot.steps[0].crew){
    history.replaceState(null,'',location.pathname);window.openRevenue()
   }
@@ -213,7 +214,21 @@ function add(advanced=-1){
   put(row,'button','초대 취소').onclick=async()=>{try{await api('remove',{id:a.id});await refresh();add()}catch(e){err(e)}}
  }
 }
-function settings(section='office'){
+async function openDeskSetting(key){
+ try{
+  const data=await localAction('secretary',{op:'view'})
+  if(modal.open)modal.close()
+  conversations.enter('secretary');secretaryUI.configure(key,data)
+ }catch(e){err(e)}
+}
+function showWorkAutomation(){
+ show('업무 자동화와 지침','<div id="workShortcuts"></div>')
+ const box=$('workShortcuts')
+ if(isDesktopPC)put(box,'button','반복 업무 예약','option').onclick=()=>openDeskSetting('repeat')
+ put(box,'button','직원별 자동 실행','option').onclick=()=>openDeskSetting('individual')
+ put(box,'button','업무지침','option').onclick=()=>secretaryUI.policy()
+}
+function settings(section='office',target=''){
  if(!admin())return
  show('설정','<div id="settingsTabs"></div><div id="officePrefs"><label>사무실 이름<input id="rename" maxlength="20" value="'+esc(state.title)+'"></label><button id="save" class="primary full">저장</button><div id="preferences"></div><details><summary>초대 관리</summary><p>번호 '+esc(state.officeCode)+'</p><button class="option" id="stop">초대 링크 무효화 및 링크 참여자 내보내기</button></details></div><div id="workPrefs" hidden></div><div id="pcPrefs" hidden></div>')
  const options=$('preferences')
@@ -254,6 +269,7 @@ function settings(section='office'){
   const b=put(tabs,'button',label);b.dataset.key=key;b.onclick=()=>choose(key)
  }
  choose([...tabs.children].some(b=>b.dataset.key===section)?section:'office')
+ if(section==='pc'&&target){const panel=panels.pc.querySelector('[data-device-section="'+target+'"]');if(panel){panel.open=true;panel.querySelector('summary')?.focus();panel.scrollIntoView({block:'start'})}}
  $('save').onclick=async()=>{try{if($('rename').value.trim()){await api('title',{name:$('rename').value.trim()});modal.close();refresh()}}catch(e){err(e)}}
  $('stop').onclick=async()=>{if(confirm('링크 참여자 전원을 내보내고 초대를 종료할까요?')){try{await api('stop');modal.close();refresh()}catch(e){err(e)}}}
 }

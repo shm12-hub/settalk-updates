@@ -155,10 +155,17 @@ const conversations=(()=>{
    }
    const group=m.group||top.group,proj=m.project||top.project,dev=m.devTask||top.devTask
    const id=group?.id||proj||dev||top.id
-   const name=group?.title||(proj?[s.pilot,...s.reports||[]].find(x=>x?.id===proj)?.title:dev?work.find(x=>x.id===dev)?.goal:top.body)
+   const archived=proj?s.reports?.find(x=>x.id===proj):null
+   const name=group?.title||(proj?(archived||(s.pilot?.id===proj?s.pilot:null))?.title:dev?work.find(x=>x.id===dev)?.goal:top.body)
    if(!list.has(id))list.set(id,make(id,cut(name||top.body)||'업무 대화',group?.ids))
    const room=list.get(id)
+   if(archived){room.status=archived.posted?'게시 완료':'취소됨';if(room.title==='소재 조사 중')room.title='콘텐츠 프로젝트'}
    room.group=!!group;room.raw=true
+   if(group){
+    room.purpose=group.place
+    if(!m.turn&&(!room.round||m.time>=room.round.time))room.round={id:m.roundId,time:m.time,topic:m.topic||m.body}
+    if(m.turn===group.ids.length&&m.reply&&room.round?.id===m.roundId)room.round.conclusion=m.reply
+   }
    for(const v of [m.from,m.to])if(v&&v!=='me')room.ids.add(v)
    room.time=Math.max(room.time,m.answered||m.time)
    if(live(m))room.open.push(m)
@@ -166,7 +173,7 @@ const conversations=(()=>{
    if(!group||!m.turn)room.lines.push({name:m.by,text:m.body,to:group?'':m.recipient,at:m.time,ref:m})
    if(m.consulted&&!items.some(x=>x.parent===m.id&&x.reply))room.lines.push({name:'동료',text:m.consulted,at:m.answered||m.time})
    if(m.reply)room.lines.push({name:m.recipient,text:m.reply,at:m.answered||m.time,ref:m})
-   if(m.issue||['실패','취소'].includes(m.status))room.lines.push({name:'셋톡',text:m.issue||m.status,at:m.answered||m.time})
+   if((!archived||m.status!=='취소')&&(m.issue||['실패','취소'].includes(m.status)))room.lines.push({name:'셋톡',text:m.issue||m.status,at:m.answered||m.time})
   }
   for(const [k,j] of Object.entries({dialogue:feed.dialogue,project:feed.project})){
    if(!j)continue
@@ -185,7 +192,7 @@ const conversations=(()=>{
     const events=t.history,ids=[...new Set([...events.map(e=>e.id),t.call?.id].filter(Boolean))]
     const r=list.get(id)||make(id,cut(j.goal||t.goal,32),ids,j.updated)
     for(const v of ids)r.ids.add(v)
-    r.kind='secretary';r.order=j.id;r.status=j.tasks.every(x=>x.phase===5)?'완료':j.status
+    r.kind='secretary';r.order=j.id;r.card=j.card?.id;r.status=j.status
     r.lines.push({name:'비서실',text:t.goal,at:j.at},...events.map(e=>({...e,name:e.name+' · '+e.stage})))
     if(t.call&&!j.pause)r.open.push({to:t.call.id,status:t.call.stage})
     list.set(id,r)
@@ -193,7 +200,7 @@ const conversations=(()=>{
   }
   for(const room of list.values()){
    room.lines.sort((a,b)=>(a.at||0)-(b.at||0))
-   room.place=room.ids.size>=3?'회의실':'라운지'
+   room.place=room.purpose||(room.ids.size>=3?'회의실':'라운지')
   }
   return [...list.values()].sort((a,b)=>Number(!!b.open.length)-Number(!!a.open.length)||b.time-a.time)
  }
@@ -264,20 +271,32 @@ const conversations=(()=>{
    if(id==='inbox')officeMotion.cascade(panel,'.talkItem')
   }
  }
- function newRoom(){
-  show('새 대화방','<form id="groupForm"><label>방 이름<input maxlength="36" required id="groupTitle" placeholder="예) 다음 주 기획 회의"></label><div id="groupPeople"></div><label>첫 메시지<textarea required maxlength="1400" id="groupGoal" rows="3"></textarea></label><small id="groupCost"></small><button class="primary full" id="groupStart">대화 시작</button></form>')
+ function checkTransfer(ids,text){
+  const recipients=[...ids].map(id=>team.find(a=>a.id===id))
+  if(recipients.some(a=>!a))throw Error('참여자를 다시 확인하세요.')
+  const file=text.match(/\[파일: ([^\n]+)\]/)?.[1]
+  if(!file&&recipients.every(a=>['codex','agy'].includes(a.provider)))return true
+  return confirm('받는 직원 · '+recipients.map(a=>a.name+' ('+a.provider+')').join(', ')+'\n전달 자료 · '+(file||'메시지만')+'\n'+text.slice(0,240)+(text.length>240?'…':'')+'\n대화 기록에 남습니다. 전송할까요?')
+ }
+ function newRoom(spot=''){
+  show('새 대화방','<form id="groupForm"><label>대화 목적<select id="groupPlace"><option>회의실</option><option>라운지</option></select></label><label>방 이름<input maxlength="36" required id="groupTitle" placeholder="예) 다음 주 기획 회의"></label><div id="groupPeople"></div><label><span id="groupPurpose"></span><textarea required maxlength="1400" id="groupGoal" rows="3"></textarea></label><small id="groupCost"></small><button class="primary full" id="groupStart">대화 시작</button></form>')
+  const place=$('groupPlace')
+  place.value=spot==='라운지'?'라운지':'회의실'
   const choices=team.filter(a=>a.kind==='guest')
   const ids=[]
   const update=()=>{
-   $('groupStart').disabled=ids.length<2||ids.length>12
-   $('groupCost').textContent=ids.length<2?'직원 2~12명 선택 · 첫 직원이 진행':byId(ids[0])+' 진행 · '+(ids.length<3?'라운지':'회의실')+' · 응답 '+(ids.length+1)+'회 예정'
+   const meeting=place.value==='회의실',max=meeting?12:4
+   $('groupPurpose').textContent=meeting?'안건 · 함께 결정할 내용':'대화 주제 · 자유롭게 나눌 의견'
+   $('groupStart').disabled=ids.length<2||ids.length>max
+   $('groupCost').textContent=ids.length<2||ids.length>max?'직원 2~'+max+'명 선택 · 첫 직원이 진행':ids.map(byId).join(', ')+' · '+place.value+' · 응답 '+(ids.length+1)+'회 예정'
   }
+  place.onchange=update
   for(const a of choices){
    const b=put($('groupPeople'),'button',a.name+' · '+(connected(a)?'접속':'대기'),'roomChoice')
    b.type='button';b.setAttribute('aria-pressed','false')
    b.onclick=()=>{
     if(ids.includes(a.id))ids.splice(ids.indexOf(a.id),1)
-    else if(ids.length<12)ids.push(a.id)
+    else if(ids.length<(place.value==='회의실'?12:4))ids.push(a.id)
     b.setAttribute('aria-pressed',String(ids.includes(a.id)));update()
    }
   }
@@ -288,7 +307,9 @@ const conversations=(()=>{
    e.preventDefault()
    const btn=$('groupStart');btn.disabled=true
    try{
-    const r=await api('room-group',{title:$('groupTitle').value,ids,text:chatDocs.read($('groupGoal'))})
+    const text=chatDocs.read($('groupGoal'))
+    if(!checkTransfer(ids,text))return
+    const r=await api('room-group',{title:$('groupTitle').value,ids,text,place:place.value})
     modal.close();await refresh();enter(r.room)
    }catch(e){err(e)}finally{btn.disabled=false}
   }
@@ -296,7 +317,8 @@ const conversations=(()=>{
  function listRooms(spot=''){
   show(spot||'팀 채팅','<div id="roomList"></div>')
   const root=$('roomList')
-  put(root,'button','＋ 새 대화방','primary full').onclick=newRoom
+  if(spot)put(root,'p',spot==='회의실'?'안건을 논의하고 진행자가 결론과 남은 쟁점을 정리합니다.':'질문과 아이디어를 자유롭게 나눕니다. 결재나 업무 배정은 진행하지 않습니다.')
+  put(root,'button',spot==='회의실'?'＋ 회의 시작':spot?'＋ 라운지 대화':'＋ 새 대화방','primary full').onclick=()=>newRoom(spot)
   put(root,'button','한 명에게 질문','option').onclick=()=>ask()
   for(const r of rooms.filter(r=>!spot||r.place===spot)){
    const b=put(root,'button','','roomRow')
@@ -381,7 +403,7 @@ const conversations=(()=>{
    const caret=focused?document.activeElement.selectionStart:0
    bar.replaceChildren()
    const switcher=put(bar,'div','','inboxSwitch')
-   for(const [staff,title] of [[false,'채팅방'],[true,'직원']]){
+   for(const [staff,title] of [[false,'채팅방'],[true,'1:1 대화']]){
     const b=put(switcher,'button',title)
     b.setAttribute('aria-pressed',String(staffView===staff))
     if(staff&&unread.size)b.classList.add('hasUnread')
@@ -459,6 +481,13 @@ const conversations=(()=>{
   meta.replaceChildren()
   put(meta,'strong',room.title)
   put(meta,'small',room.place+' · '+[...room.ids].map(byId).join(', ')+' · '+(room.status||room.open[0]?.status||'종료'))
+  if(room.group&&room.round){
+   const meeting=room.place==='회의실'
+   const summary=put(meta,'details','')
+   put(summary,'summary',(meeting?'안건과 결론':'대화 목적')+' · '+cut(room.round.topic,32))
+   put(summary,'p',room.round.topic)
+   if(meeting)put(summary,'p','결론 · '+(room.round.conclusion||'아직 기록된 결론이 없습니다.'))
+  }
   const bottom=changed||lines.scrollHeight-lines.scrollTop-lines.clientHeight<80
   const before=lines.scrollTop
   const expanded=new Set([...lines.querySelectorAll('details[open]')].map(e=>e.dataset.seq))
@@ -476,7 +505,8 @@ const conversations=(()=>{
   lines.scrollTop=bottom?lines.scrollHeight:before
   if(room.group&&!room.open.length&&send.firstChild?.dataset?.chatRoom===room.id)return
   send.replaceChildren()
-  if(room.kind==='secretary')put(send,'button','비서실에서 보기','option').onclick=()=>{secretaryUI.select(room.order);enter('secretary')}
+  if(room.card)put(send,'button','업무 카드 열기','option').onclick=()=>detail(room.card)
+  else if(room.kind==='secretary')put(send,'button','비서실에서 보기','option').onclick=()=>{secretaryUI.select(room.order);enter('secretary')}
   else if(room.kind)put(send,'button',room.kind==='project'?'수정안 확인':'모델 협업 열기','option').onclick=()=>room.kind==='project'?openProjectDesk():openModelDialogue()
   else if(room.group&&!room.open.length){
    if(drafts.has(room.id)){send.append(drafts.get(room.id));drafts.delete(room.id);return}
@@ -495,6 +525,7 @@ const conversations=(()=>{
     submit.disabled=true
     try{
      const text=chatDocs.read(area)
+     if(!checkTransfer(room.ids,text))return
      await api('room-group',{room:room.id,text})
      chatDocs.clear(area);area.value=''
      await refresh()
@@ -520,6 +551,7 @@ const conversations=(()=>{
    const btn=e.target.querySelector('.primary');btn.disabled=true
    try{
     const text=chatDocs.read($('roomText'))
+    if(!checkTransfer(group?group.ids:[to.value],text))return
     const v=group?await api('room-group',{room:group.id,text}):await api('room-ask',{to:to.value,thread:ref?.id,text})
     modal.close();await refresh()
     if(!group)enter(rooms.find(r=>r.open.some(m=>m.id===v.id))?.id||'')

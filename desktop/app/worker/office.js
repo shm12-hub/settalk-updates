@@ -507,7 +507,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
   const drop=a=>path==='stop'?a.kind==='guest':a.id===d.id
   ensure(!j?.running||!s.team.some(a=>drop(a)&&j.members.some(b=>b.id===a.id)),'참여 중인 업무를 먼저 중단하거나 재배정하세요.')
   for(const c of s.cards||[]){
-   if(c.stage==='done')continue
+   if(c.stage==='done'||c.run)continue
    if(s.team.some(a=>drop(a)&&a.id===c.assignee)){c.assignee='';if(c.stage==='doing')c.stage='todo';c.version++}
    if(s.team.some(a=>drop(a)&&a.id===c.reviewer))c.reviewer=''
   }

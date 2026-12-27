@@ -159,7 +159,7 @@ export function storage(dir,space){
   }}}}
   await office(wrapper,uid,op,data)
  }
- return {dir,check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',readOffice:()=>{const r=current();return r?JSON.parse(r.data):null},DB,BUCKET,backup,transfer,restore,snapshot,repairEmptyCards,usage,applied,once,close:()=>db.close()}
+ return {dir,officeKey:key,check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',readOffice:()=>{const r=current();return r?JSON.parse(r.data):null},DB,BUCKET,backup,transfer,restore,snapshot,repairEmptyCards,usage,applied,once,close:()=>db.close()}
 }
 function command(exe,args){
  return new Promise((resolve,reject)=>{
@@ -332,6 +332,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     if(p==='/local/secretary'){
      if(!managed&&(req.headers['x-remote-device']||req.headers.origin!==base))return json({},403)
      const data=JSON.parse(body)
+     data.officeScope=Number(isDev)
      if(managed){
       const allowed=['view','individual-run','individual-save','individual-stop','submit','policy','pause','cancel','priority','retry','accept']
       if(!allowed.includes(data.op)||data.post||data.research||data.saveResult)return json({error:'PC에서 관리하세요.'},403)
@@ -363,6 +364,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      if(data.op==='ig-connect')return json(await desk.ig.connect(data.token))
      if(data.op==='ig-disconnect')return json(desk.ig.disconnect())
      const result=desk.command(data)
+     if(Array.isArray(result.jobs))result.jobs=result.jobs.filter(j=>!j.card||j.scope===Number(isDev))
      if(managed)for(const job of result.jobs||[])delete job.savedFile
      return json(result)
     }
@@ -395,6 +397,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       rev=revisionOf(stamp)
       if(revision===rev)return json({unchanged:true,rev})
       view=desk.command({op:'view'})
+      view.jobs=view.jobs.filter(j=>!j.card||j.scope===Number(isDev))
       if(view.error)rev=revisionOf(desk.stamp())
      }catch{rev='';warnings.push('비서실 백업 확인 필요')}
      return json({...feed,desk:view,rev})

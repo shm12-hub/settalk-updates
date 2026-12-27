@@ -50,3 +50,20 @@
 #seats.compact .seat span{max-width:74px;overflow:hidden;text-overflow:ellipsis}
 #seats.compact .seat.talk span{overflow:visible}
 @media(min-width:1210px){.toolbar{gap:8px}.toolbar #levels{padding:0;flex-shrink:0}.toolbar #levels button,.toolbar #floorActions{height:38px;font-size:13px}.toolbar h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.toolbar #count{display:none}}
+
+/* The board switches to a stage list when its own panel is narrow. */
+#board{container-type:inline-size}
+#boardBar{flex-wrap:wrap}
+#columns .boardStages{display:none}
+#columns .boardEmpty{width:100%;padding:14px;color:#455b73}
+#columns.approval .lane{width:100%;box-sizing:border-box}
+#newWorkEntry{display:grid;gap:8px}
+#newWorkEntry small{color:#455b73;margin-bottom:8px}
+@container (max-width: 950px){
+ #columns.list{display:block;overflow:visible}
+ #columns.list .boardStages{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+ #columns .boardStages button{min-height:40px;padding:6px 10px}
+ #columns .boardStages button[aria-pressed=true]{background:#e2eeff;color:#174986}
+ #columns.list .lane{width:auto;min-width:0}
+ #columns.list .lane[data-selected=false]{display:none}
+}

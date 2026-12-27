@@ -94,14 +94,12 @@ function personalPanel(panel){
  if(devMode){
   mobilePanel(top)
   updatePanel(top)
-  put(panel,'button','셋톡 완전히 종료','option').onclick=quitSetTalk
   put(panel,'p','기록은 이 PC에 저장돼요.')
   if(empty&&!state.development&&!state.devHistory?.length){
    const file=put(panel,'input','');file.type='file';file.accept='.json';file.hidden=true
    put(panel,'button','개발실 백업 가져오기','option').onclick=()=>file.click()
    file.onchange=async()=>{try{if(file.files[0]?.size>96000000)throw Error('파일 크기를 확인하세요.');if(file.files[0]){await localAction('import',JSON.parse(await file.files[0].text()));location.reload()}}catch(e){err(e)}finally{file.value=''}}
   }
-  put(panel,'button',conversations.ownTitle(0)+'로 이동','option').onclick=()=>location.replace('/office.html')
   return
  }
  if(!empty){
@@ -168,7 +166,6 @@ function personalPanel(panel){
  health.ontoggle=()=>{if(health.open)checkHealth()}
  put(health,'button','저장소 · 화면 파일 점검','option').onclick=()=>checkHealth(true)
  updatePanel(top)
- put(panel,'button','셋톡 완전히 종료','option').onclick=quitSetTalk
 }
 async function quitSetTalk(){
  if(!confirm('창만 닫으면 셋톡이 백그라운드에서 계속 실행됩니다. 모든 사무실의 직원과 자동 업무를 중단하고 완전히 종료할까요?'))return
@@ -198,7 +195,7 @@ function profilePanel(){
 }
 
 function mobilePanel(panel){
- const cloud=put(panel,'details','')
+ const cloud=put(panel,'details','');cloud.dataset.deviceSection='mobile'
  put(cloud,'summary','노트북 · 모바일 동기화')
  const status=put(cloud,'p','상태 확인 중')
  const form=put(cloud,'form','')

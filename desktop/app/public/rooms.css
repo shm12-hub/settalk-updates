@@ -6,6 +6,7 @@
 #roomBar[hidden],#roomThread[hidden],aside.inRoom :is(#compose,#log,#streamText,#replyWatch,#incoming,#demoInvite){display:none!important}
 #roomThread{min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden;color:#1f3550}
 #roomMeta,#roomSend{padding:8px 16px;overflow-wrap:anywhere}
+#roomMeta{max-height:32%;overflow:auto}#roomMeta details{font-size:13px;white-space:pre-wrap}#roomMeta summary{cursor:pointer}
 #roomMeta small,.roomRow small,.bubbleRow small,.waitingRoom{display:block;color:#526980;font-size:12px;margin:4px 0}
 #roomLines{flex:1;min-height:0;overflow:auto;padding:0 16px 10px;overscroll-behavior:contain}
 .bubbleRow{display:flex;align-items:flex-start;flex-direction:column;margin:12px 0;overflow-wrap:anywhere}

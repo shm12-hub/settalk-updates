@@ -440,6 +440,8 @@ const secretaryUI=(()=>{
    const enabled=toggle('자동 실행 켜기',r?.enabled)
    const carry=toggle('다음 회차의 계획에 직전 완료 결과 참고 (최대 1,200자)',r?.carry)
    const continuous=toggle('상시 자율 · 완료 직후 다음 업무 시작',r?.continuous)
+   const mode=choice(field('실행 방식'),[['manual','수동'],['scheduled','일정 간격마다'],['continuous','완료 후 반복']],r?.continuous?'continuous':r?.enabled?'scheduled':'manual','실행 방식')
+   enabled.parentNode.hidden=true;continuous.parentNode.hidden=true
    el(box,'small','상시 모드는 완료 직후 반복합니다. 시간대와 횟수는 무인 운영에서 설정하세요. 검토에 별도 PC 직원이 필요해요. 오류나 반려 3회 후에는 확인을 기다려요. PC와 셋톡을 켜 두세요.')
    let account=data.instagram,post,images,reference
    const timing=el(box,'details','','integration')
@@ -557,14 +559,14 @@ const secretaryUI=(()=>{
     display();linkBox.open=!!r?.post
    }
    function syncMode(){
-    if(continuous.checked)enabled.checked=true
-    interval.disabled=continuous.checked;enabled.disabled=continuous.checked
+    enabled.checked=mode.value!=='manual';continuous.checked=mode.value==='continuous'
+    interval.closest('label').hidden=mode.value!=='scheduled';interval.disabled=mode.value!=='scheduled'
     approval.disabled=!!post?.checked
     if(approval.disabled)approval.checked=false
     review.disabled=continuous.checked||!!post?.checked
     if(review.disabled)review.checked=true
    }
-   continuous.onchange=syncMode;if(post)post.onchange=syncMode;syncMode()
+   mode.onchange=syncMode;if(post)post.onchange=syncMode;syncMode()
    const save=()=>{
     if(!dailyRuns.checkValidity()||start.value!==''&&start.value===end.value){
      timing.open=true;dailyRuns.focus();err(Error('시작과 마감 시각은 다르게, 횟수는 0~1440 사이 정수로 입력하세요.'));return
@@ -587,7 +589,7 @@ const secretaryUI=(()=>{
    group('담당자',spaces,employee,planner,models)
    group('업무 내용',goal,criteria)
    group('협업과 승인',peers,review,approval,carry)
-   group('실행 일정',interval,enabled,continuous,continuous.parentNode.nextElementSibling)
+   group('실행 일정',interval,mode,mode.parentNode.nextElementSibling);interval.closest('label').before(mode.closest('label'))
    const actions=el(box,'div','','saveRule')
    const hint=el(actions,'small');hint.setAttribute('aria-live','polite')
    function describeMode(){
@@ -604,6 +606,7 @@ const secretaryUI=(()=>{
   if(box.querySelector('.saveRule'))box.append(box.querySelector('.saveRule'))
   modal.scrollTop=0
  }
+ let updateSummary=()=>{}
  function init(){
   const pane=document.createElement('div');pane.id='deskPane';pane.hidden=true
   $('roomThread').after(pane)
@@ -631,15 +634,19 @@ const secretaryUI=(()=>{
    const cb=el(el(auto,'label',title),'input');cb.id=id;cb.type='checkbox'
   }
   const fields=el(opts,'div','','deskFields')
-  for(const [id,title,limit] of [['deskCriteria','합격 기준 · 예) 근거와 예외를 포함',600],['deskMust','필수 문구 · 한 줄에 하나씩',300]]){
-   const field=el(fields,'textarea');field.id=id;field.placeholder=title;field.rows=2;field.maxLength=limit;field.setAttribute('aria-label',title)
+  for(const [id,title,example,limit] of [['deskCriteria','합격 기준','예) 근거와 예외를 포함',600],['deskMust','필수 문구','한 줄에 하나씩 입력',300]]){
+   const label=el(fields,'label',title)
+   const field=el(label,'textarea');field.id=id;field.placeholder=example;field.rows=2;field.maxLength=limit
   }
   choice(grid,[['text','자유 형식'],['json','JSON 객체 검사']],'text','결과 형식').id='deskFormat'
   el(opts,'small','통합 시 기준은 최종본에 적용해요. 사전 협업은 인원과 한도가 허용할 때만 진행해요. 독립 검수에는 별도 CLI 직원이 필요해요.')
   const plan=el(el(row,'label','AI 분배 '),'input');plan.type='checkbox';plan.id='deskPlan'
-  const hint=el(opts,'small');hint.id='deskHint'
+  const hint=el(foot,'small');hint.id='deskHint'
   function update(){
-   hint.textContent=(+scope.value===2?'두 사무실에 지시 공유 · ':'')+(plan.checked?'비서실장이 업무 분해':'사무실별 1건')+' · '+$('deskCap').selectedOptions[0].text+' · '+$('deskReview').selectedOptions[0].text+($('deskAssist').checked?' · 협업':'')+($('deskMerge').checked?' · 통합':'')
+   const groups=(current?.people||[]).filter((_,i)=>+scope.value===2||+scope.value===i)
+   const staff=groups.flatMap(p=>p.staff).filter(a=>['agy','codex'].includes(a.provider)&&a.model)
+   const ready=new Set(staff.filter(a=>a.online).map(a=>a.id)).size
+   hint.textContent=(officeId?state.title:scope.selectedOptions[0].text)+' · '+(plan.checked?'비서실장이 분배':'자동 배정')+(current?' · 연결 확인 '+ready+'명'+(ready?'':' (실행 대기)'):'')+' · '+$('deskCap').selectedOptions[0].text+' · '+$('deskReview').selectedOptions[0].text+($('deskAssist').checked?' · 협업':'')+($('deskMerge').checked?' · 통합':'')
   }
   scope.onchange=()=>{
    const space=+scope.value
@@ -651,15 +658,17 @@ const secretaryUI=(()=>{
    update()
   }
   foot.onchange=update;update()
-  const compose=el(foot,'div','','deskRow')
+  const compose=el(foot,'div','','deskRow deskCompose')
   const area=el(compose,'textarea');area.id='deskText';area.maxLength=1200;area.rows=2;area.placeholder='초안이나 분석을 맡겨보세요'
   area.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();submit()}}
-  button(compose,'지시',submit,'primary')
+  area.setAttribute('aria-label','AI에 맡길 업무')
+  button(compose,'AI에 맡기기',submit,'primary')
+  updateSummary=update
  }
  const category=j=>j.closed?'종료':j.status==='결과 확인'?'결재 대기':j.pause||j.tasks.some(t=>t.problem||/필요|접속 대기|출근 대기/.test(t.wait))?'확인 필요':'진행 중'
  const rank=j=>['확인 필요','결재 대기','진행 중','종료'].indexOf(category(j))
- function list(){
-  show('업무 현황','<div id="deskList"></div>')
+ function list(initial='전체'){
+  show(initial==='확인 필요'?'확인 필요':'업무 현황','<div id="deskList"></div>')
   const box=$('deskList')
   const u=current.usage
   if(u){
@@ -737,9 +746,9 @@ const secretaryUI=(()=>{
   const search=el(box,'input');search.type='search';search.placeholder='업무, 담당자, 사무실 검색'
   const bar=el(box,'div','','jobFilters'),rows=el(box,'div')
   const filters=['전체','확인 필요','결재 대기','진행 중','종료']
-  let selectedFilter='전체'
+  let selectedFilter=filters.includes(initial)?initial:'전체'
   const paintList=()=>{
-   const jobs=current.jobs.filter(j=>[j.goal,j.ownerName,...j.spaces.map(i=>current.people[i].name),...j.tasks.flatMap(t=>[t.goal,t.call?.name,t.problem,t.wait,...t.history.map(h=>h.name)])].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()))
+   const jobs=current.jobs.filter(j=>[j.card?.project,j.goal,j.ownerName,...j.spaces.map(i=>current.people[i].name),...j.tasks.flatMap(t=>[t.goal,t.call?.name,t.problem,t.wait,...t.history.map(h=>h.name)])].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()))
    rows.replaceChildren()
    for(const [i,b] of [...bar.children].entries()){
     const f=filters[i]
@@ -748,9 +757,9 @@ const secretaryUI=(()=>{
    }
    for(const j of jobs.sort((a,b)=>rank(a)-rank(b)||Number(!!b.high)-Number(!!a.high)||b.at-a.at)){
     if(selectedFilter!=='전체'&&category(j)!==selectedFilter)continue
-    const b=button(rows,'',()=>{selected=j.id;last='';modal.close();paint(true,current)},'roomRow')
+    const b=button(rows,'',()=>{if(j.card&&state.cards.some(x=>x.id===j.card.id))return detail(j.card.id);selected=j.id;last='';modal.close();paint(true,current)},'roomRow')
     const t=j.tasks.find(t=>t.problem)||j.tasks.find(t=>t.wait)||j.tasks.find(t=>t.call)
-    el(b,'strong',(j.high?'긴급 · ':'')+j.goal.slice(0,70))
+    el(b,'strong',(j.high?'긴급 · ':'')+(j.card?j.card.project+' · ':'')+j.goal.slice(0,70))
     el(b,'small',j.spaces.map(i=>current.people[i].name).join(' · ')+' · '+j.status+' · '+j.tasks.filter(t=>t.phase===5).length+'/'+j.tasks.length+' 완료')
     if(t&&!j.closed)el(b,'small',t.problem||t.wait||t.call?.name)
    }
@@ -774,6 +783,14 @@ const secretaryUI=(()=>{
   const card=el(feed,'article','','deskCard')
   el(card,'small',(j.high?'긴급 · ':'')+j.status+' · '+j.used+'/'+j.cap+'회 배정')
   el(card,'strong',j.goal)
+  if(j.card){
+   el(card,'p',current.people[j.scope].name+' / '+levels[j.card.level]+' / '+j.card.project)
+   const c=state.cards.find(x=>x.id===j.card.id)
+   if(c)button(card,'업무 카드 열기',async()=>{await refresh();detail(c.id)},'primary')
+   else el(card,'small','보드에서 정리한 업무')
+   if(!c)for(const t of j.tasks)el(card,'p',[t.result,t.review].filter(Boolean).join(' · '))
+   return
+  }
   if(j.post)el(card,'small',j.post.media?'Instagram 게시 ID · '+j.post.media:j.closed||'Instagram · 검토 후 게시')
   if(j.harness||j.checklist)el(card,'small','사내 기준 적용 · 버전 '+(j.policyVersion||1))
   if(j.source)el(card,'small',(j.individual?'개별 · '+j.ownerName:j.source==='repeat'?'반복 업무':'팀 채팅')+' · '+current.people[j.spaces[0]].name)
@@ -825,7 +842,7 @@ const secretaryUI=(()=>{
    const token=el(files,'input');token.type='password';token.autocomplete='off';token.placeholder='Drive 쓰기용 OAuth 토큰 · 저장 안 함'
    const folder=el(files,'input');folder.type='url';folder.placeholder='Drive 대상 폴더 링크 · 생략하면 기본 위치'
    const upload=button(files,'Drive에 사본 만들기',async()=>{
-    if(!token.value.trim()||!confirm('완료 결과와 검토 의견, 출처를 Google Drive '+(folder.value.trim()||'기본 위치')+'에 텍스트로 저장할까요? 다시 보내면 사본이 추가됩니다.'))return
+    if(!token.value.trim()||!confirm(j.goal+'\n완료 결과와 검토 의견, 출처를 Google Drive '+(folder.value.trim()||'기본 위치')+'에 텍스트로 저장할까요? 다시 보내면 사본이 추가됩니다.'))return
     upload.disabled=true
     try{
      const {url}=await localAction('secretary',{op:'result-file',id:j.id,token:token.value.trim(),folder:folder.value.trim(),confirm:true})
@@ -844,7 +861,7 @@ const secretaryUI=(()=>{
   }
   if(!j.closed){
    const actions=el(card,'div','','deskRow')
-   if(j.status==='결과 확인')button(actions,'결과 확정',()=>{if(!j.approval||confirm('결과를 확정하고 설정된 일정에 따라 다음 회차를 진행할까요?'))act('accept')},'primary')
+   if(j.status==='결과 확인')button(actions,'결과 확정',()=>{if(confirm(j.approval?'결과를 확정하고 설정된 일정에 따라 다음 회차를 진행할까요?':'결과를 확정할까요? 외부 전송은 별도입니다.'))act('accept')},'primary')
    else{
     button(actions,j.pause?'재개':'일시 정지',()=>act('pause'))
     button(actions,j.high?'긴급 해제':'긴급',()=>act('priority'))
@@ -890,6 +907,8 @@ const secretaryUI=(()=>{
   $('deskPane').inert=false
   if($('deskNotice').textContent==='비서실 연결 중…'||data.error)$('deskNotice').textContent=data.error||''
   current=data
+  data.people.forEach((p,i)=>$('deskScope').options[i].text=p.name)
+  updateSummary()
   const needs=data.jobs.filter(j=>rank(j)<2).length
   $('deskIndex').textContent=needs?'업무 현황 · '+needs+'건 확인':'업무 현황'
   const j=data.jobs.find(j=>j.id===selected)||[...data.jobs].sort((a,b)=>rank(a)-rank(b))[0]
@@ -905,7 +924,6 @@ const secretaryUI=(()=>{
   selected=j?.id||'';last=stamp
   const chief=data.people[Number(devMode)].staff.find(a=>a.id===(data.chiefs?.[Number(devMode)]||data.chief))
   $('deskHead').textContent=chief?'실장 · '+chief.name:'업무 지시'
-  data.people.forEach((p,i)=>$('deskScope').options[i].text=p.name)
   feed.replaceChildren()
   if(j)draw(feed,j)
   else{el(feed,'strong','어떤 일을 맡길까요?');el(feed,'p','할 일을 적으면 담당자를 배정해요. 외부 게시와 원본 변경은 실행하지 않아요.')}
@@ -917,6 +935,7 @@ const secretaryUI=(()=>{
  return {paint,individual,policy,brief,memories,configure(key,data){
   paint(true,data)
   if(key==='list')list()
+  if(key==='attention')list('확인 필요')
   if(key==='individual')individual(data)
   if(key==='repeat'&&isDesktopPC)repeat(data)
   if(key==='settings'&&isDesktopPC)settings()

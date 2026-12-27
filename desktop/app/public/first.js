@@ -110,16 +110,18 @@ function offerUpdate(){
  const poll=async()=>{
   try{
    const v=await localAction('update')
-   if(v.ready&&!$('applyVersion')){
-    const b=put($('levels'),'button',v.tag+' 업데이트 및 재시작','projectLink')
-    b.id='applyVersion';b.type='button';b.onclick=()=>applyUpdate(b,v.tag)
+   if(!v.ready||!v.enabled){$('applyVersion')?.remove();return}
+   if(!$('applyVersion')){
+    const b=put(document.querySelector('header'),'button','업데이트','updateReady')
+    $('officeMenu').before(b)
+    b.id='applyVersion';b.type='button';b.onclick=()=>applyUpdate(b,v.tag);b.title=v.tag+' 업데이트 및 재시작'
    }
   }catch{}
  }
  setTimeout(poll,5000);setInterval(poll,300000)
 }
 function updatePanel(panel){
- const group=put(panel,'details','')
+ const group=put(panel,'details','');group.dataset.deviceSection='update'
  put(group,'summary','자동 업데이트 · 공식 채널')
  const note=put(group,'p','상태 확인 중…')
  put(group,'p','셋톡을 열 때와 6시간마다 변경된 파일을 받아 서명을 확인합니다. 업데이트 버튼을 누르면 진행 중인 업무를 확인하고 다시 시작합니다.')

@@ -22,7 +22,7 @@ body.workspace>main>aside{min-height:0;min-width:0;overflow-x:hidden;overflow-y:
 .workspace #roomBar .roomTabs{scroll-behavior:auto;overscroll-behavior-inline:contain}
 #roomBar .roomCompact{display:none}
 .workspace .deskFoot{max-height:min(50%,225px);overflow:auto;padding-bottom:max(7px,env(safe-area-inset-bottom))}
-.workspace #deskPane textarea{width:0;flex:1 1 0;min-height:44px}
+.workspace #deskPane .deskCompose textarea{width:0;flex:1 1 0;min-height:44px}
 .workspace #deskPane .deskRow{min-width:0}
 .workspace #deskPane #deskScope{flex:1 1 100px}
 .workspace #compose #picker{left:0;right:0;max-height:min(220px,36dvh)}

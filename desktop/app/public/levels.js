@@ -93,7 +93,7 @@ function editAreaNames(focus=0,back=false){
  if(focus===-1)more.click();else fields.get(focus||workAreas[0]).select()
 }
 const levelColors=['#3182f6','#178478','#316ab3','#ad6d3c','#4b6d97','#31455f','#a25683','#7258ae','#695093','#33756b']
-let visibleTeam=[],projectFilter='',floorFilter=0,boardMode='list'
+let visibleTeam=[],projectFilter='',floorFilter=0,boardMode='list',boardStage=''
 const stages={todo:'할 일',doing:'진행 중',review:'검토 요청',approve:'대표 승인',done:'완료'}
 const chief={id:'me',name:'대표',role:'사장실',kind:'chief',pic:6,level:5}
 function locate(){resetView();render()}
@@ -129,22 +129,29 @@ function moveFloor(){staffHub()}
 const byId=id=>team.find(a=>a.id===id)
 const personName=id=>byId(id)?.name||'미배정'
 const boardPost=async data=>{await api('board',data);await refresh()}
-const boardCards=()=>state.cards.filter(c=>(!projectFilter||c.project===projectFilter)&&(!floorFilter||floorFilter===5&&c.stage==='approve'||c.level===floorFilter)).sort((a,b)=>Number(b.priority)-Number(a.priority)||b.at-a.at)
-function openBoard(f=0){floorFilter=f===4?0:f;projectFilter='';boardMode=f===4?'brief':'list';boardHome()}
+const boardCards=()=>state.cards.filter(c=>(!projectFilter||c.project===projectFilter)&&(!floorFilter||c.level===floorFilter)&&(boardMode!=='approval'||c.stage==='approve')).sort((a,b)=>Number(b.priority)-Number(a.priority)||b.at-a.at)
+function openBoard(f=0,mode='list'){floorFilter=f===5?0:f;projectFilter='';boardStage='';boardMode=f===5?'approval':mode;boardHome()}
 function boardHome(){
- show(boardMode==='notes'?'공유 자료실':boardMode==='brief'?esc(levels[4])+' · 업무 브리핑':floorFilter===5?'사장실 · 결재함':floorFilter?esc(levels[floorFilter])+' 업무':'전사 업무 보드','<div id="board"><div id="boardBar"></div><div id="columns"></div></div>')
+ show(esc(state.title)+(floorFilter?' / '+esc(levels[floorFilter]):'')+' · '+({notes:'자료실',brief:'브리핑',approval:'결재할 일',list:'업무'})[boardMode],'<div id="board"><div id="boardBar"></div><div id="columns"></div></div>')
  const bar=$('boardBar')
+ const area=put(bar,'select','');area.setAttribute('aria-label','팀 범위')
+ area.add(new Option('이 사무실 전체','0'))
+ for(const n of workAreas)area.add(new Option(levels[n],n))
+ area.value=String(floorFilter)
+ area.onchange=()=>{floorFilter=+area.value;boardStage='';boardHome()}
  const projects=put(bar,'select','');projects.setAttribute('aria-label','프로젝트 선택')
  projects.add(new Option('전체 프로젝트',''))
  for(const p of new Set([...state.cards,...state.notes].map(c=>c.project)))projects.add(new Option(p,p))
  projects.value=projectFilter
  projects.onchange=()=>{projectFilter=projects.value;showColumns()}
- for(const [txt,mode] of [['전체 업무','list'],['브리핑','brief'],['자료실','notes']]){
-  const b=put(bar,'button',txt,mode===boardMode&&!floorFilter?'sel':'')
-  b.onclick=()=>{floorFilter=0;boardMode=mode;boardHome()}
+ for(const [txt,mode] of [['업무 목록','list'],['브리핑','brief'],['자료실','notes'],['결재할 일','approval']]){
+  const b=put(bar,'button',txt,mode===boardMode?'sel':'')
+  b.setAttribute('aria-pressed',String(mode===boardMode))
+  b.onclick=()=>{boardMode=mode;boardHome()}
  }
- put(bar,'button','결재함',floorFilter===5?'sel':'').onclick=()=>openBoard(5)
- put(bar,'button',boardMode==='notes'?'+ 문서':'+ 업무','primary').onclick=()=>composeCard(boardMode==='notes')
+ if(canManage&&boardMode!=='notes')put(bar,'button','확인 필요','option').onclick=()=>openDeskSetting('attention')
+ if(canManage&&boardMode!=='notes')put(bar,'button','자동화','option').onclick=showWorkAutomation
+ if(canManage)put(bar,'button',boardMode==='notes'?'+ 문서':'+ 새 업무','primary').onclick=()=>boardMode==='notes'?composeCard(true):newWorkEntry(true)
  showColumns()
 }
 function showColumns(){
@@ -154,54 +161,90 @@ function showColumns(){
  if(boardMode==='brief'){
   const pending=cards.filter(c=>c.stage!=='done')
   put(root,'h3','진행할 업무 '+pending.length+'건 · 대표 승인 '+cards.filter(c=>c.stage==='approve').length+'건')
-  put(root,'p','팀 채팅에서 /보고 · /결재 · /자료 명령으로 바로 열 수 있습니다. 업무함 접속 '+team.filter(connected).length+'명 · 미답변 '+state.waiting.length+'건')
-  if(state.job)put(root,'p','최근 팀 협업 · '+state.job.goal+' — '+state.job.phase)
+  if(!floorFilter&&!projectFilter)put(root,'p','이 사무실 · 업무함 접속 '+team.filter(connected).length+'명 · 미답변 '+state.waiting.length+'건')
+  if(!floorFilter&&!projectFilter&&state.job)put(root,'p','최근 팀 협업 · '+state.job.goal+' — '+state.job.phase)
   if(!pending.length)put(root,'p','남은 보드 업무가 없습니다.')
-  for(const c of pending)put(root,'button',(c.priority?'긴급 · ':'')+c.project+' / '+c.text.slice(0,55)+' · '+(c.stage==='approve'?'대표':personName(c.assignee))+' · '+stages[c.stage],'briefLine').onclick=()=>detail(c.id)
+  for(const c of pending)put(root,'button',(c.priority?'긴급 · ':'')+c.project+' / '+c.text.slice(0,55)+' · '+(c.stage==='approve'?'대표':personName(c.assignee))+' · '+(c.run?.status||stages[c.stage]),'briefLine').onclick=()=>detail(c.id)
   return
  }
  if(boardMode==='notes'){
   put(root,'p','같은 프로젝트의 업무를 맡은 팀원에게만 공유합니다. 승인한 결과는 해당 프로젝트의 완료 열에서 다시 볼 수 있습니다.')
-  for(const n of state.notes.filter(n=>!projectFilter||n.project===projectFilter)){
+  const related=floorFilter?new Set(boardCards().map(c=>c.project)):null
+  for(const n of state.notes.filter(n=>(!projectFilter||n.project===projectFilter)&&(!related||related.has(n.project)))){
    const row=put(root,'div','','memo')
    put(row,'b',n.project);put(row,'p',n.text)
    put(row,'button','삭제').onclick=async()=>{if(confirm('공유 문서를 삭제할까요?'))try{await boardPost({action:'forget',id:n.id})}catch(e){err(e)}}
   }
   return
  }
- for(const [stage,label] of Object.entries(stages)){
-  if(floorFilter===5&&stage!=='approve')continue
+ if(!cards.length){put(root,'p',boardMode==='approval'?'결재할 일이 없어요.':'이 범위에 업무가 없어요.','boardEmpty');return}
+ const available=boardMode==='approval'?['approve']:Object.keys(stages)
+ if(boardMode==='list'){
+  if(!available.includes(boardStage))boardStage=cards[0].stage
+  const tabs=put(root,'div','','boardStages');tabs.setAttribute('aria-label','업무 단계')
+  for(const stage of available){
+   const tab=put(tabs,'button',stages[stage]+' '+cards.filter(c=>c.stage===stage).length)
+   tab.setAttribute('aria-pressed',String(boardStage===stage));tab.dataset.stage=stage
+   tab.onclick=()=>{boardStage=stage;showColumns();$('columns').querySelector('.boardStages [aria-pressed=true]')?.focus()}
+  }
+ }
+ for(const stage of available){
+  const label=stages[stage]
   const list=cards.filter(c=>c.stage===stage),col=put(root,'div','','lane')
+  col.dataset.selected=String(stage===boardStage)
   put(col,'b',label+'  '+list.length)
   if(!list.length)put(col,'small',stage==='todo'?'새 업무를 추가하세요.':'아직 없습니다.')
   for(const c of list){
    const tile=put(col,'button','','tile');tile.dataset.card=c.id
    put(tile,'small',(c.priority?'긴급 · ':'')+c.project)
    put(tile,'strong',c.text.slice(0,80));put(tile,'small',levels[c.level]+' · '+personName(c.assignee))
+   if(c.run)put(tile,'small',c.run.status+' · '+(c.run.reason||c.run.next))
    tile.onclick=()=>detail(c.id)
   }
  }
 }
-function composeCard(note){
- show(note?'공유 문서 추가':'업무 추가','<form id="createCard"><label>프로젝트<input id="projectName" required maxlength="40" list="projects" placeholder="기존 이름 선택 또는 새 이름 입력"></label><datalist id="projects"></datalist><label>내용<textarea id="cardText" required rows="4"></textarea></label><div id="routeCard"></div><button class="primary full">저장</button></form><button id="returnBoard">목록</button>')
+function newWorkEntry(fromBoard=false){
+ if(!state||!canManage)return
+ if(!fromBoard){floorFilter=0;projectFilter='';boardMode='list';boardStage=''}
+ show('새 업무','<div id="newWorkEntry"></div>')
+ const box=$('newWorkEntry')
+ put(box,'p',[state.title,levels[floorFilter],projectFilter].filter(Boolean).join(' / '))
+ put(box,'button','할 일로 저장','option').onclick=()=>composeCard(false)
+ put(box,'small','보드에 기록합니다. AI를 호출하지 않아요.')
+ if(fromBoard){
+  put(box,'button','AI 업무 준비','option').onclick=()=>composeCard(false,true)
+  put(box,'small','팀과 프로젝트를 유지합니다. 저장 후 카드에서 실행을 확인하세요.')
+  return
+ }
+ put(box,'button','AI에 지금 맡기기','option').onclick=()=>{modal.close();conversations.enter('secretary');document.getElementById('deskText')?.focus()}
+ put(box,'small','비서실에서 사무실 단위로 배정합니다. 프로젝트별로 추적하려면 할 일로 저장한 뒤 카드에서 실행하세요.')
+}
+function composeCard(note,prepare=false){
+ show(note?'공유 문서 추가':'할 일로 저장','<form id="createCard"><label>프로젝트<input id="projectName" required maxlength="40" list="projects" placeholder="기존 이름 선택 또는 새 이름 입력"></label><datalist id="projects"></datalist><label>내용<textarea id="cardText" required rows="4"></textarea></label><div id="routeCard"></div><button class="primary full">저장</button></form><button id="returnBoard">목록</button>')
+ if(prepare)$('createCard').querySelector('button').textContent='저장 후 실행 검토'
  $('returnBoard').onclick=boardHome
  $('projectName').value=projectFilter
  for(const p of new Set([...state.cards,...state.notes].map(c=>c.project)))put($('projects'),'option',p).value=p
  $('cardText').maxLength=note?2000:1500
  const route=$('routeCard')
  if(!note){
-  route.innerHTML='<label>업무 분류 부서<select id="targetFloor"></select></label><label>담당자<select id="assignee"></select></label><label>제출 후 검토자<select id="reviewer"></select></label><label class="urgent"><input type="checkbox" id="priority"> 우선 처리</label><small>직접 지정은 모든 부서에서 가능합니다. 자동 배정은 해당 부서에서 미완료 업무가 가장 적은 팀원을 선택합니다. 팀원이 없으면 미배정으로 저장합니다. 보드의 클라우드 및 PC 연결 역할은 직접 전달이 필요합니다.</small>'
+  route.innerHTML='<label>업무 분류 부서<select id="targetFloor"></select></label><label>담당자<select id="assignee"></select></label><label>제출 후 검토자<select id="reviewer"></select></label><label class="urgent"><input type="checkbox" id="priority"> 우선 처리</label><small>직접 지정은 모든 부서에서 가능합니다. 자동 배정은 해당 부서에서 미완료 업무가 가장 적은 팀원을 선택합니다. 팀원이 없으면 미배정으로 저장합니다. 저장만으로 AI가 실행되지 않습니다.</small>'
   for(const n of workAreas)$('targetFloor').add(new Option(levels[n],n))
   $('targetFloor').value=workAreas.includes(floorFilter)?floorFilter:1
-  const update=()=>{memberOptions($('assignee'),0);$('assignee').add(new Option('자동 배정','auto'),0);$('assignee').value='auto'}
+  const update=()=>{memberOptions($('assignee'),0);$('assignee').add(new Option('선택 팀에서 자동 배정','auto'),0);$('assignee').value='auto'}
   update();memberOptions($('reviewer'),0,'바로 대표 승인 요청')
  }
+ const requestId=crypto.randomUUID()
  $('createCard').onsubmit=async e=>{
   e.preventDefault()
   const project=$('projectName').value.trim()
-  const button=e.currentTarget.querySelector('button');button.disabled=true
-  try{await boardPost({action:note?'note':'new',project,text:$('cardText').value,...(note?{}:{level:+$('targetFloor').value,assignee:$('assignee').value,reviewer:$('reviewer').value,priority:$('priority').checked})})
-   projectFilter=project;floorFilter=0;boardMode=note?'notes':'list';boardHome()
+  const button=e.currentTarget.querySelector('button')
+  if(button.disabled)return
+  button.disabled=true
+  try{await boardPost({action:note?'note':'new',project,text:$('cardText').value,...(note?{}:{requestId,level:+$('targetFloor').value,assignee:$('assignee').value,reviewer:$('reviewer').value,priority:$('priority').checked})})
+   projectFilter=project;if(!note)floorFilter=+$('targetFloor').value;boardStage='todo';boardMode=note?'notes':'list'
+   const created=prepare&&state.cards.find(x=>x.id===requestId)
+   if(created)detail(created.id);else boardHome()
   }catch(e){err(e);button.disabled=false}
  }
 }
@@ -209,16 +252,74 @@ function memberOptions(el,n,label='미배정'){
  el.replaceChildren();el.add(new Option(label,''))
  for(const a of team.filter(a=>a.worker&&(connected(a)||el.id==='defaultLeader'&&a.id===state.leader)&&(!n||n===a.level)))el.add(new Option(a.name+' · '+levels[a.level]+' · '+a.role,a.id))
 }
-function detail(id){
- const c=state.cards.find(c=>c.id===id);if(!c)return boardHome()
+function detail(id,back=boardHome){
+ const c=state.cards.find(c=>c.id===id);if(!c)return back()
  show(esc(c.project),'<div id="cardDetail"></div>')
  const root=$('cardDetail')
- put(root,'b',stages[c.stage]+' · '+personName(c.assignee))
+ root.dataset.version=c.version
+ root.sync=()=>{if((c.run||state.cards.find(x=>x.id===id)?.run)&&!root.inert&&state.cards.find(x=>x.id===id)?.version!==c.version)detail(id,back)}
+ put(root,'small',state.title+' / '+levels[c.level]+' / '+c.project)
+ put(root,'b',(c.run?.status||stages[c.stage])+' · '+(byId(c.assignee)?.name||c.run?.person||'미배정'))
  cardBody(root,c,state.notes)
  const send=async(action,data={})=>{
-  try{await boardPost({id,version:c.version,action,...data});boardHome()}catch(e){err(e)}
+  if(root.inert)return
+  if(action==='approve'&&!confirm('이 결과를 승인해 업무를 완료할까요?'))return
+  root.inert=true
+  try{await boardPost({id,version:c.version,action,...data});back()}catch(e){err(e)}finally{root.inert=false}
  }
  const btn=(label,action,params=()=>({}))=>{put(root,'button',label,'option').onclick=()=>send(action,params())}
+ const r=c.run
+ const run=async(op,text)=>{
+  if(root.inert)return
+  root.inert=true
+  try{
+   const data=await localAction('secretary',r?{op,id:r.id,index:0,rev:r.rev,text}:{op,id,version:c.version})
+   conversations.updateDesk(data)
+   await refresh()
+   if(root.isConnected){if(op==='accept')back();else detail(id,back)}
+  }catch(e){err(e)}finally{root.inert=false}
+ }
+ const choice=(title,op,message)=>{
+  put(root,'button',title,'option').onclick=()=>{if(!message||confirm(message))run(op)}
+ }
+ if(r){
+  put(root,'p',r.phase+' · AI 배정 '+r.used+'/'+r.cap+'회 · '+(r.review?'검토 '+personName(r.reviewer):'검토 생략'))
+  if(r.reason)put(root,'p',r.reason,'deskWarn')
+  if(r.closed==='취소'&&!c.result)put(root,'small','저장된 결과가 없습니다.')
+  put(root,'strong',r.next)
+  if(!r.closed&&canManage){
+   if(r.retry)choice(r.phase+' 단계만 재시도','retry','기존 결과를 유지하고 실패한 단계만 다시 호출할까요? 필요하면 한도가 2회 늘어납니다.')
+   if(r.paused)choice('일시 정지 해제','pause','남은 단계를 다시 진행할까요?')
+   if(c.stage==='approve'&&!r.paused)choice('최종 승인','accept','결과를 승인하고 이 업무를 마칠까요? 외부로 전송하지 않습니다.')
+   if(c.result&&(c.stage==='approve'||r.reason)&&!r.paused)put(root,'button','수정 요청','option').onclick=()=>{
+    const text=prompt('수정할 내용 (700자 이내) · 확인하면 작성자에게 다시 배정합니다.')?.trim()
+    if(text)run('revise',text)
+   }
+   choice('업무 취소','cancel','남은 단계를 취소할까요? 이미 전달된 요청은 끝날 수 있습니다. 자동으로 재개하지 않습니다.')
+  }
+  if(isDesktopPC){
+   const log=put(root,'details','')
+   put(log,'summary','배정과 응답 기록')
+   log.ontoggle=async()=>{
+    if(!log.open||log.dataset.loaded)return
+    log.dataset.loaded='1'
+    try{
+     const {events}=await localAction('secretary',{op:'card-history',id:r.id})
+     if(!events.length)put(log,'p','아직 응답 기록이 없습니다.')
+     for(const e of events){put(log,'small',new Date(e.at).toLocaleString()+' · '+e.name+' · '+e.stage);put(log,'p',e.text)}
+    }catch(e){delete log.dataset.loaded;err(e)}
+   }
+  }
+  if(c.stage==='done'&&canManage)put(root,'button','보드에서 정리','option').onclick=()=>{if(confirm('카드를 보드와 받은함에서 제거할까요?'))send('delete')}
+  put(root,'button','목록으로','full').onclick=back
+  return
+ }
+ if(c.stage==='todo'&&c.assignee&&!c.result&&isDesktopPC&&canManage){
+  const summary='작성 '+personName(c.assignee)+' ('+byId(c.assignee)?.provider+')'+' · '+(c.reviewer?'검토 '+personName(c.reviewer):'검토 생략')
+  put(root,'small',summary)
+  if(c.reviewer&&!['codex','agy'].includes(byId(c.reviewer)?.provider))put(root,'p','AI 검토는 Codex 또는 Antigravity 직원을 선택하세요.')
+  else choice('AI 배정 및 실행','card-run',state.title+' / '+levels[c.level]+' / '+c.project+'\n'+summary+'\n업무 내용을 보내고 최대 8회까지 실행할까요? 검토 반려 시 자동 수정될 수 있습니다. 외부 게시 없음.')
+ }
  if(c.stage!=='done')btn(c.priority?'우선 처리 해제':'우선 처리','priority')
  if(!['approve','done'].includes(c.stage)){
   const sel=put(root,'select','');sel.setAttribute('aria-label','담당자 변경');memberOptions(sel,0,'담당자 선택')
@@ -231,7 +332,7 @@ function detail(id){
   if(c.assignee){
    const a=byId(c.assignee)
    if(a?.kind==='remote'||a?.provider==='codex'){
-    put(root,'p','이 카드는 자동 실행되지 않아요. 셋톡 채팅에서 담당자에게 요청할 수 있어요.')
+    put(root,'p','직접 처리할 때는 아래에서 진행 상황을 기록하세요.')
     put(root,'button','채팅에서 요청 작성','option').onclick=()=>{
      const text=cardPrompt(c,state.notes)
      openChat()
@@ -241,14 +342,14 @@ function detail(id){
     }
    }else put(root,'p','팀원의 업무함에 배정했습니다. 아래에서 대신 등록할 수 있습니다.')
    actionForm(root,c,send,'대표가 대신 ')
-  }
+  }else put(root,'p','아직 배정되지 않았어요. 담당자를 지정하면 업무를 시작할 수 있습니다.')
  }else if(c.stage==='approve')actionForm(root,c,send,'')
  else btn('완료 카드 삭제','delete')
- put(root,'button','목록으로','full').onclick=boardHome
+ put(root,'button','목록으로','full').onclick=back
 }
 
 function briefCommand(text){
- if(['/보고','업무 현황','업무 현황 알려줘','진행 상황 알려줘','지금 어디까지 됐어?'].includes(text)){openBoard(4);return true}
+ if(['/보고','업무 현황','업무 현황 알려줘','진행 상황 알려줘','지금 어디까지 됐어?'].includes(text)){openBoard(0,'brief');return true}
  if(text==='/결재'){openBoard(5);return true}
  if(text==='/자료'){floorFilter=0;projectFilter='';boardMode='notes';boardHome();return true}
  return false

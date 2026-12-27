@@ -13,7 +13,7 @@ export const available=a=>a.worker&&a.kind==='guest'&&Date.now()-a.last<=60000
 export function boardState(s,a){
  const cards=s.cards||[],notes=s.notes||[]
  if(!a)return {cards,notes}
- const mine=cards.filter(x=>x.assignee===a.id&&x.stage!=='done')
+ const mine=cards.filter(x=>!x.run&&x.assignee===a.id&&x.stage!=='done')
  return {cards:mine,notes:notes.filter(n=>mine.some(c=>c.project===n.project))}
 }
 export const validRoom=(s,n)=>[1,2,4,6,8].includes(n)||Number.isInteger(n)&&n>=10&&!!s.areaNames?.[n]
@@ -119,6 +119,14 @@ export function boardAction(s,a,d){
   s.notes=notes.filter(n=>n.id!==d.id);return
  }
  if(!a&&action==='new'){
+  if(d.requestId!==undefined){
+   check(typeof d.requestId==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(d.requestId))
+   const prior=cards.find(x=>x.id===d.requestId)
+   if(prior){
+    check(prior.project===d.project.trim()&&prior.text===d.text.trim(),'이미 저장된 업무입니다. 목록을 다시 확인하세요.')
+    return
+   }
+  }
   check(cards.length<60,'완료된 카드를 정리하세요. 최대 60건입니다.')
   const level=department(Number(d.level));check(validRoom(s,level))
   const load=t=>cards.filter(c=>c.assignee===t.id&&c.stage!=='done').length
@@ -127,11 +135,12 @@ export function boardAction(s,a,d){
   check(!(!assignee&&d.assignee==='auto'&&candidates.length),'자동 배정할 작성자가 없습니다. 검토자를 변경하세요.')
   check(!assignee||live(assignee),'담당자를 다시 선택하세요.')
   check(!d.reviewer||live(d.reviewer)&&d.reviewer!==assignee,'작성자와 다른 검토자를 선택하세요.')
-  cards.unshift({id:crypto.randomUUID(),version:1,project:clean(d.project,40),text:clean(d.text,1500),level,assignee,reviewer:d.reviewer||'',stage:'todo',at:now,priority:!!d.priority})
+  cards.unshift({id:d.requestId||crypto.randomUUID(),version:1,project:clean(d.project,40),text:clean(d.text,1500),level,assignee,reviewer:d.reviewer||'',stage:'todo',at:now,priority:!!d.priority})
   return
  }
  const c=cards.find(x=>x.id===d.id)
  check(c&&c.version===d.version)
+ check(!c.run||(!a&&action==='delete'&&c.stage==='done'),'AI 실행 기록에서 처리하세요.')
  check(!a||a.id===c.assignee,'담당자만 처리할 수 있습니다.')
  if(!a&&action==='reviewer'){
   check(['todo','doing'].includes(c.stage)&&(!d.reviewer||live(d.reviewer)&&d.reviewer!==c.assignee),'작성자와 다른 검토자를 선택하세요.')

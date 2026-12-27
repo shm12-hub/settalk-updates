@@ -206,15 +206,16 @@ function drawChat(list){
   return sep+'<div class="thread" data-root="'+esc(m.id)+'">'+entry(m)+(replies.length?'<div class="replies">'+replies.map(entry).join('')+'</div>':'')+(phase?'<div class="phase">'+phase+'</div>':'')+'</div>'
  }).join('')
 }
+let inboxView='approval'
 function reports(){
- show('사장실 · 업무 보고함','<div id="reports"></div>')
+ show('받은함','<div id="reports"></div>')
  fillReports()
 }
 function fillReports(){
  const box=$('reports')
  if(!box||!modal.open)return
- const orders=conversations.deskJobs().filter(j=>j.spaces?.includes(Number(devMode))&&j.status==='결과 확인')
- const key=state.rev+':'+state.officeCode+':'+orders.map(j=>j.id+j.rev).join(',')
+ const orders=conversations.deskJobs().filter(j=>!j.card&&j.spaces?.includes(Number(devMode))&&j.status==='결과 확인')
+ const key=inboxView+':'+state.rev+':'+state.officeCode+':'+orders.map(j=>j.id+j.rev).join(',')
  if(box.dataset.key===key)return
  box.dataset.key=key;box.replaceChildren()
  const routes=new Map([...(state.deliveries||[])].reverse().map(r=>[r.key,r]))
@@ -222,14 +223,21 @@ function fillReports(){
   const r=routes.get(key)
   if(r)put(el,'small',r.desk+' 자동 접수 → 사장실 전달 · '+new Date(r.at).toLocaleString('ko-KR'))
  }
- if(admin()){
-  if(isDesktopPC)put(box,'button','비서실장 보고 분석 · 후속 배정','primary full').onclick=()=>secretaryUI.brief()
-  const cards=state.cards.filter(c=>c.stage==='approve')
-  put(box,'button','대표 결재 대기 · '+cards.length+'건','option').onclick=()=>openBoard(5)
+ const cards=state.cards.filter(c=>c.stage==='approve')
+ const needs=cards.length+orders.length+Number(state.development?.status==='검토 대기')
+ const tabs=put(box,'div','','inboxTabs')
+ for(const [key,label] of [...(admin()?[['approval','결재할 일 '+needs]]:[]),['results','받은 결과']]){
+  const tab=put(tabs,'button',label)
+  tab.dataset.view=key
+  tab.setAttribute('aria-pressed',String(key===inboxView||!admin()))
+  tab.onclick=()=>{inboxView=key;fillReports();box.querySelector('[aria-pressed=true]')?.focus()}
+ }
+ if(admin()&&inboxView==='approval'){
+  if(!needs)put(box,'p','결재할 일이 없어요.')
   for(const c of cards){
    const b=put(box,'button',c.project+' · '+c.text.slice(0,54),'option')
    receipt(b,'card:'+c.id)
-   b.onclick=()=>detail(c.id)
+   b.onclick=()=>detail(c.id,reports)
   }
   if(state.development?.status==='검토 대기'){
    const b=put(box,'button','개발 검토 · '+state.development.goal.slice(0,55),'option')
@@ -241,13 +249,19 @@ function fillReports(){
    put(b,'small','비서실 → 사장실 · 결과 확인')
    b.onclick=()=>{modal.close();secretaryUI.select(j.id);conversations.enter('secretary')}
   }
+  return
+ }
+ if(admin()){
+  for(const c of state.cards.filter(c=>c.stage==='done').sort((a,b)=>b.at-a.at)){
+   const b=put(box,'button',c.project+' · '+c.text.slice(0,54),'option')
+   put(b,'small',c.run?.closed==='취소'?'취소됨 · 남은 기록':'승인 완료');b.onclick=()=>detail(c.id,reports)
+  }
   if(state.job?.result){
    const b=put(box,'button',state.job.goal.slice(0,55),'option')
    put(b,'small',state.job.result.slice(0,150))
    receipt(b,'job:'+state.job.id)
    b.onclick=()=>showResult(state.job)
   }
-  put(box,'button',state.job?.running?'진행 중인 업무':'업무 맡기기','primary full').onclick=()=>taskForm()
   if(state.job)put(box,'button','업무 결과와 기록','option').onclick=historyMenu
  }
  const rows=threads(state.log.filter(m=>!m.to)).filter(a=>a.replies.length&&!a.m.broadcast?.some(x=>x.attendance)).reverse()
@@ -259,7 +273,8 @@ function fillReports(){
   receipt(t,'chat:'+response.id)
   b.onclick=()=>{openChat();logEl.querySelector('[data-root="'+x.m.id+'"]')?.scrollIntoView({block:'center'})}
  }
- if(!rows.length)put(box,'p','팀 채팅에 답변이 오면 여기에 모여요.')
+ if(!rows.length)put(box,'p','팀 채팅 답변이 아직 없어요.')
+ if(admin()&&isDesktopPC)put(box,'button','보고 분석 · 후속 업무','option').onclick=()=>secretaryUI.brief()
 
 }
 function initChat(){

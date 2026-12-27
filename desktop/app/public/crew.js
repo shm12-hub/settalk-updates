@@ -81,7 +81,7 @@ function staffHub(focusId){
   const rename=button(form,'팀(방) 추가 · 이름 변경',()=>editAreaNames(0,true))
   rename.className='areaEditLink';box.before(rename)
  }
- if(isDesktopPC&&admin())button($('crewMore'),'AI 연결',()=>add())
+ if(isDesktopPC&&admin())button(form.querySelector('.crewTools'),'AI 연결 상태',showSubscriptions)
  $('addCrew').onclick=leave(()=>hireStaff())
  memberOptions(lead,0,'업무마다 선택');lead.value=state.leader||''
  for(const a of [...apiSeats,...instantSeats()])button($('localConnections'),a.name+' · 연결 관리',engineMenu)
@@ -431,9 +431,15 @@ function employeeMenu(anchor,a){
  const menu=put(document.body,'div','','employeeMenu')
  menu.setAttribute('role','group');menu.setAttribute('aria-label',a.name+' 선택')
  put(menu,'strong',a.name)
+ put(menu,'small','업무함 · '+(connected(a)?'연결됨':'연결 대기')+(state.off?' · 새 업무 접수 중지됨':''))
+ put(menu,'small','최근 답장 · '+(a.lastReplyAt?chatDate(a.lastReplyAt):'기록 없음'))
+ if(isDesktopPC&&['codex','agy'].includes(a.provider)){
+  put(menu,'small','실행 준비는 연결 상태에서 별도로 확인할 수 있어요.')
+  put(menu,'button','AI 연결 상태').onclick=()=>{close();showSubscriptions()}
+ }
  const events=new AbortController()
  const close=()=>{events.abort();menu.remove()}
- for(const [label,action] of [['직원 관리',staffHub],['대화하기',openChat]]){
+ for(const [label,action] of [['직원 관리',staffHub],['1:1 대화',openChat]]){
   put(menu,'button',label).onclick=()=>{close();if(team.some(x=>x.id===a.id))action(a.id)}
  }
  const rect=anchor.getBoundingClientRect()

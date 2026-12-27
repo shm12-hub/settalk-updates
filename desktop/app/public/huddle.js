@@ -84,7 +84,7 @@
   title.placeholder='예) 20만 원대 무선청소기 비교'
   title.className='topic'
   const src=input(direct,'조사 자료 (없으면 조사팀이 수집)',650,true)
-  const options=fold(body,'자동화 설정')
+  const options=fold(body,'콘텐츠 제작 규칙')
   const focus=input(options,'운영 분야',70);focus.value=saved.focus||'IT'
   const chooseTopic=put(put(options,'label','소재 선택'),'select','')
   chooseTopic.add(new Option('조사팀 1순위로 바로 제작','auto'))
@@ -139,6 +139,12 @@
    let teams
    try{teams=plans.map(read=>read())}catch(e){options.open=roster.open=true;roster.scrollIntoView({block:'nearest'});throw e}
    const mode=title.value.trim()?'direct':chooseTopic.value
+   const external=members().filter(a=>!cli(a)&&teams.some(t=>t.person===a.id))
+   if(external.length){
+    const recipients=teams.map((t,i)=>steps[i]+' → '+name(t.person)).join('\n')
+    const materials=[title.value||'소재 조사',focus.value,src.value,guide.value,account.value,...Object.values(handles).map(x=>x.value)].filter(Boolean).join('\n')
+    if(!confirm('단계별 책임자\n'+recipients+'\n외부 수신자'+(cover.checked?' 및 대체 배정 후보':'')+' · '+external.map(a=>a.name).join(', ')+'\n전달 범위 · 업무 지침, 단계별 결과와 다음 자료\n'+materials+'\n업무를 전달할까요? 게시하지 않습니다.'))return
+   }
    await submit('company',{op:'start',sources:sources.checked,extraLimit:Number(extra.value),teams,cover:cover.checked,ids:teams.map(t=>t.person),mode,selection:chooseTopic.value,focus:focus.value,account:account.value,handles:Object.fromEntries(Object.entries(handles).map(([key,node])=>[key,node.value])),guide:guide.value,title:title.value.trim()||'소재 조사 중',source:src.value,urls:['','','']})
    open()
   }
@@ -255,11 +261,20 @@
     const archive=fold(body,'지난 프로젝트')
     for(const report of state.reports){
      const item=put(archive,'details','')
-     put(item,'summary',report.title+' · '+(report.posted?'게시 완료':'중지'))
+     put(item,'summary',(report.title==='소재 조사 중'?'콘텐츠 프로젝트':report.title)+' · '+(report.posted?'게시 완료':'취소됨'))
+     if(!report.posted){
+      const last=report.steps?.find(t=>t.status!=='완료')
+      const stage=report.stop?.stage||(report.flow&&!report.flow.selected?'소재 조사·선택':last?.name)
+      put(item,'p','멈춘 단계 · '+(stage||'기록 없음')+' / 취소 이유 · '+(report.stop?.reason||'기록 없음'))
+      if(report.stop?.issue)put(item,'p','취소 전 마지막 오류 · '+report.stop.issue)
+      const replies=state.huddle.messages.filter(m=>m.project===report.id&&m.reply)
+      if(replies.length)action(item,'남은 팀 답변 '+replies.length+'건 보기',()=>{modal.close();conversations.enter(report.id)})
+      else if(!report.flow?.summary?.text&&!report.steps.some(t=>t.text||t.output))put(item,'p','보존된 결과가 없어요.')
+     }
      if(report.amounts)put(item,'p','수익 합계 '+report.amounts.reduce((a,b)=>a+b,0).toLocaleString()+'원')
      if(report.approved&&report.assist&&isDesktopPC)action(item,'승인본 폴더 열기',()=>localAction('approved',{id:report.id}))
      if(report.flow?.summary?.text)put(item,'pre',report.flow.summary.text)
-     for(const t of report.steps)if(t.text){put(item,'h4',t.name);put(item,'pre',t.output||t.text);if(t===report.steps[3])artwork(item,t,report)}
+     for(const t of report.steps)if(t.text||t.output){put(item,'h4',t.name);put(item,'pre',t.output||t.text);if(t===report.steps[3])artwork(item,t,report)}
     }
    }
    return
@@ -524,7 +539,7 @@
  }
  function open(){
   if(!state?.huddle)return
-  show(devMode?'개발 협업실':'협업실','<div id="hRoom"><div id="hBody"></div></div>')
+  show(devMode?'개발 협업실':'콘텐츠 제작','<div id="hRoom"><div id="hBody"></div></div>')
   const body=$('hBody')
   modal.scrollTop=0
   if(state.off){
@@ -533,8 +548,8 @@
    body.dataset.project='off'
    return
   }
-  if(typeof isDesktopPC!=='undefined'&&isDesktopPC){const link=put($('hRoom'),'button','모델 협업','primary full');link.onclick=()=>openModelDialogue();$('hRoom').prepend?.(link)}
   project(body)
+  if(isDesktopPC){const link=put($('hRoom'),'button','모델 협업','option');link.onclick=()=>openModelDialogue()}
   body.dataset.project=signature()
   const people=state.team.filter(a=>a.lessons?.length)
   if(people.length){

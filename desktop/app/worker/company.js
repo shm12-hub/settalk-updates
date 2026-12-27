@@ -125,8 +125,11 @@ export function company(s,d){
   if(p.flow)pipelineAction(s,p,d)
  }else if(d.op==='archive'){
   check(p.posted||d.cancel===true)
+  if(!p.posted){
+   const pending=p.steps.find(x=>x.status!=='완료')
+   p.stop={stage:p.flow&&!p.flow.selected?'소재 조사·선택':pending?.name||'',reason:'대표가 프로젝트를 취소함',issue:pending?.issue||''}
+  }
   for(const x of p.steps){
-   if(!x.crew){cancel(s,x);continue}
    const {output,cardKey,slides,passed,authors}=x
    cancel(s,x);Object.assign(x,{output,cardKey,slides,passed,authors})
   }

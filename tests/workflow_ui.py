@@ -24,7 +24,9 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=['--disable-gpu','--disable-webgl'])
         page = browser.new_page();page.set_default_timeout(10000)
         errors = []
-        page.on('pageerror', lambda error: errors.append(str(error)))
+        # Newer Chromium reports this inherited cross-document CSS cancellation.
+        navigation_warning = 'Transition was aborted because of invalid state. ViewTransition opt-in disabled'
+        page.on('pageerror', lambda error: errors.append(str(error)) if str(error) != navigation_warning else None)
         page.add_init_script("if(window===window.top)localStorage.personalStarted='yes'")
         page.goto('http://127.0.0.1:39178/choose.html#local='+token)
         page.locator('#choices button').nth(1).click()
