@@ -1,6 +1,6 @@
 # 다른 AI 도구에서 이어서 작업하기
 
-현재 소스 기준은 SetTalk Personal 5.5.1입니다. PC 프로그램 소스와 현재 공개 웹 소스가 같은 저장소에 있습니다.
+현재 소스 기준은 SetTalk Personal 6.0.0입니다. PC 프로그램 소스와 현재 공개 웹 소스가 같은 저장소에 있습니다.
 
 다음 내용을 개발 도구에 전달할 수 있습니다.
 
@@ -31,3 +31,7 @@
 ## 화면 효과 회귀 검사
 
 PC 화면 효과는 public/motion.js에서 한 번만 판정합니다. 새 효과도 officeMotion.enabled() 또는 html[data-motion=on]을 사용합니다. UI 변경 후 Playwright와 Chromium 환경에서 python tests/workspace_ui.py를 실행하면 동작 줄이기 설정, 재생 선택 유지, 대기 자세와 카메라 복원을 함께 검사합니다.
+
+## 6.0.0 인수 사항
+
+업무 진행 화면은 desktop/app/public/activity.js, 사무실별 상태 중계는 server.mjs의 /local/live, 병렬 개발은 project.mjs와 tests/six.mjs에서 확인합니다. 클라우드 워커는 별도 배포 전에 SETTALK_OWNER_EMAIL 설정이 필요합니다. 실제 Windows와 모바일 기기 검사, 원격 배포 상태는 VERIFICATION.md에서 확인하세요.

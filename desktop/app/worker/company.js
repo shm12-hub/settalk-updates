@@ -119,7 +119,21 @@ export function company(s,d){
   for(const m of s.huddle||[])if(m.project===p.id&&m.fork&&['대기','작성 중'].includes(m.status))m.status='취소'
   p.approved=Date.now()
   for(const i of [1,2,3])if(p.steps[i].crew)remember(s,p,i,'승인된 주제 · '+p.title+' · 유사 소재 중복을 피하고 가격과 사양은 다시 확인하세요.')
+ }else if(d.op==='channel-record'){
+  check(p.approved&&!p.posted&&[1,2,3].includes(d.index)&&d.confirm===true,'승인된 채널을 확인하세요.')
+  const url=new URL(clean(d.url,400))
+  check(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&url.pathname!=='/'&&!url.search&&!url.hash,'쿼리와 로그인 정보가 없는 공개 게시물 https 주소를 입력하세요.')
+  if(d.index===1)check(['blog.naver.com','m.blog.naver.com'].includes(url.hostname),'네이버 블로그 글 주소를 확인하세요.')
+  if(d.index===3)check(['instagram.com','www.instagram.com'].includes(url.hostname)&&/^\/(p|reel)\/[\w-]+\/?$/.test(url.pathname),'인스타 게시물 주소를 확인하세요.')
+  const receipts=p.channelRecords??={}
+  check((receipts[d.index]?.at||0)===d.previous,'이미 기록했거나 변경된 채널입니다.')
+  check(!Object.values(receipts).some(r=>r.url===url.href),'이미 등록한 주소입니다.')
+  receipts[d.index]={url:url.href,at:Math.max(Date.now(),d.previous+1)}
  }else if(d.op==='posted'){
+  if(p.channelRecords){
+   check([1,2,3].every(i=>p.channelRecords[i]&&d.records?.[i]===p.channelRecords[i].at),'세 채널의 게시 기록을 확인하세요.')
+   d={...d,postUrl:p.channelRecords[3].url}
+  }
   check(p.approved&&!p.posted)
   p.posted=Date.now()
   if(p.flow)pipelineAction(s,p,d)

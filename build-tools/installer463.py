@@ -11,7 +11,9 @@ with zipfile.ZipFile(p/'base.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z
    z.write(f,f.relative_to('desktop'))
 data=(p/'base.zip').read_bytes()
 digest=hashlib.sha256(data).hexdigest()
-s=P('build-tools/windows/easy.ps1').read_text().split(" $dir=Join-Path $apps")[0]+r"""
+version=json.loads(P('desktop/app/package.json').read_text())['version']
+assert len(version.split('.'))==3 and all(x.isdigit() for x in version.split('.'))
+s=P('build-tools/windows/easy.ps1').read_text()+r"""
  $helper=Join-Path $stage 'setup-check.mjs'
  & $node.Source $helper probe
  $result=$LASTEXITCODE
@@ -24,7 +26,7 @@ s=P('build-tools/windows/easy.ps1').read_text().split(" $dir=Join-Path $apps")[0
  if($result -eq 13){throw '직원 업무 또는 업데이트 확인이 진행 중이에요. 완료 후 다시 설치해 주세요.'}
  if($result -ne 0){throw '기존 셋톡의 종료를 확인하지 못했어요. 바탕화면 셋톡 자동 업데이트를 열고 더보기에서 셋톡 완전히 종료를 누른 후 다시 설치해 주세요.'}
  [IO.File]::Delete($helper)
- $dir=Join-Path $apps ('5.5.1-'+[guid]::NewGuid().ToString())
+ $dir=Join-Path $apps ('APPVERSION-'+[guid]::NewGuid().ToString())
  [IO.Directory]::Move($stage,$dir)
  $gui=Join-Path $dir 'app\SetTalk.exe'
  if(![IO.File]::Exists($gui)){throw '셋톡 실행 파일이 없습니다.'}
@@ -43,7 +45,7 @@ s=P('build-tools/windows/easy.ps1').read_text().split(" $dir=Join-Path $apps")[0
  if($work -and [IO.Directory]::Exists($work)){[IO.Directory]::Delete($work,$true)}
 }
 """
-s=s.replace('ARCHIVESIZE',str(len(data))).replace('CHECKSUM',digest)
+s=s.replace('APPVERSION',version).replace('ARCHIVESIZE',str(len(data))).replace('CHECKSUM',digest)
 body=''
 for l in s.splitlines():
  l=l.strip()
@@ -57,7 +59,7 @@ os.chdir(p)
 subprocess.run('gcc -Os -mabi=ms -fshort-wchar -fno-asynchronous-unwind-tables -fno-stack-protector -fno-ident -ffreestanding -c install-stub.c -o setup.o',shell=True,check=True)
 link(['setup.o','resource.o','solo.a','kernel32.a','user32.a'],'setupstub.exe')
 os.chdir('../../..')
-exe=P('build-tools/out/SetTalk-AutoUpdate-5.5.1-x64.exe');exe.parent.mkdir(exist_ok=True,parents=True)
+exe=P(f'build-tools/out/SetTalk-AutoUpdate-{version}-x64.exe');exe.parent.mkdir(exist_ok=True,parents=True)
 exe.write_bytes((p/'setupstub.exe').read_bytes()+data)
 checksum(exe)
 check(exe.read_bytes())

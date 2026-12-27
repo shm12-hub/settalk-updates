@@ -1,6 +1,6 @@
 {
   "name": "settalk-source",
-  "version": "5.5.1",
+  "version": "6.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node scripts/dev-desktop.mjs",
-    "test": "npm --prefix desktop/app test && node tests/office-scopes.mjs && node tests/harness.mjs && node tests/setup-check.mjs && node tests/autonomy.mjs && node tests/team-reply.mjs && node tests/launcher.mjs && node tests/window-resume.mjs && node tests/secretary-room.mjs && node tests/direct-photo-integration.mjs && node tests/coordination.mjs && node tests/readiness.mjs && node tests/workflow52.mjs && node tests/operations54.mjs && node tests/operations55.mjs && node tests/archive-results.mjs && node tests/card-run.mjs",
+    "test": "npm --prefix desktop/app test && node tests/office-scopes.mjs && node tests/harness.mjs && node tests/setup-check.mjs && node tests/autonomy.mjs && node tests/team-reply.mjs && node tests/launcher.mjs && node tests/window-resume.mjs && node tests/secretary-room.mjs && node tests/direct-photo-integration.mjs && node tests/coordination.mjs && node tests/readiness.mjs && node tests/workflow52.mjs && node tests/operations54.mjs && node tests/operations55.mjs && node tests/archive-results.mjs && node tests/card-run.mjs && node tests/browser58.mjs && node tests/six.mjs",
     "build:web": "npm --prefix web run build",
     "build:windows": "python build-tools/installer463.py",
     "setup": "node scripts/materialize-assets.mjs",

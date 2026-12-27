@@ -39,6 +39,13 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#deskList details:not([open])').wait_for()
         page.evaluate("""async()=>{modal.close();const v=await localAction('secretary',{op:'view'});if(v.usage.caps[0].limit!==7)throw Error('limit');secretaryUI.individual(v,1)}""")
         page.get_by_text('실행 도구 · 매회 조사와 결과 저장').click()
+        page.get_by_label('실행 전 조사처').select_option('web')
+        page.get_by_label('웹 탐색 시작 주소').fill('https://shop.example/')
+        page.get_by_placeholder('검색어 · 예) 노트북 배터리').fill('phone')
+        page.get_by_role('button',name='직원 브라우저 열기').click()
+        page.get_by_text('닫힘 · 직원별 로그인',exact=False).wait_for()
+        page.get_by_text('← 자동화 설정으로').click()
+        assert page.get_by_label('웹 탐색 시작 주소').input_value()=='https://shop.example/'
         page.get_by_label('실행 전 조사처').select_option('samsung')
         page.get_by_placeholder('제목에 포함',exact=False).fill('신제품')
         page.get_by_label('사이트당 기사 수').select_option('3')

@@ -31,3 +31,15 @@ __pycache__/
 desktop/app/public/device/ort-wasm-simd-threaded.jsep.wasm
 web/public/device/ort-wasm-simd-threaded.jsep.wasm
 build-tools/baseline-4.0.3/public/device/ort-wasm-simd-threaded.jsep.wasm
+
+web/public/art.js
+
+build-tools/baseline-4.0.3/public/art.js
+
+web/public/media/Pretendard.woff2
+
+build-tools/baseline-4.0.3/public/media/Pretendard.woff2
+
+web/public/device/transformers.js
+
+build-tools/baseline-4.0.3/public/device/transformers.js

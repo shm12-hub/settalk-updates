@@ -1,3 +1,4 @@
+import stopTree from './process-tree.cjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {spawn,execFile} from 'node:child_process'
@@ -18,16 +19,16 @@ export async function photoTunnel(port,onExit){
  }
  if(!exe)throw Error('cloudflared 설치 경로를 확인하세요.')
  const child=spawn(exe,['tunnel','--no-autoupdate','--url','http://127.0.0.1:'+port],{windowsHide:true,stdio:['ignore','pipe','pipe']})
- const stop=()=>child.kill()
+ const stop=()=>stopTree(child)
  process.once('exit',stop)
  child.once('exit',()=>process.removeListener('exit',stop))
  return new Promise((resolve,reject)=>{
   let settled=false,buffer=''
-  const timeout=setTimeout(()=>{if(!settled){settled=true;child.kill();reject(Error('PC 외부 접속을 준비하지 못했어요. 인터넷 연결 후 다시 시도하세요.'))}},30000)
+  const timeout=setTimeout(()=>{if(!settled){settled=true;stopTree(child);reject(Error('PC 외부 접속을 준비하지 못했어요. 인터넷 연결 후 다시 시도하세요.'))}},30000)
   const read=data=>{
    buffer=(buffer+data.toString()).slice(-8192)
    const match=buffer.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/)
-   if(match&&!settled){settled=true;clearTimeout(timeout);resolve({origin:match[0],close:()=>child.kill()})}
+   if(match&&!settled){settled=true;clearTimeout(timeout);resolve({origin:match[0],close:()=>stopTree(child)})}
   }
   child.stdout.on('data',read);child.stderr.on('data',read)
   child.on('error',()=>{if(!settled){settled=true;clearTimeout(timeout);reject(Error('PC 접속 통로를 실행하지 못했어요.'))}})

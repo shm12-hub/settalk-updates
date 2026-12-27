@@ -170,7 +170,7 @@ function personalPanel(panel){
 async function quitSetTalk(){
  if(!confirm('창만 닫으면 셋톡이 백그라운드에서 계속 실행됩니다. 모든 사무실의 직원과 자동 업무를 중단하고 완전히 종료할까요?'))return
  try{
-  await localAction('quit')
+  if((await localAction('quit')).busy)throw Error('열려 있는 직원 브라우저를 먼저 종료하세요.')
   document.body.textContent='셋톡을 종료하고 있어요. 이 창을 닫아 주세요.'
   window.close()
  }catch(e){alert('종료를 확인하지 못했어요. '+e.message)}

@@ -26,23 +26,3 @@ try {
  if((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'CHECKSUM'){throw '설치 파일이 손상됐어요. 다시 받아 주세요.'}
  $stage=Join-Path $work 'app'
  [IO.Compression.ZipFile]::ExtractToDirectory($zip,$stage)
- $dir=Join-Path $apps '3.0.0-beta3-HASHID'
- if(![IO.Directory]::Exists($dir)){[IO.Directory]::Move($stage,$dir)}
- Set-Location -LiteralPath $dir
- & $node.Source .\install.mjs
- if($LASTEXITCODE -eq 2){exit}
- if($LASTEXITCODE -eq 3){throw '직원이 작업 중이에요. 작업이 끝나면 다시 실행하세요.'}
- if($LASTEXITCODE -ne 0){throw '기존 개인용 셋톡에서 완전히 종료를 누르고 다시 실행하세요.'}
- $exe=Join-Path $dir 'SetTalk.exe'
- $ws=New-Object -ComObject WScript.Shell
- $lnk=$ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) '셋톡 개인용.lnk'))
- $lnk.TargetPath=$exe
- $lnk.WorkingDirectory=$dir
- $lnk.IconLocation=$exe+',0'
- $lnk.Save()
- Start-Process -FilePath $exe -WorkingDirectory $dir
-} catch {
- [Windows.Forms.MessageBox]::Show($_.Exception.Message,'셋톡 설치 확인') | Out-Null
-} finally {
- if($work -and [IO.Directory]::Exists($work)){[IO.Directory]::Delete($work,$true)}
-}

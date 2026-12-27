@@ -87,4 +87,4 @@ try{
  await assert.rejects(reference({source:'github',link:'https://github.com.example.net/me/repo/blob/main/test'},mock))
  await assert.rejects(reference({source:'drive',link:'https://docs.google.com/document/d/abc/edit',token:'mock-token'},async()=>new Response('',{status:401})))
  console.log('PASS GitHub and Drive reference imports, host checks and expired token')
-}finally{desk.close();fs.rmSync(home,{recursive:true,force:true})}
+}finally{desk.close();main.close();dev.close();fs.rmSync(home,{recursive:true,force:true})}

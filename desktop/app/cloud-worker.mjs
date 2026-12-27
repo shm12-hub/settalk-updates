@@ -11,7 +11,7 @@ export default {
   const r=await fetch(base+'/auth/v1/user',{headers:{apikey:key,authorization:token},redirect:'error'})
   if(!r.ok)return new Response(null,{status:403})
   const user=await r.json()
-  if(!user.email_confirmed_at||user.is_anonymous||user.email?.toLowerCase()!=='shm3754@gmail.com')return new Response(null,{status:403})
+  if(!user.email_confirmed_at||user.is_anonymous||!env.SETTALK_OWNER_EMAIL||user.email?.toLowerCase()!==env.SETTALK_OWNER_EMAIL.trim().toLowerCase())return new Response(null,{status:403})
   const name=user.id+'/'+id
   if(req.method==='PUT'){
    const n=Number(req.headers.get('content-length'))

@@ -102,7 +102,13 @@ export async function validate(map,test){
    if(/\.[cm]?js$/i.test(n)){await run(['--check',n]);lines.push(n+' 문법 통과')}
    else if(/\.json$/i.test(n)){JSON.parse(t);lines.push(n+' JSON 통과')}
    else if(/\.ts$/i.test(n)){
-    const js=stripTypeScriptTypes(t,{mode:'transform'})
+    let js
+    try{js=stripTypeScriptTypes(t,{mode:'strip'})}
+    catch(error){
+     if(error.code!=='ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX')throw error
+     if(Number(process.versions.node.split('.')[0])>=26){manual.push(n+' (변환 필요 · TypeScript 컴파일러로 확인)');continue}
+     js=stripTypeScriptTypes(t,{mode:'transform'})
+    }
     const tmp=randomUUID()+'.mjs'
     fs.writeFileSync(path.join(cwd,tmp),js,{flag:'wx'})
     await run(['--check',tmp]);fs.unlinkSync(path.join(cwd,tmp))
@@ -139,6 +145,56 @@ function parse(raw){
  const data=JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))
  check(data&&typeof data==='object','응답 형식 오류')
  return data
+}
+async function localGit(root,...args){
+ const env={...process.env,GIT_TERMINAL_PROMPT:'0',GIT_NO_LAZY_FETCH:'1',GIT_OPTIONAL_LOCKS:'0'}
+ for(const k of Object.keys(env))if(/^GIT_/.test(k)&&!['GIT_NO_LAZY_FETCH','GIT_OPTIONAL_LOCKS','GIT_TERMINAL_PROMPT'].includes(k))delete env[k]
+ const hook=process.platform==='win32'?'NUL':'/dev/null'
+ try{return (await exec('git',['-c','core.hooksPath='+hook,'-c','core.fsmonitor=false','-c','submodule.recurse=false',...args],{cwd:root,env,windowsHide:true,timeout:20000})).stdout}
+ catch{throw Error('로컬 Git 저장소와 HEAD, 작업 트리 상태를 확인하세요.')}
+}
+async function gitBase(root){
+ check(!(await localGit(root,'rev-parse','--show-prefix')).trim(),'Git 최상위 폴더를 선택하세요.')
+ const base=(await localGit(root,'rev-parse','--verify','HEAD')).trim()
+ check(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base),'커밋을 확인하세요.')
+ return base
+}
+// Only materialize approved files. Never check out unselected content, run filters or share CLI credentials.
+async function workerTree(j,t,r,active){
+ const data=parse(r.answer),after={...j.before},edit=[]
+ check(Array.isArray(data.files)&&data.files.length&&data.files.length<=j.edit.length,'직원 수정안이 비어 있습니다.')
+ for(const f of data.files){
+  check(j.edit.includes(f.path)&&!edit.includes(f.path)&&typeof f.content==='string'&&f.content.trim()&&!f.content.includes('\0')&&Buffer.byteLength(f.content)<=48000,'직원 수정 범위를 확인하세요.')
+  edit.push(f.path);after[f.path]=guard(f.content)
+ }
+ check(await gitBase(j.root)===j.base,'시작 후 HEAD가 변경되었습니다.')
+ verifySnapshot(j,j.before)
+ active()
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-worker-')),root=path.join(temp,'tree')
+ let added=false
+ try{
+  await localGit(j.root,'worktree','add','--detach','--no-checkout',root,j.base)
+  added=true
+  for(const [file,text] of Object.entries(j.before))if(text!==null){
+   check(allowed(file),'선택 범위 오류')
+   fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true})
+   fs.writeFileSync(path.join(root,file),text,{flag:'wx',mode:0o600})
+  }
+  for(const name of edit){
+   fs.mkdirSync(path.dirname(path.join(root,name)),{recursive:true})
+   write(root,name,after[name])
+  }
+  const files=Object.fromEntries(Object.keys(after).map(n=>[n,after[n]===null?null:read(root,n)]))
+  const verification=await validate(files,j.test)
+  active()
+  if(!verification.pass&&!verification.manual?.length)throw Error('직원 검사 실패 · '+verification.report.slice(-400))
+  const candidate={...j,swarm:false,id:j.id+'-'+t.index+'-'+randomUUID(),edit,after:files}
+  const branch=await reviewBranch(candidate,()=>{active();return true})
+  return {...branch,report:verification.report,manual:verification.manual,patch:patchFor(candidate),files:data.files,summary:String(data.summary||'').slice(0,800)}
+ }finally{
+  try{if(added)await localGit(j.root,'worktree','remove','--force',root)}
+  finally{fs.rmSync(temp,{recursive:true,force:true,maxRetries:3})}
+ }
 }
 export function controller(home,roster,ask=pc.projectAsk){
  const file=path.join(home,'project-last.json'),log=path.join(home,'project-events.jsonl')
@@ -214,13 +270,18 @@ export function controller(home,roster,ask=pc.projectAsk){
   async function workers(){
    if(!j.tasks)return
    while(j.tasks.some(t=>!t.note)){
-    const ready=j.tasks.filter(t=>!t.note&&t.depends.every(n=>j.tasks[n].note))
+    const ready=j.tasks.filter(t=>!t.note&&t.depends.every(n=>j.tasks[n].note)).slice(0,pc.concurrency)
     check(ready.length,'선행 작업을 확인하세요.')
     const result=await Promise.allSettled(ready.map(async t=>{
      t.state='작업 중'
      try{
-      const r=await call(pool[t.index],'실무 제안','구체적인 코드 수정 제안과 회귀 위험, 테스트 기준을 2000자 이내로 작성. '+JSON.stringify({task:t.task,prior:t.depends.map(n=>j.tasks[n].note),correction:t.correction}))
-      active();t.note=r.answer.slice(0,4000);t.author=r.name;t.state='완료';j.roomLog?.push({name:r.name,text:t.note,at:Date.now()})
+      const r=await call(pool[t.index],'실무 제안',j.swarm?'담당 파일만 수정 제안. JSON만 출력 {"summary":"요약","files":[{"path":"경로","content":"전체 내용"}]}. '+JSON.stringify({task:t.task,prior:t.depends.map(n=>j.tasks[n].candidate?.files),correction:t.correction}):'구체적인 코드 수정 제안과 회귀 위험, 테스트 기준을 2000자 이내로 작성. '+JSON.stringify({task:t.task,prior:t.depends.map(n=>j.tasks[n].note),correction:t.correction}))
+      active()
+      if(j.swarm){
+       t.candidate=await workerTree(j,t,r,active)
+       event('직원 브랜치 검사 · '+r.name)
+      }
+      active();t.note=j.swarm?(t.candidate.summary||'파일 수정안 제출'):r.answer.slice(0,4000);t.author=r.name;t.state='완료';j.roomLog?.push({name:r.name,text:t.note,at:Date.now()})
      }catch(e){active();t.state='실패';throw e}
      finally{if(job===j&&j.status==='실행 중')save()}
     }))
@@ -243,7 +304,7 @@ export function controller(home,roster,ask=pc.projectAsk){
    event('수정 요청 · '+reason.slice(0,160))
   }
   async function integrate(){
-   const r=await call(lead,j.feedback?'보완':'통합','실무 의견을 대조하고 요청을 충족하는 최종 수정안을 내라. original 기준으로 변경할 editable 파일만 전체 내용으로 제출. JSON만 출력 {"files":[{"path":"경로","content":"전체 코드"}],"summary":"변경 요약"}. '+JSON.stringify({notes:j.notes,feedback:j.feedback}))
+   const r=await call(lead,j.feedback?'보완':'통합','실무 의견을 대조하고 요청을 충족하는 최종 수정안을 내라. original 기준으로 변경할 editable 파일만 전체 내용으로 제출. JSON만 출력 {"files":[{"path":"경로","content":"전체 코드"}],"summary":"변경 요약"}. '+JSON.stringify({notes:j.notes,feedback:j.feedback,candidates:j.swarm?j.tasks.map(t=>t.candidate.files):undefined}))
    active()
    try{
     const data=parse(r.answer),after={...j.before}
@@ -317,9 +378,18 @@ export function controller(home,roster,ask=pc.projectAsk){
    check(Array.isArray(indices)&&indices.length&&indices.length<=10&&indices.every(n=>Number.isInteger(n)&&d.names[n]),'추천 결과가 올바르지 않아요.')
    return {names:[...new Set(indices)].map(n=>d.names[n]),reason:String(reason||'').slice(0,500)}
   }
+  if(d.op==='folder'){
+   check(process.platform==='win32','이 PC에서 프로젝트 경로를 입력하세요.')
+   const script="[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false);Add-Type -AssemblyName System.Windows.Forms;$d=New-Object Windows.Forms.FolderBrowserDialog;try{if($d.ShowDialog() -eq 'OK'){Write-Output $d.SelectedPath}}finally{$d.Dispose()}"
+   const {stdout}=await exec(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-STA','-NonInteractive','-Command',script],{timeout:120000,windowsHide:true})
+   return {root:stdout.trim()?rootOf(stdout.trim()):''}
+  }
   if(d.op==='scan'){
    const root=rootOf(d.root)
-   return {root,files:files(root),git:fs.existsSync(path.join(root,'.git'))}
+   const list=files(root),git=fs.existsSync(path.join(root,'.git'))
+   let changed=[]
+   if(git)try{changed=(await localGit(root,'diff','--no-ext-diff','--no-textconv','--name-only','-z','HEAD','--')).split('\0').filter(n=>list.includes(n))}catch{}
+   return {root,files:list,git,changed}
   }
   if(d.op==='diagnose'){
    const people=await roster()
@@ -347,11 +417,30 @@ export function controller(home,roster,ask=pc.projectAsk){
    const members=staff.map(({id,name,role,config,provider})=>({id,name,role,config:{model:config.model,effort:config.effort},provider}))
    const strict=d.strict===true
    check(!strict||(d.review===true&&new Set(members.map(a=>a.config.model.toLowerCase())).size>1),'다른 모델을 사용하는 실무 후보를 선택하세요.')
-   job={id:randomUUID(),roomId:randomUUID(),at:Date.now(),roomLog:[],members,strict,review:d.review===true&&staff.length>1,rounds:[],reviews:[],calls:0,limit:[6,12,18].includes(d.limit)?d.limit:12,maxRounds:d.deep===true?3:2,root,goal:d.goal,before,edit,test:!!d.test,fallback:!!d.fallback,status:'실행 중',events:[]}
+   const swarm=d.swarm===true
+   check(!swarm||staff.length>=2,'격리 작업에는 총괄 외에 실무자가 필요합니다.')
+   const base=swarm?await gitBase(root):undefined
+   check((job?.id||'')===d.previous&&!branching,'작업이 변경됐습니다.')
+   job={swarm,base,id:randomUUID(),roomId:randomUUID(),at:Date.now(),roomLog:[],members,strict,review:d.review===true&&staff.length>1,rounds:[],reviews:[],calls:0,limit:[6,12,18].includes(d.limit)?d.limit:12,maxRounds:d.deep===true?3:2,root,goal:d.goal,before,edit,test:!!d.test,fallback:!!d.fallback,status:'실행 중',events:[]}
    save();void run(job,staff)
    return {job}
   }
   check(job&&job.id===d.id,'현재 업무를 다시 확인하세요.')
+  if(d.op==='recheck'){
+   check(d.consent===true&&job.status==='승인 대기'&&job.after,'검토할 수정안을 확인하세요.')
+   branching=true
+   try{
+    verifySnapshot(job,job.before)
+    const result=await validate(job.after,job.test)
+    verifySnapshot(job,job.before)
+    job.recheckFailed=!result.pass&&!result.manual?.length
+    job.manual=result.manual||[]
+    job.report=result.report
+    event(job.recheckFailed?'재검사 실패 · 반영 보류':job.manual.length?'재검사 · 직접 확인 필요':'재검사 통과')
+    return {job}
+   }finally{branching=false}
+  }
+  if(['apply','branch'].includes(d.op))check(!job.recheckFailed,'재검사 실패 · 수정하거나 다시 검증하세요.')
   if(d.op==='branch'){
    check(d.consent===true&&job.status==='승인 대기'&&job.after&&!job.branchInfo,'승인 대기 중인 수정안을 확인하세요.')
    if(job.manual?.length||job.report?.includes('자동 검사 미지원'))check(d.manualConfirmed===true,'직접 검증을 마쳐 주세요.')
@@ -389,7 +478,7 @@ export function controller(home,roster,ask=pc.projectAsk){
     check(typeof d.comment==='string'&&d.comment.trim()&&d.comment.length<=1200,'수정 의견을 1200자 이내로 입력하세요.')
     check(old.calls+(old.review?2:1)<=old.limit,'재검토에 필요한 호출 횟수가 부족합니다.')
     const feedback={reason:d.comment.trim(),previous:Object.fromEntries(old.edit.map(n=>[n,old.after[n]]))}
-    job={...old,id:randomUUID(),status:'실행 중',branchInfo:null,feedback,instructions:[...(old.instructions||[]),feedback.reason],after:null,checked:false,report:'',summary:''}
+    job={...old,id:randomUUID(),status:'실행 중',branchInfo:null,recheckFailed:false,feedback,instructions:[...(old.instructions||[]),feedback.reason],after:null,checked:false,report:'',summary:''}
     job.roomLog?.push({name:'대표',text:feedback.reason,at:Date.now()});event('대표 수정 요청')
    }else{
     job={...old,id:randomUUID(),status:'실행 중'}
@@ -452,6 +541,7 @@ async function reviewBranch(j,stillCurrent){
   check((await git('rev-parse','--show-prefix')).trim()==='','저장소 최상위 폴더를 선택하세요.')
   const base=(await git('rev-parse','--verify','HEAD')).trim()
   check(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base),'커밋을 확인하세요.')
+  if(j.base)check(j.base===base,'HEAD 변경 · 새 검토 필요')
   await git('read-tree',base)
   let count=0
   for(const [name,before] of Object.entries(j.before)){
@@ -473,7 +563,13 @@ async function reviewBranch(j,stillCurrent){
   check(count>0,'변경 파일이 없어요.')
   const tree=(await git('write-tree')).trim()
   const branch='settalk/review-'+j.id
-  const commit=(await git('commit-tree',tree,'-p',base,'-m','SetTalk review '+j.id)).trim()
+  const parents=[]
+  if(j.swarm)for(const t of j.tasks){
+   const b=t.candidate
+   check(b&&b.base===base&&/^settalk\/review-[a-f0-9-]+$/.test(b.branch)&&(await git('rev-parse','--verify','refs/heads/'+b.branch)).trim()===b.commit,'직원 브랜치 변경 · 새 검토 필요')
+   parents.push('-p',b.commit)
+  }
+  const commit=(await git('commit-tree',tree,'-p',base,...parents,'-m','SetTalk review '+j.id)).trim()
   check((await git('rev-parse','HEAD')).trim()===base&&stillCurrent(),'프로젝트가 변경됐어요.')
   verifySnapshot(j,j.before)
   await git('update-ref','refs/heads/'+branch,commit,'0'.repeat(base.length))

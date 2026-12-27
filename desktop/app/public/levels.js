@@ -149,6 +149,7 @@ function boardHome(){
   b.setAttribute('aria-pressed',String(mode===boardMode))
   b.onclick=()=>{boardMode=mode;boardHome()}
  }
+ if(isDesktopPC&&canManage)put(bar,'button','실시간 진행','option').onclick=()=>liveWork()
  if(canManage&&boardMode!=='notes')put(bar,'button','확인 필요','option').onclick=()=>openDeskSetting('attention')
  if(canManage&&boardMode!=='notes')put(bar,'button','자동화','option').onclick=showWorkAutomation
  if(canManage)put(bar,'button',boardMode==='notes'?'+ 문서':'+ 새 업무','primary').onclick=()=>boardMode==='notes'?composeCard(true):newWorkEntry(true)
@@ -261,6 +262,11 @@ function detail(id,back=boardHome){
  put(root,'small',state.title+' / '+levels[c.level]+' / '+c.project)
  put(root,'b',(c.run?.status||stages[c.stage])+' · '+(byId(c.assignee)?.name||c.run?.person||'미배정'))
  cardBody(root,c,state.notes)
+ if(c.browserEvents?.length){
+  const history=put(root,'details','')
+  put(history,'summary','브라우저 기록 '+c.browserEvents.length+'건')
+  for(const e of c.browserEvents)put(history,'p',new Date(e.at).toLocaleString()+' · '+e.text)
+ }
  const send=async(action,data={})=>{
   if(root.inert)return
   if(action==='approve'&&!confirm('이 결과를 승인해 업무를 완료할까요?'))return
@@ -273,7 +279,7 @@ function detail(id,back=boardHome){
   if(root.inert)return
   root.inert=true
   try{
-   const data=await localAction('secretary',r?{op,id:r.id,index:0,rev:r.rev,text}:{op,id,version:c.version})
+   const data=await localAction('secretary',r?{op,id:r.id,index:0,rev:r.rev,...(op==='assign'?{person:text}:{text})}:{op,id,version:c.version})
    conversations.updateDesk(data)
    await refresh()
    if(root.isConnected){if(op==='accept')back();else detail(id,back)}
@@ -288,6 +294,17 @@ function detail(id,back=boardHome){
   if(r.closed==='취소'&&!c.result)put(root,'small','저장된 결과가 없습니다.')
   put(root,'strong',r.next)
   if(!r.closed&&canManage){
+   if(isDesktopPC&&(r.reassign||r.retry&&['작성','검토'].includes(r.phase))){
+    const review=c.stage==='review'
+    const field=put(root,'label',review?'검토자 교체':'담당자 변경')
+    const sel=put(field,'select','')
+    sel.add(new Option('다른 직원 선택',''))
+    for(const a of team.filter(a=>a.kind==='guest'&&![c.assignee,c.author,c.reviewer].includes(a.id)&&(!review||['agy','codex'].includes(a.provider))))sel.add(new Option(a.name+' · '+a.role,a.id))
+    put(root,'button','선택한 직원에게 재배정','option').onclick=()=>{
+     if(!sel.value)return sel.focus()
+     if(confirm(sel.selectedOptions[0].text+'에게 현재 단계만 맡길까요? 이전 결과를 유지하며 AI 호출이 발생할 수 있습니다.'))run('assign',sel.value)
+    }
+   }
    if(r.retry)choice(r.phase+' 단계만 재시도','retry','기존 결과를 유지하고 실패한 단계만 다시 호출할까요? 필요하면 한도가 2회 늘어납니다.')
    if(r.paused)choice('일시 정지 해제','pause','남은 단계를 다시 진행할까요?')
    if(c.stage==='approve'&&!r.paused)choice('최종 승인','accept','결과를 승인하고 이 업무를 마칠까요? 외부로 전송하지 않습니다.')
@@ -320,7 +337,17 @@ function detail(id,back=boardHome){
   if(c.reviewer&&!['codex','agy'].includes(byId(c.reviewer)?.provider))put(root,'p','AI 검토는 Codex 또는 Antigravity 직원을 선택하세요.')
   else choice('AI 배정 및 실행','card-run',state.title+' / '+levels[c.level]+' / '+c.project+'\n'+summary+'\n업무 내용을 보내고 최대 8회까지 실행할까요? 검토 반려 시 자동 수정될 수 있습니다. 외부 게시 없음.')
  }
- if(c.stage!=='done')btn(c.priority?'우선 처리 해제':'우선 처리','priority')
+ if(c.stage!=='done')put(root,'button',c.priority?'우선 처리 해제':'우선 처리','option').onclick=async()=>{
+  try{
+   await boardPost({id,version:c.version,action:'priority'})
+   detail(id,back)
+   const box=put($('cardDetail'),'div','우선순위를 변경했습니다. ','liveNow')
+   activityButton(box,'실행 취소',async()=>{
+    try{await boardPost({id,version:c.version+1,action:'priority'});detail(id,back)}catch(e){err(e)}
+   })
+   setTimeout(()=>box.remove(),6500)
+  }catch(e){err(e)}
+ }
  if(!['approve','done'].includes(c.stage)){
   const sel=put(root,'select','');sel.setAttribute('aria-label','담당자 변경');memberOptions(sel,0,'담당자 선택')
   btn('담당자 변경','assign',()=>({assignee:sel.value}))

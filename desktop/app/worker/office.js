@@ -616,7 +616,12 @@ export async function office(DB,uid,path,d){
   ensure(new TextEncoder().encode(json).length<=officeLimit,'저장 공간이 부족합니다. 완료 카드나 기존 자료를 정리하세요.')
   if(intake){
    const goal=d.text.trim().replace(/^(?:@비서|\/지시)\s+/,'').trim()
-   desk.intake(intake,goal);value.orderId=intake
+   value.orderId=intake
+   if(desk.commitChat){
+    if(desk.commitChat(intake,goal,json,row?.rev))return value
+    continue
+   }
+   desk.intake(intake,goal)
   }
   const save=row?DB.prepare('UPDATE offices SET data=?,rev=rev+1 WHERE id=? AND rev=?').bind(json,room,row.rev):DB.prepare('INSERT OR IGNORE INTO offices (id,rev,data) VALUES (?,1,?)').bind(room,json)
   if((await save.run()).meta.changes){

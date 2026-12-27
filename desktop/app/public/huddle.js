@@ -1,4 +1,29 @@
-(()=>{
+function publicationRecords(body,p,save){
+ const versions={}
+ const list=put(body,'details','')
+ const count=Object.keys(p.channelRecords||{}).length
+ list.open=!!count&&!p.posted
+ put(list,'summary','직접 게시한 글 기록 · '+count+'/3')
+ put(list,'small','대표가 직접 확인한 공개 주소입니다. 게시나 외부 조회는 하지 않습니다. 기록을 시작하면 세 채널 모두 저장한 뒤 완료할 수 있습니다.')
+ for(const i of [1,2,3]){
+  const old=p.channelRecords?.[i]
+  versions[i]=old?.at||0
+  const label=put(list,'label',p.steps[i].name)
+  if(old)put(label,'small',new Date(old.at).toLocaleString()+' · '+old.url)
+  if(p.posted||!save)continue
+  const field=put(label,'input','')
+  field.type='url';field.maxLength=400;field.placeholder='https://…';field.value=old?.url||''
+  const button=put(list,'button',old?'주소 정정':'게시 주소 기록','option')
+  button.onclick=async()=>{
+   if(!field.value||!field.reportValidity())return field.focus()
+   if(!confirm(p.steps[i].name+'에 게시한 글이 맞나요?\n'+field.value))return
+   button.disabled=true
+   try{await save({id:p.id,index:i,url:field.value,previous:versions[i],confirm:true})}catch(e){err(e)}finally{button.disabled=false}
+  }
+ }
+ return versions
+}
+;(()=>{
  const steps=['조사 카드','네이버 블로그','구글 블로그','인스타 카드뉴스','통합 검수','총괄 보고']
  const channels=[null,'네이버 블로그','구글 블로그','인스타그램']
  function showOwners(body,ids){
@@ -262,6 +287,7 @@
     for(const report of state.reports){
      const item=put(archive,'details','')
      put(item,'summary',(report.title==='소재 조사 중'?'콘텐츠 프로젝트':report.title)+' · '+(report.posted?'게시 완료':'취소됨'))
+     if(report.channelRecords)publicationRecords(item,report)
      if(!report.posted){
       const last=report.steps?.find(t=>t.status!=='완료')
       const stage=report.stop?.stage||(report.flow&&!report.flow.selected?'소재 조사·선택':last?.name)
@@ -331,10 +357,11 @@
     },true)
    }
    if(p.approved&&p.assist&&isDesktopPC)action(body,'승인본 폴더 열기',()=>localAction('approved',{id:p.id}))
+   const records=p.approved&&publicationRecords(body,p,async d=>{await submit('company',{op:'channel-record',...d});open()})
    let url,repeat
    if(p.flow&&p.approved&&!p.posted){
     const after=fold(body,'게시 후 자동화')
-    url=input(after,'인스타 게시물 URL (선택)',300)
+    if(!p.channelRecords)url=input(after,'인스타 게시물 URL (선택)',300)
     const line=put(after,'label','','hCover')
     repeat=put(line,'input','');repeat.type='checkbox'
     put(line,'span','결산 완료 후 다음 프로젝트 1건 자동 시작')
@@ -344,7 +371,7 @@
    if(p.flow?.repeatError)put(body,'p',p.flow.repeatError)
    if(p.approved&&!p.posted)action(body,p.flow?'게시 완료 · 성과 분석 요청':'직접 게시 완료 기록',async()=>{
     if(!confirm('각 채널에 링크를 넣고 모두 게시했나요?'))return
-    await submit('company',{op:'posted',id:p.id,postUrl:url?.value,repeat:!!repeat?.checked});open()
+    await submit('company',{op:'posted',id:p.id,records,postUrl:url?.value,repeat:!!repeat?.checked});open()
    },true)
    if(p.posted){
     const sales=put(body,'details','')

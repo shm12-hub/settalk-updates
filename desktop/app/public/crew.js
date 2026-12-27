@@ -58,6 +58,20 @@ function staffHub(focusId){
  const form=$('crew'),note=$('crewNotice'),box=$('crewList'),lead=$('defaultLeader'),search=form.querySelector('[type=search]')
  const rows=[],ranks=['총괄이사','운영이사','팀장','직원']
  const previous=state.org||{}
+ if(isDesktopPC){
+  const row=put($('crewMore'),'div','')
+  activityButton(row,'로그인 · 재연결',showSubscriptions)
+  activityButton(row,'규칙과 기억',()=>rulesHub().catch(err))
+  const group=put($('crew'),'details','')
+  $('crewSummary').parentElement.after(group)
+  put(group,'summary','연결 상태와 조치')
+  for(const a of team.filter(x=>x.kind==='guest')){
+   const status=staffPresence(a),line=put(group,'div','')
+   const c=state.cards.find(c=>c.assignee===a.id&&c.stage!=='done')
+   put(line,'span',a.name+' · '+({online:'준비됨',offline:'조치 필요',busy:'작업 중'})[status]+(status==='busy'&&c?' · '+(c.run?.phase||c.project):''))
+   if(status==='offline')activityButton(line,state.off?'출퇴근 관리':'연결 확인',()=>state.off&&$('companyBtn')?$('companyBtn').click():showSubscriptions())
+  }
+ }
  const guess=staffRank
  let old=new Map(),dirty=false
  try{old=new Map(JSON.parse(localStorage.getItem('settalk-display-names-v1:'+state.officeCode)||'[]'))}catch{}

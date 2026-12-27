@@ -108,8 +108,9 @@ function finish(j,t,error){
   t.history.push({name:'비서실',at:Date.now(),stage:'자동 복구 예약',text:'미수신 확인 · '+t.recoveries+'/2회'})
   return
  }
- if(error==='수신 전 연결 끊김'&&!j.card&&!j.individual&&!t.replaced&&!t.fixed&&!t.reviewer&&[1,3].includes(t.phase)){
+ if(error==='수신 전 연결 끊김'&&!c.received&&active(j)&&!j.card&&!j.individual&&!t.replaced&&!t.fixed&&!t.reviewer&&[1,3].includes(t.phase)){
   t.excluded=c.id;t.replaced=true
+  t.history.push({name:'비서실',at:Date.now(),stage:'대체 배정',text:c.name+' 미수신 확인 · 다른 직원에게 한 번만 배정'})
  }else block(t,error)
 }
 // Prefer work that unlocks downstream steps, without renumbering dependencies.
@@ -121,7 +122,7 @@ export function dispatchOrder(tasks){
  }
  return tasks.map((t,i)=>({t,i})).sort((a,b)=>weight[b.i]-weight[a.i]||a.i-b.i).map(x=>x.t)
 }
-function schedule(jobs,people,usage){
+function schedule(jobs,people,usage,limit=2){
  const now=Date.now(),taken=new Set(),accounts=new Set()
  let count=0
  for(const j of jobs)for(const t of j.tasks){
@@ -131,7 +132,7 @@ function schedule(jobs,people,usage){
   if(!a||people[t.space].off)finish(j,t,'담당자 또는 출근 상태를 확인하세요.')
   else if(!c.started&&c.model!==a.model)finish(j,t,'모델 설정 변경 · 담당자를 확인하세요.')
   else if(c.started&&now-c.started>190000)finish(j,t,'응답 시간 초과 · 실행 결과 확인 필요')
-  else if(!c.started&&c.cli&&!a.online&&now-c.at>90000)finish(j,t,'수신 전 연결 끊김')
+  else if(!c.started&&c.cli&&now-c.at>90000&&(!a.online||!c.received&&active(j)&&!j.card&&!j.individual&&!t.replaced&&!t.fixed&&!t.reviewer&&[1,3].includes(t.phase)&&candidates(j,t,people[t.space].staff).some(v=>v.id!==c.id&&v.online&&!v.busy)))finish(j,t,c.received?'수신 후 연결 끊김 · 실행 여부 확인 필요':'수신 전 연결 끊김')
   else if(!c.started&&now-c.at>3600000)finish(j,t,'업무함 응답 대기 시간 초과')
   else{taken.add(c.id);accounts.add(c.account);count++}
  }
@@ -169,7 +170,7 @@ function schedule(jobs,people,usage){
    if(first&&!choices.some(available)){t.wait=capped(first,config?.model)+' 하루 한도 도달 · 자정 이후 재개';continue}
    const free=choices.filter(available)
    const a=(j.review&&t.phase===1&&free.find(w=>space.staff.some(r=>r.online&&eligible(j,{authors:[...t.authors,w.id],model:w.model},r))))||free[0]
-   if(!a||count>=2){t.wait=choices.some(x=>x.online)?'실행 순서 대기':'직원 접속 대기';continue}
+   if(!a||count>=limit){t.wait=choices.some(x=>x.online)?'실행 순서 대기':'직원 접속 대기';continue}
    // Reserve a separate reviewer before asking a coworker for advice.
    if(j.assist&&t.phase===1&&!t.final&&!t.help&&!t.questions&&!t.fixed&&needed+1<=j.cap){
     const peer=choices.find(p=>p.id!==a.id&&available(p)&&(!j.review||
@@ -278,13 +279,13 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
   check(c.run?c.run.id===j.id:c.version===j.card.version)
   const cancelled=j.closed==='취소',ready=done(t)
   if(j.review&&!t.reviewer)t.reviewer=c.reviewer
-  const assignee=t.call?.id||(t.phase===3?t.reviewer:t.author||t.fixed)||''
+  const assignee=t.call?.id||(t.phase===3?t.reviewer:t.phase===1?t.fixed:t.author||t.fixed)||''
   c.stage=j.closed?'done':ready?'approve':t.phase===3?'review':'doing'
   c.assignee=assignee;c.reviewer=t.reviewer||'';c.author=t.author||'';c.priority=j.high
   c.result=t.result||c.result||'';c.feedback=t.review||t.feedback||''
   c.run={id:j.id,person:s.team.find(a=>a.id===assignee)?.name||'',rev:j.rev,status:status(j),phase:label[t.phase]||'보고',used:j.used,cap:j.cap,
    reason:cancelled?['사용자가 취소함',t.problem].filter(Boolean).join(' · '):t.problem||t.wait||'',retry:!!t.problem&&!t.escalated&&!j.closed&&!j.pause,
-   paused:!!j.pause,closed:j.closed||'',review:j.review,reviewer:t.reviewer||'',
+   reassign:!j.closed&&!t.call&&!t.escalated&&[1,3].includes(t.phase),paused:!!j.pause,closed:j.closed||'',review:j.review,reviewer:t.reviewer||'',
    next:cancelled?'취소됨 · 자동 재개 없음':j.closed?'승인 완료 · 외부 전송 없음':j.pause?'재개 대기':t.problem?(t.escalated?'수정 요청 필요':'실패 단계 확인'):ready?'대표 승인 또는 수정 요청':t.phase===3?'검토 후 대표 보고':j.review?'작성 후 자동 검토':'작성 후 대표 보고'}
   c.version++;c.at=j.updated
   if(c.stage==='approve'&&!s.deliveries?.some(x=>x.key==='card:'+c.id)){
@@ -490,7 +491,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  const assign=(jobs,people)=>{
   for(const j of jobs)if(j.harness===undefined)Object.assign(j,policy())
   const usage=daily(),before=usage.used
-  schedule(jobs,people,usage)
+  schedule(jobs,people,usage,main.parallel?.())
   if(usage.used!==before)write('daily',JSON.stringify(usage))
  }
  let sending=false,closed=false,collecting=false
@@ -512,8 +513,12 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  async function gather(candidate){
   collecting=true
   try{
-   let result
-   try{result=guard(await collect(candidate.research))}catch{}
+   let result,raw
+   try{
+    result=guard(await collect(candidate.research))
+    raw=JSON.parse(result)
+    check(Array.isArray(raw.rows)&&raw.rows.length&&raw.rows.every(r=>typeof r?.url==='string'&&typeof r.text==='string'&&r.text.trim())&&Array.isArray(raw.missing))
+   }catch{result=null}
    if(closed)return
    tx(jobs=>{
     const j=jobs.find(x=>x.id===candidate.id)
@@ -526,7 +531,6 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
     }
     delete j.readAfter
     if(!result){block(j.tasks[0],'최신 자료 수집 실패 · 브라우저, 네트워크 및 대상 확인 후 재시도');main.health?.record('source');return}
-    const raw=JSON.parse(result)
     if(j.research.changes){
      const digest=createHash('sha256').update(JSON.stringify(raw.rows.map(({url,title,text})=>[url,title,text]).sort((a,b)=>a[0].localeCompare(b[0])))).digest('hex')
      const rule=individual.list().find(r=>r.lastJob===j.id)
@@ -632,7 +636,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
    if(j?.closed==='확정'&&sameFollowUp(j,parent,goal,person))return j
   }
  }
- function command(d,receipt){
+ function command(d,receipt,saveChat){
   if(d.op?.startsWith('memory-'))return memory(d)
   if(shared&&d.op==='policy'){shared.command(d);return view()}
   if(d.op==='view')return view()
@@ -750,6 +754,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
     individual.skip(job)
    }else if(d.op?.startsWith('individual-'))individual.command(d,people,jobs)
    else if(d.op==='intake'){
+    saveChat?.()
     check(typeof d.id==='string'&&/^[a-f0-9-]{36}$/.test(d.id))
     const existing=db.prepare('SELECT body FROM orders WHERE id=?').get(d.id)
     if(existing){
@@ -814,7 +819,13 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
     if(j.card){
      check(receipt||d.officeScope===j.scope,'해당 사무실에서만 처리할 수 있어요.')
      if(d.op==='retry')check(j.tasks[d.index]?.problem,'실패한 단계만 다시 시도하세요.')
-     if(d.op==='assign')check(d.person!==j.tasks[0].reviewer&&d.person!==j.tasks[0].fixed)
+     if(d.op==='assign'){
+      const t=j.tasks[0]
+      check(d.index===0&&d.person!==t.reviewer&&d.person!==t.fixed)
+      const next=people[j.scope].staff.find(a=>a.id===d.person)
+      check(next&&!t.call,'진행 중인 요청이 끝나면 변경하세요.')
+      t.history.push({name:'비서실',stage:'재배정',at:Date.now(),text:label[t.phase]+' → '+next.name})
+     }
     }
     if(j.analysis&&['revise','cancel','assign'].includes(d.op)){
      check(!jobs.some(child=>child.parent===j.id),'진행 중인 후속 업무를 먼저 확정하거나 중지하세요.')
@@ -834,9 +845,56 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
   })
   return d.op==='intake'?{id:d.id}:view()
  }
+ const conflict=Symbol('chat conflict')
  function attach(env,i){
   if(!env)return
   env.DB.officeDesk={
+   orderPath:path.join(main.dir,'orchestration.sqlite'),
+   exportCards(cards){
+    const out=[]
+    for(const c of cards)if(c.run){
+     const row=db.prepare('SELECT id,body FROM orders WHERE id=?').get(c.run.id)
+     const j=row&&readOrder(row)
+     if(j?.scope===i&&j.card?.id===c.id)out.push({id:c.id,events:j.tasks[0].history.map(({at,name,stage,text})=>({at,name,stage,text}))})
+    }
+    return out
+   },
+   // Rebuild only board tasks, never import executable calls, prompts, or publication settings.
+   restoreCards(conn,s,history){
+    const insert=conn.prepare('INSERT INTO recovery.orders(id,body,closed) VALUES(?,?,?)')
+    const events=new Map((history||[]).map(h=>[h.id,h.events]))
+    const used=new Set()
+    for(const c of s.cards||[]){
+     const r=c.run
+     if(!r)continue
+     check(typeof r.id==='string'&&/^[a-f0-9-]{36}$/.test(r.id)&&!used.has(r.id)&&Number.isSafeInteger(r.rev)&&r.rev>=0&&Number.isSafeInteger(r.used)&&r.used>=0&&r.used<=12,'업무 실행 기록을 확인하세요.')
+     used.add(r.id)
+     const closed=c.stage==='done'?(r.closed==='취소'?'취소':'확정'):''
+     const ready=c.stage==='approve'||!!closed
+     const phase=ready?5:c.stage==='review'?3:r.phase==='수정'?4:1
+     const t=step(i,clean(c.text,1500),[],phase)
+     t.history=(events.get(c.id)||[]).map(({at,name,stage,text})=>{
+      check(Number.isFinite(at)&&[name,stage,text].every(v=>typeof v==='string'),'배정 기록 형식 오류')
+      return {at,name,stage,text}
+     })
+     t.author=c.author||'';t.fixed=phase===1?c.assignee:t.author;t.reviewer=c.reviewer||''
+     if(phase===1&&!t.fixed)t.problem='담당 직원 필요'
+     if(phase===3&&!t.reviewer)t.problem='독립 검토자 필요'
+     t.authors=t.author?[t.author]:[]
+     t.result=c.result||'';t.feedback=c.feedback||''
+     if(ready)t.review=t.feedback
+     check(typeof t.result==='string'&&typeof t.feedback==='string'&&(![3,4].includes(phase)||t.author),'기존 결과와 작성자를 확인하세요.')
+     const j={id:r.id,scope:i,spaces:[i],card:{id:c.id,version:c.version,project:c.project,level:c.level,team:s.areaNames?.[c.level]||''},
+      goal:t.goal,tasks:[t],review:!!r.review,strict:false,high:!!c.priority,isolate:true,closed,used:r.used,cap:Math.max(8,Math.min(12,Number(r.cap)||8)),at:c.at||Date.now(),updated:Date.now(),rev:++r.rev}
+     r.paused=false;r.retry=false
+     if(!ready){
+      t.problem='이전으로 중지 · 기존 호출 결과 확인 후 재시도'
+      r.reason=t.problem;r.retry=true;r.next='결과 확인 후 해당 단계만 재시도';r.status=status(j)
+     }
+     c.version++
+     insert.run(j.id,JSON.stringify(j),Number(!!closed))
+    }
+   },
    forward(s,items){
     // Forward references only. Keep reports inside this office and leave approval to the owner.
     const designated=prefs()[i]||read('chief')
@@ -847,6 +905,17 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
    },
    policy,
    intake(id,goal){return command({op:'intake',scope:i,id,goal})},
+   commitChat(id,goal,json,rev){
+    const b=boards[i]
+    try{
+     command({op:'intake',scope:i,id,goal},null,()=>{
+      const write=rev==null?db.prepare('INSERT OR IGNORE INTO board'+i+'.offices(id,rev,data) VALUES(?,1,?)').run(b.key,json):
+       db.prepare('UPDATE board'+i+'.offices SET data=?,rev=rev+1 WHERE id=? AND rev=?').run(json,b.key,rev)
+      if(!write.changes)throw conflict
+     })
+     return true
+    }catch(e){if(e!==conflict)throw e;return false}
+   },
    questions(a){
     const out=[]
     for(const j of live())if(active(j))for(const t of j.tasks){

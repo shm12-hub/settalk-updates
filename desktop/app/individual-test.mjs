@@ -66,4 +66,4 @@ try{
  await api('send',{ticket:a.ticket,replyTo:first.key,text:'[{"office":1,"task":"잘못된 사무실","after":[]}]'})
  assert.equal(view().jobs[0].status,'확인 필요')
  console.log('PASS individual plan model, owner, peer, dependencies, isolation, offline, restart, stop and invalid plan')
-}finally{desk.close();Date.now=real;fs.rmSync(home,{recursive:true,force:true})}
+}finally{desk.close();main.close();dev.close();Date.now=real;fs.rmSync(home,{recursive:true,force:true})}

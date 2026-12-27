@@ -220,3 +220,32 @@ body.workspace>header #reportTab{white-space:nowrap;font-size:13px;font-weight:6
 #modal:has(#desk)>.row:first-child{position:sticky;top:0;z-index:3;background:#f8fafc}
 #desk .projectFooter{position:sticky;bottom:0;z-index:2;background:#f8fafc;padding:3px 0}
 .employeeMenu small{display:block;color:#435872;max-width:240px;line-height:1.45}
+#staffWindow{display:grid;gap:12px;overflow-wrap:anywhere;min-width:0}
+#staffWindow :is(label,input,textarea,select){display:block;width:100%;min-width:0;box-sizing:border-box;font:inherit}
+#staffWindow :is(input,textarea,select){margin-top:6px;border:1px solid #cdd7e2;border-radius:10px;padding:10px;background:white;color:#19344f}
+#staffWindow .browserButtons{display:flex;flex-wrap:wrap;gap:6px}
+#staffWindow p,#staffWindow small{margin:0;color:#495f75;line-height:1.55;font-size:13px}
+#staffWindow .browserList{max-height:32vh;overflow:auto}
+#staffWindow button{white-space:normal;overflow-wrap:anywhere}
+
+#modal:has(#liveWork){width:min(1220px,96vw);max-width:96vw;box-sizing:border-box}
+#liveTools,#rulesHub{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+#liveTools small{margin-left:auto;color:#237369}
+#liveWork{display:grid;grid-template-columns:minmax(180px,23%) minmax(0,1fr) minmax(0,1.25fr);gap:12px;color:#182e49}
+#liveWork section{position:static;display:flex;flex-direction:column;align-items:stretch;gap:10px;overflow:auto;min-width:0;height:64dvh;padding:15px;background:#f4f7fb;border:1px solid #dae3ef;border-radius:16px;overflow-wrap:anywhere}
+#liveWork section>*{flex-shrink:0}
+#liveWork article{border-left:3px solid #80a9e4;padding:6px 10px}
+#liveWork small{display:block;color:#506681;margin:4px 0}
+#liveWork button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#liveWork button[aria-pressed=true],#liveWork .liveNow{background:#e0edff;color:#1759ae}
+#liveWork pre,.taskCode{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:10px;background:white;line-height:1.65;font-size:14px}
+.taskCode{background:#1e3047;color:#f4f8ff;text-align:left}
+#liveWork p{white-space:pre-wrap;line-height:1.6}
+@media(max-width:960px){#liveWork{grid-template-columns:1fr 1fr}#liveWork section:first-child{grid-column:1/-1;height:auto;max-height:19dvh}#liveWork section{height:48dvh}}
+@media(max-width:600px){#liveWork{display:block}#liveWork section{height:auto;max-height:44dvh;margin-bottom:10px}#liveTools button{padding:8px;font-size:13px}}
+
+body.workspace>header nav #automationNav{display:inline-flex;align-items:center;min-height:36px;border:none;box-shadow:none;border-radius:10px;padding:6px 10px;background:none;color:#354e70;font-size:14px;font-weight:650}
+body.workspace>header nav #automationNav:hover{background:#e4eeff}
+@media(max-width:1100px){body.workspace>header nav #automationNav{display:none}}
+#rulesHub select{max-width:100%}
+#crew details>div{overflow-wrap:anywhere}

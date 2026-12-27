@@ -65,4 +65,27 @@ try{
  assert(!j.tasks[0].call&&j.tasks[0].wait.includes('다른 모델'))
  assert.throws(()=>act('assign',j,{index:0,person:'c'}));act('cancel',j)
  console.log('PASS budget protection, conflicting verdict, strict model gate')
+ const real=Date.now
+ let clock=real()
+ Date.now=()=>clock
+ try{
+  for(const received of [false,true]){
+   staff.forEach(a=>a.last=clock)
+   j=post({cap:8});desk.tick()
+   const first=get(j.id).tasks[0].call
+   const worker=staff.find(a=>a.id===first.id)
+   if(received)handle('received',worker,first,{ids:[first.key]})
+   clock+=91000
+   staff.forEach(a=>{if(!received||a!==worker)a.last=clock})
+   desk.tick()
+   const task=get(j.id).tasks[0]
+   if(received){assert(!task.call);assert.match(task.problem,/수신 후/)}
+   else{
+    assert(task.call&&task.call.id!==first.id)
+    assert.throws(()=>handle('chat-start',worker,first))
+   }
+   act('cancel',get(j.id))
+  }
+ }finally{Date.now=real}
+ console.log('PASS unreceived assignment handoff, late start refusal, received work held')
 }finally{desk.close();fs.rmSync(dir,{recursive:true,force:true})}

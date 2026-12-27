@@ -39,3 +39,25 @@ try{
  app.close()
  fs.rmSync(dir,{recursive:true,force:true})
 }
+
+// Exercise the actual update dialog without launching, downloading or installing a package.
+const {runInNewContext}=await import('node:vm')
+const first=fs.readFileSync(new URL('../desktop/app/public/first.js',import.meta.url),'utf8')
+for(const version of ['6.0.0','5.5.1',undefined]){
+ const status={},calls=[]
+ let reloads=0
+ const ui={button:{childNodes:[]},modal:{},$:()=>status,show(){},put:()=>({}),AbortSignal,
+  location:{reload(){reloads++}},sessionStorage:{},setTimeout:fn=>fn(),
+  fetch:async()=>({ok:true,json:async()=>({session})}),
+  localAction:async op=>{
+   calls.push(op)
+   if(op==='restart-update')return {ok:true,relaunch:true,returnKey:key}
+   if(!version)throw Error('offline')
+   return {version}
+  }}
+ await runInNewContext(first+"\napplyUpdate(button,'v6.0.0')",ui)
+ assert.deepEqual(calls,['restart-update','update'])
+ assert.equal(reloads,version==='6.0.0'?1:0)
+ if(!reloads)assert.match(status.textContent,/적용 여부/)
+}
+console.log('PASS simulated relaunch version match, mismatch and unavailable status without a second install')

@@ -1,3 +1,4 @@
+import {boundedBody} from './request-body.js'
 import {directPhotoControl,forwardDirectPhoto} from './direct-photos.js'
 import {retireVideo} from './pipeline.js'
 import {channelDefaults,channelOf,channelFloor,mergeDepartments} from './channels.js'
@@ -479,6 +480,8 @@ export async function route(req,env){
  const path=new URL(req.url).pathname.slice(1),id=req.headers.get('oai-authenticated-user-id')
  const respond=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
  try{
+  const origin=req.headers.get('origin')
+  ensure(!origin||origin===new URL(req.url).origin)
   if(path==='api/card'&&req.method==='GET'){
    ensure(id,'로그인이 필요합니다.')
    const key=new URL(req.url).searchParams.get('key')
@@ -489,7 +492,7 @@ export async function route(req,env){
   }
   if(path==='api/submit-cards'&&req.method==='POST'){
    ensure(req.headers.get('x-settalk-action')==='cards'&&Number(req.headers.get('content-length'))<27000000)
-   const form=await req.formData()
+   const form=await new Response(await boundedBody(req,26999999),{headers:{'content-type':req.headers.get('content-type')}}).formData()
    const ticket=form.get('ticket'),replyTo=form.get('replyTo'),text=field(form.get('text'),5000)
    ensure(typeof ticket==='string'&&!text.startsWith('/'))
    await office(env.DB,id,'can-cards',{ticket,replyTo})
@@ -509,7 +512,7 @@ export async function route(req,env){
    }catch(e){if(stored.length)await env.BUCKET.delete(stored);throw e}
   }
   if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json'))return respond({},405)
-  const raw=await req.text();ensure(raw.length<30000)
+  const raw=await (await boundedBody(req,120000)).text();ensure(raw.length<30000)
   const d=JSON.parse(raw)
   delete d.cardKey
   if(path==='api/profile-link'||path==='api/profile-feed')throw Error('PC 셋톡 설정에서 에이전트 사진 직접 받기를 사용하세요.')
@@ -535,8 +538,6 @@ export async function route(req,env){
     return rpc({content:[{type:'text',text:JSON.stringify(r)}]})
    }catch(e){return rpc({isError:true,content:[{type:'text',text:e.message}]})}
   }
-  const origin=req.headers.get('origin')
-  ensure(!origin||new URL(origin).host===new URL(req.url).host)
   if(path==='api/export'){
    ensure(id&&!d.ticket&&req.headers.get('x-settalk-action')==='personal-export'&&origin===new URL(req.url).origin,'대표 계정으로 로그인하세요.')
    const room=await sha('office:'+id)

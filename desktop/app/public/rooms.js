@@ -24,17 +24,35 @@ const chatDocs=(()=>{
    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   }
  }
+ function rich(target,source){
+  // Build DOM exclusively from text nodes. Never interpret HTML from workers.
+  const blocks=source.split(/^ *\x60\x60\x60[^\n]*$/gm)
+  blocks.forEach((block,i)=>{
+   if(i%2){put(put(target,'pre','','taskCode'),'code',block.replace(/^\n/,'').trimEnd());return}
+   const p=put(target,'p','')
+   for(const line of block.split('\n')){
+    if(!line.trim())continue
+    const row=put(p,'span','')
+    if(/^#{1,6} /.test(line))put(row,'strong',line.replace(/^#+ /,''))
+    else for(const [n,piece] of line.split(/(\*\*[^*\n]+\*\*|\x60[^\x60\n]+\x60)/).entries()){
+     if(n%2)put(row,piece.startsWith('*')?'strong':'code',piece.startsWith('*')?piece.slice(2,-2):piece.slice(1,-1))
+     else row.append(document.createTextNode(piece))
+    }
+    p.append(document.createElement('br'))
+   }
+  })
+ }
  function render(parent,raw,seq,open){
   const docs=[]
   const body=String(raw).replace(format,(_,name,data)=>{docs.push([name,data]);return ''})
   const text=part(body)
   if(text){
    const first=text.split(/\n|(?<=[.!?。])\s/)[0].slice(0,125)
-   if(text.length>220||text.split('\n').length>4){
+   if(text.length>1400||text.split('\n').length>22){
     const d=put(parent,'details','','chatLong');d.dataset.seq=String(seq)
     put(d,'summary',first+' … 더보기')
-    put(d,'p',text);d.open=!!open
-   }else put(parent,'p',text)
+    rich(d,body);d.open=!!open
+   }else rich(parent,body)
   }
   for(const [name,data] of docs)put(parent,'button','📎 '+name,'docOpen').onclick=()=>view(name,data)
   if(body!==plain(body)&&!docs.length){

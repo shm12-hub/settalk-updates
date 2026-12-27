@@ -214,7 +214,8 @@
     label(b,'출처와 가격 기준일, 실제 링크, 광고·AI 표시를 직접 확인하세요. 승인은 게시하지 않아요.')
     action(b,'대표 승인',async()=>{await call('approve',{id:p.id});project()},true)
    }
-   if(p.approved&&!p.posted)action(b,'3채널 게시 완료 기록',async()=>{if(confirm('3개 채널에 직접 게시하셨나요?')){await call('posted',{id:p.id});project()}},true)
+   const records=p.approved&&publicationRecords(b,p,async d=>{await call('channel-record',d);project()})
+   if(p.approved&&!p.posted)action(b,'3채널 게시 완료 기록',async()=>{if(confirm('3개 채널에 직접 게시하셨나요?')){await call('posted',{id:p.id,records});project()}},true)
    if(p.posted){
     const sales=panel(b,'수익 기록 · 원')
     const inputs=partners.map((v,i)=>{const f=field(sales,v,String(p.amounts?.[i]||0));f.type='number';f.min='0';return f})

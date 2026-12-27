@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
 case "$1" in
  login) if test -f "$0.out";then echo 'Not logged in';else echo 'Logged in using ChatGPT';fi;;
  debug) echo '[{"visibility":"list","slug":"gpt-6.2-sol","supported_reasoning_levels":["medium"]}]';;
- exec) sleep 4;echo called >> "$0.calls";cat >/dev/null;echo '테스트 답변 완료';;
+ exec) sleep 4;echo called >> "$0.calls";cat >/dev/null;echo '{"type":"item.completed","item":{"type":"agent_message","text":"테스트 답변 완료"}}';;
 esac
 """)
     cli.chmod(0o755)

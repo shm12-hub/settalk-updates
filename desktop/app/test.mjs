@@ -53,7 +53,7 @@ try{
  assert.equal(fs.readdirSync(dir).filter(x=>/^office(-[0-9-]+)?[.]sqlite$/.test(x)).length,2)
  assert(fs.existsSync(path.join(dir,'orchestration.sqlite')))
  console.log('PASS auth, scoped invitation, import '+imported.team.length+', overwrite protection, clock-in, connector, backup, reopen')
-}finally{server.close();env.close();fs.rmSync(dir,{recursive:true,force:true})}
+}finally{await new Promise(resolve=>server.close(resolve));env.close();fs.rmSync(dir,{recursive:true,force:true})}
 import {gateway} from './remote.mjs'
 import {update} from './update.mjs'
 import {createHash} from 'node:crypto'

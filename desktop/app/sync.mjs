@@ -10,6 +10,7 @@ const uid='settalk-personal'
 const mobileText=v=>typeof v==='string'?v.replace(/\[파일: ([^\n\r]{1,100})\]\r?\n[\s\S]*?(?:\r?\n\[\/파일\]|$)/gi,'📎 $1 · PC에서 열기'):''
 export function reportOffice(id,title,s={},orders=[],scope=0){
  const rows=[],people=new Map((s.team||[]).map(a=>[a.id,a.name]))
+ const browserLog=c=>c.browserEvents?.map(e=>new Date(e.at).toLocaleString('ko-KR')+' · '+e.text).join('\n')
  const receipts=new Map([...(s.deliveries||[])].reverse().map(x=>[x.key,x]))
  const text=mobileText
  function add(key,kind,goal,status,at,parts,author,urgent=false){
@@ -21,7 +22,7 @@ export function reportOffice(id,title,s={},orders=[],scope=0){
   if(c.run&&orders.some(j=>j.id===c.run.id&&j.spaces.includes(scope)))continue
   if(!c.result&&!c.feedback&&!['approve','done'].includes(c.stage))continue
   add('card:'+c.id,'결재',c.project+' · '+c.text,c.run?.status||({approve:'대표 결재 대기',review:'검토 중',done:'결재 완료'})[c.stage]||'수정 중',c.at,
-   [['업무 내용',c.text],['확인 사항',c.run?.reason],['다음 행동',c.run?.next],['결과',c.result],['검토 의견',c.feedback]],people.get(c.author||c.assignee),c.stage==='approve')
+   [['업무 내용',c.text],['확인 사항',c.run?.reason],['다음 행동',c.run?.next],['결과',c.result],['검토 의견',c.feedback],['브라우저 기록',browserLog(c)]],people.get(c.author||c.assignee),c.stage==='approve')
  }
  for(const p of [s.development,...s.devHistory||[]].filter(Boolean)){
   add('dev:'+p.id,'개발',p.goal,p.status,p.ended||p.at||p.time||p.started,[['완료 기준',p.criteria],['확인 사항',p.issue],...(p.steps||[]).flatMap(t=>[['수정 사항',t.type==='final'&&t.order],[[t.label,t.name].filter(Boolean).join(' · '),t.answer]])],people.get(p.lead),p.status==='검토 대기')
@@ -35,7 +36,7 @@ export function reportOffice(id,title,s={},orders=[],scope=0){
   }
   if(j.card){
    const c=s.cards?.find(x=>x.run?.id===j.id)
-   if(c)parts.push(['팀',s.areaNames?.[c.level]||j.card.team],['담당',people.get(c.assignee)||c.run.person],['단계',c.run.phase],['검토 근거',c.feedback],['다음 행동',c.run.next])
+   if(c)parts.push(['브라우저 기록',browserLog(c)],['팀',s.areaNames?.[c.level]||j.card.team],['담당',people.get(c.assignee)||c.run.person],['단계',c.run.phase],['검토 근거',c.feedback],['다음 행동',c.run.next])
   }
   add('desk:'+j.id,j.individual?'개별 자동화':'비서 보고',j.card?j.card.project+' · '+j.goal:j.goal,j.status,j.at,parts,j.ownerName||'비서실',['결과 확인','확인 필요'].includes(j.status))
  }
@@ -47,7 +48,7 @@ export function reportOffice(id,title,s={},orders=[],scope=0){
  for(const p of [s.pilot,...s.reports||[]].filter(Boolean)){
   if(rows.some(r=>r.key==='project:'+p.id))continue
   add('project:'+p.id,'프로젝트',p.title,p.posted?'게시 완료':p.approved?'승인 완료':p.status||'단계별 결과',p.at,
-   (p.steps||[]).flatMap(t=>[[[t.name,t.status].filter(Boolean).join(' · '),t.output||t.issue],...(t.slides||[]).map(x=>[x.title,x.copy])]))
+   (p.steps||[]).flatMap((t,i)=>[[t.name+' · 직접 게시 기록',p.channelRecords?.[i]?.url],[[t.name,t.status].filter(Boolean).join(' · '),t.output||t.issue],...(t.slides||[]).map(x=>[x.title,x.copy])]))
  }
  const log=(s.log||[]).filter(m=>!m.to&&!m.cancelled)
  const roots=new Map(log.filter(m=>!m.replyTo&&!m.broadcast?.some(b=>b.attendance)).map(m=>[m.id,m]))

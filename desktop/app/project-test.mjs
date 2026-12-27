@@ -41,7 +41,13 @@ try{
  assert.equal(fs.readFileSync(f,'utf8'),'export default 1')
  api=controller(dir,roster,ask)
  const id=result.id
+ await assert.rejects(api({op:'recheck',id}))
+ const checked=await api({op:'recheck',id,consent:true})
+ assert.equal(checked.job.status,'승인 대기')
+ assert.equal(checked.job.recheckFailed,false)
+ assert.equal(tries,2)
  fs.writeFileSync(f,'user edit')
+ await assert.rejects(api({op:'recheck',id,consent:true}))
  await assert.rejects(api({op:'apply',id}),/덮어/)
  fs.writeFileSync(f,'export default 1')
  await api({op:'apply',id})

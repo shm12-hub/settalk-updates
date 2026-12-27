@@ -1,3 +1,4 @@
+import {webURL,publicRead,explore} from './public-web.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -49,16 +50,19 @@ async function followDocs(plan,visit,evaluate){
 export function researchPlan(kind,input,options={}){
  if(!kind)return null
  const query=guard(String(input||'').trim())
- if(kind==='docs'){
+ if(kind==='web'){
+  if(!query||query.length>80||!query.split(/[,\s]+/).some(Boolean))throw Error('공개 검색어를 80자 이내로 입력하세요.')
+  if(options.start)webURL(options.start)
+ }else if(kind==='docs'){
   if(!publicDoc(options.start)||!query||query.length>80||!query.split(/[,\s]+/).some(Boolean))throw Error('지원하는 공식 문서 주소와 검색어를 입력하세요.')
  }else if(kind==='github'){
   if(!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/(?:(?:issues|pull)\/[1-9]\d*|pull\/[1-9]\d*\/checks|actions|releases)\/?$/.test(query))throw Error('공개 GitHub 이슈, PR, Actions 또는 Releases 주소를 넣어 주세요.')
  }else if(!['news','samsung','windows','apple'].includes(kind)||query.length>80)throw Error('조사처와 제목 필터(80자 이내)를 확인하세요.')
  const pages=options.pages??1
  if(![1,2,3].includes(pages))throw Error('기사 수를 확인하세요.')
- return {kind,query,...(kind==='docs'?{start:publicDoc(options.start)}:{}),...(options.deep===true&&kind!=='github'?{deep:true}:{}),...(options.changes===true?{changes:true}:{}),...(options.retry===true?{retry:true}:{}),...(kind!=='github'&&pages>1?{pages}:{})}
+ return {kind,query,...(kind==='web'&&options.start?{start:webURL(options.start)}:{}),...(kind==='docs'?{start:publicDoc(options.start)}:{}),...(options.deep===true&&kind!=='github'?{deep:true}:{}),...(options.changes===true?{changes:true}:{}),...(options.retry===true?{retry:true}:{}),...(kind!=='github'&&pages>1?{pages}:{})}
 }
-function installed(){
+export function installed(){
  const choices=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean)
  for(const root of choices)for(const suffix of ['Microsoft/Edge/Application/msedge.exe','Google/Chrome/Application/chrome.exe']){
   const exe=path.join(root,suffix)
@@ -125,6 +129,7 @@ async function browse(plan,get,exe,extra){
    throw Error('페이지 응답 지연')
   }
   const rows=[],missing=[],visited=[]
+  if(plan.kind==='web')return await explore(plan,visit,evaluate)
   if(plan.kind==='docs')return await followDocs(plan,visit,evaluate)
   for(const [i,[name,base,rule]] of publishers.entries()){
    if(plan.kind!=='news'&&plan.kind!==['samsung','windows','apple'][i])continue
@@ -187,7 +192,7 @@ async function browse(plan,get,exe,extra){
 }
 export async function research(plan,get=fetch,exe,extra=[]){
  const {kind,query,pages=1,deep,start}=researchPlan(plan.kind,plan.query,plan)
- const result=kind==='github'?{rows:[{url:query,text:(await reference({source:'github',link:query},get)).text.slice(0,4800)}],missing:[]}:await browse({kind,query,pages,deep,start},get,exe||installed(),extra)
+ const result=kind==='github'?{rows:[{url:query,text:(await reference({source:'github',link:query},get)).text.slice(0,4800)}],missing:[]}:await browse({kind,query,pages,deep,start},kind==='web'&&get===fetch?publicRead:get,exe||installed(),extra)
  // Keep complete URLs and reserve room for the user's saved notes.
  const payload={at:new Date().toISOString(),...result}
  while(JSON.stringify(payload).length>7950&&payload.rows.length>1){

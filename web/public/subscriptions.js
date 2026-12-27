@@ -50,9 +50,7 @@ function showSubscriptions(){
   const logout=put(root,'a','다른 계정으로 로그인','full download');logout.href='/signout-with-chatgpt?return_to=%2F'
  }
  if(!pcSecret){
-  const link=put(root,'a','Windows용 셋톡 설치','primary full download')
-  link.href='/SetTalk-2.0-Windows-x64.zip';link.download='SetTalk-2.0-Windows-x64.zip'
-  put(root,'p','압축을 풀고 SetTalk.exe에서 설치와 로그인을 마친 뒤 ‘이 PC에서 직원 연결’을 누르세요.')
+  put(root,'p','구버전 설치 파일 제공을 종료했습니다. 셋톡 PC 앱에서 기존 사무실을 가져온 뒤 직원 연결을 진행하세요.')
  }else put(root,'p','연결할 직원을 선택하세요. AI 응답에는 해당 계정의 구독 사용량이 차감돼요.')
  const note=put(root,'p','','pcNote');note.setAttribute('role','status')
  if(state.off){note.textContent='회사 메뉴에서 먼저 출근하세요.';return}

@@ -135,8 +135,24 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.get_by_role('button',name='AI 검증 · 모의 요청').click()
         assert '요청과 일치' in page.locator('#cardDetail').inner_text()
         page.keyboard.press('Escape')
+        page.click('#openBoard')
+        page.locator('#liveWork').get_by_text('모의 요청',exact=False).first.wait_for()
+        assert '검토 전 초안' in page.locator('#liveWork').inner_text()
+        for width in [390,768,960,1920]:
+            page.set_viewport_size(dict(width=width,height=820))
+            assert page.locator('#modal').evaluate("e=>e.scrollWidth<=e.clientWidth+1"),width
+        page.locator('#liveTools').get_by_text('자동화',exact=True).click()
+        page.locator('#workShortcuts select').select_option('3')
+        page.locator('#workShortcuts select:enabled').wait_for()
+        assert page.evaluate("async()=> (await localAction('parallel')).limit") == 3
+        page.keyboard.press('Escape')
         for width,height in [(1920,1080),(960,750),(768,1024),(390,844)]:
             page.set_viewport_size({'width':width,'height':height})
+            page.locator('#officeMenu').click()
+            page.locator('#menuList').get_by_role('button',name='직원 브라우저',exact=True).click()
+            page.get_by_text('닫힘 · 직원별 로그인',exact=False).wait_for()
+            assert page.locator('#modal').evaluate("e=>e.scrollWidth<=e.clientWidth+1"),width
+            page.keyboard.press('Escape')
             for spot,action in [('회의실','＋ 회의 시작'),('라운지','＋ 라운지 대화')]:
                 page.locator('#officeMenu').click()
                 page.locator('#menuList').get_by_role('button',name=spot,exact=True).click()

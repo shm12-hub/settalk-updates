@@ -12,6 +12,8 @@ function openProjectDesk(seed=''){
  <output role="alert"></output><div id="runInfo"></div>
  <details id="newWork"><summary>새 작업</summary>
  <h3>1. 요청과 파일 범위</h3><label>수정 요청<textarea id="codeGoal" rows="3" maxlength="2500" placeholder="예) 빈 배열의 합계는 0으로 반환하도록 수정해 줘."></textarea></label><label>프로젝트 폴더 경로<input id="rootPath" placeholder="C:&#92;Projects&#92;my-app"></label>
+ <select id="recentRoot" aria-label="최근 프로젝트"><option value="">최근 프로젝트</option></select>
+ <button id="chooseRoot" class="option">폴더 선택</button>
  <button class="option" id="scanRoot">파일 목록 불러오기</button>
 
  <label>새 파일 · 기존 폴더에 한 줄당 한 경로, 최대 5개<textarea id="newName" rows="2" placeholder="src/helper.js"></textarea></label>
@@ -25,7 +27,7 @@ function openProjectDesk(seed=''){
  <label><input type="checkbox" id="extraRound"  checked>두 번째 보완까지 허용</label>
  <label>업무당 AI 호출 한도<select id="callLimit"><option value="6">6회</option><option value="12" selected>12회</option><option value="18">18회</option></select></label>
  <label><input type="checkbox" id="allowAlternate">응답 실패 시 선택한 다른 직원에게 한 번 재배정</label>
- </details><h3>3. 시작 전 확인</h3><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
+ </details><h3>3. 시작 전 확인</h3><label><input type="checkbox" id="swarmMode">직원별 Git 작업 트리 · 실무자별 로컬 브랜치를 만들고 선택한 검사 실행</label><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
  <p>JS·TS 문법과 JSON 형식을 확인합니다. Python 3과 JDK가 설치되면 Python 문법과 Java 컴파일도 검사합니다. 외부 의존성은 포함되지 않습니다. 테스트에는 선택한 파일만 쓰며 외부 패키지는 설치하지 않습니다. 테스트는 이 PC에서 실행되며 완전히 격리되지 않습니다.</p>
  <div class="projectFooter"><button class="primary full" id="launchCode">전송 범위 확인 후 시작</button></div></details><button class="option" id="getDiagnostics">프로젝트 진단 저장</button></section>`)
  const desk=$('desk'),out=desk.querySelector('output'),info=$('runInfo'),form=$('newWork'),lead=$('codeLead')
@@ -109,6 +111,7 @@ function openProjectDesk(seed=''){
   }else put(info,'pre',[...j.events,...(j.plan||[])].join('\n'))
   if(j.notes)panel(info,'직원별 검토 의견',j.notes.join('\n\n'))
   if(j.summary)put(info,'p',j.summary)
+  if(j.swarm)for(const t of j.tasks||[])if(t.candidate)panel(info,t.author+' · 직원 변경 비교',t.candidate.branch+'\n'+t.candidate.report+'\n'+t.candidate.patch)
   if(j.report)put(info,'pre',j.report)
   let feedback
   if(j.after&&['승인 대기','반영 완료'].includes(j.status)){
@@ -169,8 +172,12 @@ function openProjectDesk(seed=''){
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
    }catch(e){report(e)}
   }
+  if(j.status==='승인 대기'){
+   if(j.recheckFailed)put(info,'strong','재검사 실패 · 반영 보류')
+   action('수정안 다시 검사 · AI 호출 없음','recheck','변경 충돌을 확인하고 임시 폴더에서 기존 검사와 선택한 테스트를 다시 실행할까요?')
+  }
   if(j.branchInfo)put(info,'pre','로컬 검토 브랜치 · '+j.branchInfo.count+'개 파일\n'+j.branchInfo.branch+'\n'+j.branchInfo.commit)
-  else if(j.status==='승인 대기')action('별도 Git 브랜치에 저장','branch',(manual?'미검사 파일을 직접 확인했나요? ':'')+'현재 HEAD에서 로컬 검토 브랜치와 커밋을 만듭니다. 원본 폴더, 스테이징 영역, 원격 저장소는 유지합니다. 진행할까요?')
+  else if(j.status==='승인 대기')action(j.swarm?'직원 변경 검토 후 통합 브랜치 생성':'별도 Git 브랜치에 저장','branch',(j.swarm?'직원별 변경과 최종 통합안을 검토했나요? 직원 커밋 이력도 포함됩니다. ':'')+(manual?'미검사 파일을 직접 확인했나요? ':'')+'현재 HEAD에서 로컬 검토 브랜치와 커밋을 만듭니다. 원본 폴더, 스테이징 영역, 원격 저장소는 유지합니다. 진행할까요?')
   if(j.status==='승인 대기')action(manual?'직접 검증 후 반영':'검토 완료 · 원본 반영','apply',manual?'자동 검사가 끝나지 않았습니다. 미검사 파일을 직접 검증했고 원본에 반영할까요?':'변경 내용을 검토했나요? 선택한 원본 파일에 적용합니다.')
   if(j.status==='승인 대기'&&j.members&&j.rounds.length<j.maxRounds&&j.calls+(j.review?2:1)<=j.limit){
    const edit=put(info,'details','')
@@ -194,6 +201,12 @@ function openProjectDesk(seed=''){
   choose();paint(job)
   if(job?.status==='실행 중')timer=setTimeout(()=>{if(modal.open&&desk.isConnected)refresh().catch(report)},1800)
  }
+ const recentKey='project-roots-'+officeId+'-'+state.officeCode
+ let roots=[]
+ try{roots=JSON.parse(localStorage.getItem(recentKey)||'[]').filter(x=>typeof x==='string').slice(0,5)}catch{roots=[]}
+ for(const name of roots)$('recentRoot').add(new Option(name,name))
+ $('recentRoot').onchange=()=>{$('rootPath').value=$('recentRoot').value}
+ $('chooseRoot').onclick=async()=>{try{const v=await api({op:'folder'});if(v.root)$('rootPath').value=v.root}catch(e){report(e)}}
  $('scanRoot').onclick=async()=>{
   try{
    out.textContent='';const v=await api({op:'scan',root:$('rootPath').value.trim()})
@@ -203,7 +216,9 @@ function openProjectDesk(seed=''){
    put(area,'p',(v.git?'Git 작업 폴더 · ':'')+'최대 24개, 파일당 48KB 이하, 합계 120KB 미만 · 선택한 파일만 전송')
    const filter=put(area,'input','');filter.placeholder='파일명 검색'
    const list=put(area,'div','','files')
-   for(const f of v.files)box(list,f,f)
+   try{localStorage.setItem(recentKey,JSON.stringify([root,...roots.filter(x=>x!==root)].slice(0,5)))}catch{}
+   const changes=new Set(v.changed||[])
+   for(const f of [...changes,...v.files.filter(x=>!changes.has(x))])box(list,(changes.has(f)?'Git 변경 · ':'')+f,f)
    filter.oninput=()=>{for(const l of list.children)l.hidden=!l.textContent.toLowerCase().includes(filter.value.toLowerCase())}
   }catch(e){report(e)}
  }
@@ -234,7 +249,7 @@ function openProjectDesk(seed=''){
   this.disabled=true
   try{
    out.textContent=''
-   await api({op:'start',goal:$('codeGoal').value,root,names,fresh,ids,review,strict:$('strictModel').checked,limit,deep,consent:true,previous,test:$('doTest').checked,fallback:$('allowAlternate').checked})
+   await api({op:'start',swarm:$('swarmMode').checked,goal:$('codeGoal').value,root,names,fresh,ids,review,strict:$('strictModel').checked,limit,deep,consent:true,previous,test:$('doTest').checked,fallback:$('allowAlternate').checked})
    await refresh()
   }catch(e){report(e)}finally{this.disabled=false}
  }

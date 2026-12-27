@@ -62,4 +62,4 @@ try{
  assert.equal(view().jobs[0].closed,'실행 완료')
  assert(view().jobs[0].tasks[0].history.every(e=>e.applied.includes('개인')))
  console.log('PASS shared and employee policy persistence, stale edit, isolation, external inbox, both offices, plan, revision and blind review')
-}finally{desk.close();fs.rmSync(base,{recursive:true,force:true})}
+}finally{desk.close();for(const store of stores)store.close();fs.rmSync(base,{recursive:true,force:true})}

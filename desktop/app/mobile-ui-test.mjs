@@ -15,14 +15,15 @@ globalThis.confirm=()=>true
 globalThis.setTimeout=()=>0
 globalThis.localStorage={settalkAuth:'{bad',removeItem(k){delete this[k]},setItem(k,v){this[k]=v}}
 globalThis.sessionStorage={...localStorage,getItem(k){return this[k]}}
-let post=0,rows=[],revision=1
+let post=0,rows=[],revision=1,slots=['staff','work'],visible
+document.addEventListener=(event,fn)=>{if(event==='visibilitychange')visible=fn}
 const staff={team:[{name:'A',id:'a',role:'test'}]}
 const work={ready:true}
 globalThis.fetch=async(url,opts)=>{
  let result
  if(url.includes('/auth/v1/token?grant_type=password'))result={user:{id:'o'},access_token:'a',refresh_token:'b',expires_in:3600}
  else if(url.includes('/logout?scope=local'))result={}
- else if(url.includes('st_sections'))result=['staff','work'].map(slot=>({slot,stamp:revision,payload:slot==='staff'?staff:work}))
+ else if(url.includes('st_sections'))result=slots.map(slot=>({slot,stamp:revision,payload:slot==='staff'?staff:work}))
  else if(url.includes('st_commands')){
  if(opts.method==='POST'){post++;rows.push({...JSON.parse(opts.body),created:Date.now(),result:null})}
  result=rows
@@ -59,6 +60,12 @@ assert(find('인스타 카드 문구'))
 const b=find('검수한 원고 승인')
 b.onclick();b.onclick();await wait()
 assert.equal(post,2);assert(!find('검수한 원고 승인'));assert(find('승인 요청 전달 대기'))
+assert.match(nodes.status.textContent,/처리 대기/)
+slots=[]
+visible()
+await wait()
+assert(!find('인스타 카드 문구'))
+console.log('PASS mobile pending indication and clearing withdrawn data')
 let reloaded=false
 globalThis.location={reload(){reloaded=true}}
 await nodes.exit.onclick()

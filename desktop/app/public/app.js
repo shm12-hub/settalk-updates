@@ -17,6 +17,7 @@ async function api(path,data={}){
 }
 function show(title,content,locked=false){
  const swapping=modal.open
+ const returnTo=!locked&&swapping&&($('liveWork')?liveWork:$('rulesHub')?rulesHub:$('workShortcuts')?showWorkAutomation:null)
  modal.innerHTML='<div class="row"><h2>'+title+'</h2><div class="sp"></div>'+(locked?'':'<button id="close" aria-label="닫기">×</button>')+'</div>'+content+'<p id="error" role="alert"></p>'
  if(title==='수익 프로젝트'&&$('companyBody')&&state?.pilot&&!state.pilot.archived&&!state.pilot.steps[0].crew){
   const link=put($('companyBody'),'button','협업실 · 팀 배정과 대화','hEntry')
@@ -24,6 +25,14 @@ function show(title,content,locked=false){
  }
  modal.oncancel=e=>{if(locked)e.preventDefault()}
  if(!locked)$('close').onclick=()=>modal.close()
+ if(returnTo){
+  const back=put(modal.firstElementChild,'button','← 뒤로','option')
+  modal.firstElementChild.prepend(back)
+  back.onclick=()=>{
+   if([...modal.querySelectorAll('textarea,input:not([type=hidden])')].some(n=>n.value!==n.defaultValue&&n.value)&&!confirm('작성 중인 내용을 닫고 돌아갈까요?'))return
+   returnTo()
+  }
+ }
  modal.showModal()
  if(swapping&&officeMotion.enabled()){
   modal.scrollTop=0
@@ -224,6 +233,15 @@ async function openDeskSetting(key){
 function showWorkAutomation(){
  show('업무 자동화와 지침','<div id="workShortcuts"></div>')
  const box=$('workShortcuts')
+ if(isDesktopPC){
+  activityButton(box,'직원 브라우저',()=>staffWindow())
+  activityButton(box,'규칙과 기억',()=>rulesHub().catch(err))
+  const line=put(box,'label','동시 실행 상한 · CLI 종류별, 비서실별, 개발 작업별')
+  const limit=put(line,'select','');limit.disabled=true
+  for(const n of [1,2,3,4])limit.add(new Option(n+'명',n))
+  localAction('parallel').then(v=>{limit.value=String(v.limit);limit.disabled=false}).catch(err)
+  limit.onchange=async()=>{limit.disabled=true;try{await localAction('parallel',{limit:Number(limit.value)})}catch(e){err(e)}finally{limit.disabled=false}}
+ }
  if(isDesktopPC)put(box,'button','반복 업무 예약','option').onclick=()=>openDeskSetting('repeat')
  put(box,'button','직원별 자동 실행','option').onclick=()=>openDeskSetting('individual')
  put(box,'button','업무지침','option').onclick=()=>secretaryUI.policy()

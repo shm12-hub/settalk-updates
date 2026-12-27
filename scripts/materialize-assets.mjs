@@ -16,3 +16,17 @@ for(const directory of manifest.destinations){
  fs.mkdirSync(path.dirname(destination),{recursive:true})
  fs.writeFileSync(destination,data)
 }
+// Preserve the signed baseline. Refuse to overwrite a locally edited shared asset.
+for(const [file,digest] of Object.entries(JSON.parse(fs.readFileSync(path.join(root,'assets/shared.json'))))){
+ const bytes=fs.readFileSync(path.join(root,'desktop/app/public',file))
+ if(sha(bytes)!==digest)throw Error('Shared asset changed: '+file)
+ for(const relative of ['web/public','build-tools/baseline-4.0.3/public']){
+  const dest=path.join(root,relative,file)
+  if(fs.existsSync(dest)){
+   if(sha(fs.readFileSync(dest))!==digest)throw Error('Local asset conflict: '+dest)
+  }else{
+   fs.mkdirSync(path.dirname(dest),{recursive:true})
+   fs.writeFileSync(dest,bytes,{flag:'wx'})
+  }
+ }
+}

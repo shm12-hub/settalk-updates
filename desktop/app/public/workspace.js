@@ -13,6 +13,13 @@
  for(const [id,k,title] of [['chatTab','chat','채팅'],['openBoard','board','업무'],['deskNav','plus','새 업무']])$(id).innerHTML=icon(k)+title
  const desk=()=>{if(state)conversations.enter('secretary')}
  $('deskNav').onclick=()=>newWorkEntry()
+ if(isDesktopPC){
+  $('openBoard').onclick=()=>liveWork()
+  const auto=put($('openBoard').parentElement,'button','자동화')
+  auto.id='automationNav';auto.onclick=showWorkAutomation
+  $('deskNav').before(auto)
+  $('people').title='직원·연결'
+ }
  $('reportTab').append(document.createTextNode('받은함'))
  $('reportTab').setAttribute('aria-label','받은함');$('reportTab').title='받은함'
  $('officeMenu').innerHTML=icon('more')+'<span>더보기</span>'
@@ -73,6 +80,7 @@
   }
   const go=fn=>()=>{modal.close();fn()}
   if(!officeMotion.enabled())item('애니메이션 켜기','play',()=>{officeMotion.set('on');modal.close();officeMotion.enter($('room'),0,10)},' 동작 재생')
+  if(isDesktopPC&&admin()){item('자동화 설정','clock',showWorkAutomation,' 병렬 동시 실행');item('업무 진행','board',()=>liveWork(),' 실시간 타임라인 검토');item('규칙과 기억','report',()=>rulesHub().catch(err),' 스킬 지침')}
   if(canManage)item('사내 업무지침 · 하네스','report',()=>secretaryUI.policy(),' 직원별 지침 공통 원칙 기준',true)
   item('직원 관리','users',directory,' 조직원 부서 배치',true)
   if(admin())item('팀(방) 추가 · 이름 변경','office',()=>editAreaNames(),' 부서 이름 변경 간판 수정')
@@ -84,8 +92,9 @@
    try{const data=await localAction('secretary',{op:'view'});if(!modal.open&&!$('deskPane').hidden)secretaryUI.configure(key,data)}
    catch(e){err(e)}
   })
-  if(canManage)item('직원별 자동화','clock',deskView('individual'),' 개별 자동화 오케스트레이션 예약',true)
+  if(canManage)item('직원별 자동화','clock',deskView('individual'),' 개별 자동화 오케스트레이션 예약')
   if(canManage&&isDesktopPC)item('반복 업무','clock',deskView('repeat'),' 반복 자동화 예약',true)
+  if(isDesktopPC&&admin())item('직원 브라우저','link',()=>staffWindow(),' 검색 웹 세션 로그인')
   item('회의실','users',()=>conversations.listRooms('회의실'),' 안건 결론')
   item('라운지','chat',()=>conversations.listRooms('라운지'),' 자유 대화')
   item('업무 보드','board',()=>openBoard(),' 결재',true)

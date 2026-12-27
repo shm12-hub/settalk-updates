@@ -459,7 +459,8 @@ const secretaryUI=(()=>{
    tools.hidden=isManagedDevice
    tools.open=!!(r?.research||r?.saveResult)
    el(tools,'summary','실행 도구 · 매회 조사와 결과 저장')
-   const sourceMode=choice(tools,[['','조사 안 함'],['news','공식 뉴스룸 3곳'],['samsung','삼성전자 뉴스룸'],['apple','Apple 한국 뉴스룸'],['windows','Windows 블로그'],['github','GitHub · 이슈, PR, 검사, 배포'],['docs','개발 문서 자동 탐색']],r?.research?.kind||'','실행 전 조사처')
+   if(isDesktopPC&&scope===Number(devMode))button(tools,'직원 브라우저 열기',()=>staffWindow(owner,true),'option')
+   const sourceMode=choice(tools,[['','조사 안 함'],['web','공개 웹 검색 · 사이트 탐색'],['news','공식 뉴스룸 3곳'],['samsung','삼성전자 뉴스룸'],['apple','Apple 한국 뉴스룸'],['windows','Windows 블로그'],['github','GitHub · 이슈, PR, 검사, 배포'],['docs','개발 문서 자동 탐색']],r?.research?.kind||'','실행 전 조사처')
    const url=el(tools,'input');url.type='url';url.value=r?.research?.start||'';url.placeholder='https://docs.python.org/ko/3/';url.setAttribute('aria-label','공식 문서 시작 주소')
    const query=el(tools,'input');query.value=r?.research?.query||''
    const pages=choice(tools,[[1,'사이트당 1건'],[2,'사이트당 2건'],[3,'사이트당 3건']],r?.research?.pages||1,'사이트당 기사 수')
@@ -490,16 +491,23 @@ const secretaryUI=(()=>{
    const describe=()=>{
     query.hidden=!sourceMode.value
     const github=sourceMode.value==='github'
-    url.hidden=sourceMode.value!=='docs'
+    const web=sourceMode.value==='web'
+    url.hidden=!web&&sourceMode.value!=='docs'
+    url.placeholder=web?'선택 · https:// 로 시작하는 공개 페이지':'https://docs.python.org/ko/3/'
+    url.setAttribute('aria-label',web?'웹 탐색 시작 주소':'공식 문서 시작 주소')
+    deep.parentNode.lastChild.nodeType===3&&(deep.parentNode.lastChild.textContent=web?'추가 탐색 · 최대 9페이지':'다음 목록도 탐색 · 사이트마다 최대 3페이지')
     pages.hidden=deep.parentNode.hidden=query.hidden||github;preview.hidden=changes.parentNode.hidden=retry.parentNode.hidden=query.hidden
     query.placeholder=github?'https://github.com/소유자/저장소/issues/1':'제목에 포함할 단어 (선택)'
     explain.textContent=!sourceMode.value?'저장된 참고 자료만 사용합니다.':(github?'공개 이슈·PR, PR 검사(/pull/번호/checks) 또는 저장소의 /actions 및 /releases 목록 주소를 입력하세요.':'쉼표로 검색어를 구분하세요. Edge 또는 Chrome이 제목에서 일치하는 단어가 많은 순서로 기사를 읽습니다. 개인 로그인은 사용하지 않습니다.')+' 수집 자료가 담당 AI에 전달됩니다. 전체 실패 시 배정을 보류합니다. 자동 게시 및 상시 모드와 함께 사용할 수 없습니다.'
-    if(!url.hidden){
+    if(web){
+     query.placeholder='검색어 · 예) 노트북 배터리'
+     explain.textContent='주소를 비우면 검색어를 DuckDuckGo에 보냅니다. 주소를 넣으면 해당 사이트 안에서만 찾습니다. 최대 5페이지, 추가 탐색 시 9페이지를 읽습니다. 로그인 없이 공개된 글만 수집하며 실행 시 담당 AI에 전달합니다.'
+    }else if(!url.hidden){
      query.placeholder='검색어 · 예) asyncio, task'
      explain.textContent='MDN, Python, GitHub Docs, Microsoft Learn, Chrome, Node.js, Oracle, Spring, React 공식 문서에서 검색어를 포함한 링크를 따라갑니다. 기본 4페이지, 추가 탐색 시 8페이지까지 방문합니다. 저장된 로그인은 사용하지 않으며 발췌문이 AI에 전달됩니다.'
     }
    }
-   sourceMode.onchange=describe;describe()
+   sourceMode.onchange=()=>{url.value='';query.value='';describe()};describe()
    const saveLabel=el(tools,'label','완료 후 직원별 PC 폴더에 텍스트 저장')
    const saveResult=el(saveLabel,'input');saveResult.type='checkbox';saveResult.checked=!!r?.saveResult
    el(tools,'small','완료 또는 대표 확정 시 저장합니다. 파일은 기록을 지운 뒤에도 남습니다.')
@@ -932,7 +940,7 @@ const secretaryUI=(()=>{
   if(feed.dataset.selection!==(selected||''))officeMotion.enter(feed,16,0)
   feed.dataset.selection=selected||''
  }
- return {paint,individual,policy,brief,memories,configure(key,data){
+ return {paint,manage,individual,policy,brief,memories,configure(key,data){
   paint(true,data)
   if(key==='list')list()
   if(key==='attention')list('확인 필요')

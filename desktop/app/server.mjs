@@ -1,3 +1,5 @@
+import {browserRecord} from './worker/board.js'
+import {staffBrowsers} from './staff-browser.mjs'
 import {upgradeShortcut} from './launcher.mjs'
 import {directPhotos} from './direct-photos.mjs'
 import {stageRestart} from './restart.mjs'
@@ -51,7 +53,8 @@ export function storage(dir,space){
   const data=JSON.parse(row.data)
   delete data.clockKeys;delete data.attendance;data.invites=[]
   for(const a of data.team){delete a.hash;delete a.received;delete a.priorLast;a.last=0}
-  return {format:'settalk-personal-v1',room:key.slice(0,10).toUpperCase(),data}
+  const cardHistory=DB.officeDesk?.exportCards?.(data.cards||[])
+  return {cardHistory,format:'settalk-personal-v1',room:key.slice(0,10).toUpperCase(),data}
  }
  function transfer(){
   const pack=backup()
@@ -70,6 +73,13 @@ export function storage(dir,space){
   return payload
  }
  function restore(input){
+  if(!Array.isArray(input?.data?.cards)||!input.data.cards.some(c=>c?.run))return restoreOffice(input)
+  const desk=DB.officeDesk
+  if(!desk?.restoreCards)throw Error('비서실이 준비된 뒤 이전하세요.')
+  db.prepare('ATTACH DATABASE ? AS recovery').run(desk.orderPath)
+  try{return restoreOffice(input)}finally{db.exec('DETACH DATABASE recovery')}
+ }
+ function restoreOffice(input){
   if(input?.format!=='settalk-move-v1'){
    db.exec('BEGIN IMMEDIATE')
    try{const result=load(input,false);db.exec('COMMIT');return result}
@@ -107,6 +117,7 @@ export function storage(dir,space){
   for(const m of s.huddle||[])if(m.status==='작성 중')m.status='대기'
   if(s.pilot?.flow)s.pilot.flow.repeat=false
   try{previewRestore(structuredClone(s),key)}catch{throw Error('백업에서 사무실을 열 수 없어요. 원본 파일을 확인하세요.')}
+  if(s.cards?.some(c=>c.run))DB.officeDesk.restoreCards(db,s,input.cardHistory)
   const str=JSON.stringify(s)
   if(Buffer.byteLength(str)>officeLimit)throw Error('백업이 너무 큽니다.')
   db.prepare('INSERT OR REPLACE INTO offices VALUES(?,?,?)').run(key,(old?.rev||0)+1,str)
@@ -173,8 +184,8 @@ async function cli(op,d){
  if(!match)return pc.local(op,d)
  const [,action,k]=match
  if(action==='install')return command(process.execPath,[path.join(root,'setup.cjs'),k])
- const js=process.env.PATH.split(path.delimiter).filter(path.isAbsolute).map(dir=>path.join(dir,'node_modules','@openai','codex','bin','codex.js')).find(f=>fs.existsSync(f))
- return k==='codex'&&js?command(process.execPath,[js,'login']):command(k+'.exe',['login'])
+ const [exe,...prefix]=pc.binary(k)
+ return command(exe,[...prefix,'login'])
 }
 function appBrowser(){
   const browser=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean).flatMap(d=>['Microsoft/Edge/Application/msedge.exe','Google/Chrome/Application/chrome.exe','Naver/Naver Whale/Application/whale.exe'].map(f=>path.join(d,f))).find(f=>fs.existsSync(f))
@@ -187,6 +198,10 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   return s.off?[]:s.team.filter(a=>a.config&&a.kind==='guest'&&['codex','agy'].includes(a.provider)&&s.now-a.last<=60000&&pc.activeSeats.get(a.id)?.room===s.officeCode)
  }
  const devDir=dev?.dir||path.join(home,'development')
+ const windows=staffBrowsers()
+ const limitFile=path.join(main.dir,'parallel-limit')
+ try{pc.setConcurrency(Number(fs.readFileSync(limitFile,'utf8')))}catch{pc.setConcurrency(2)}
+ main.parallel=()=>pc.concurrency
  const desk=secretary(main,dev)
  const model=(env,channel,ledger=desk)=>(person,text,probe=false)=>{
   const prompt=probe?text:ledger.forStaff(env,person.id)+text
@@ -216,7 +231,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   const dir=path.join(directory,id),devUid='settalk-development:'+id
   const dev=storage(dir,devUid),devKey=createHash('sha256').update('office:'+devUid).digest('hex')
   dev.DB.pcModels=main.DB.pcModels
-  const desk=secretary({dir,health,DB:{},readOffice:()=>({title:'사용 안 함',team:[],off:true})},dev,undefined,primary.desk)
+  const desk=secretary({dir,health,parallel:main.parallel,DB:{},readOffice:()=>({title:'사용 안 함',team:[],off:true})},dev,undefined,primary.desk)
   const members=seats(dev,devUid)
   return {id,dev,devKey,devUid,desk,projects:controller(dir,members,model(dev,'프로젝트',desk)),devChat:dialogue(dir,members,model(dev,'토론',desk))}
  }
@@ -251,6 +266,16 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   return {offices:result,warnings}
  }
  let adding=false
+ function shutdown(code){
+  // Stop accepting connections first. The close listener owns secondary stores.
+  const drain=setTimeout(()=>server.closeAllConnections(),5000)
+  server.close(()=>{
+   clearTimeout(drain)
+   main.close();primary.dev?.close()
+   process.exit(code)
+  })
+  server.closeIdleConnections()
+ }
  const server=http.createServer(async(req,res)=>{
   const json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(v))}
   res.setHeader('Cache-Control','no-store')
@@ -313,8 +338,51 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    const env=isDev?dev:main
    if(p.startsWith('/local/')){
     if(managed&&!['/local/secretary','/local/room-feed'].includes(p))return json({},403)
-    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
+    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/live','/local/parallel','/local/staff-browser','/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
     if(!admin||req.method!=='POST')return json({},403)
+    if(p==='/local/parallel'){
+     if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     const {limit}=JSON.parse(body)
+     if(limit!==undefined){
+      if(![1,2,3,4].includes(limit))throw Error('1~4명 범위에서 선택하세요.')
+      fs.writeFileSync(limitFile,String(limit),{mode:0o600,flush:true})
+      pc.setConcurrency(limit)
+     }
+     return json({limit:pc.concurrency})
+    }
+    if(p==='/local/live'){
+     if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store'})
+     let prior='',beat=0
+     const push=()=>{
+      if(restarting||res.destroyed)return end()
+      if(res.writableNeedDrain)return
+      try{
+       const data=desk.command({op:'view'})
+       const rows=data.jobs.filter(j=>j.spaces.length===1&&j.spaces[0]===Number(isDev)).map(j=>({
+        id:j.id,card:j.card?.id,title:j.goal,status:j.status,rev:j.rev,at:j.updated||j.at,closed:j.closed,
+        tasks:j.tasks.map(t=>({title:t.goal,stage:[t.call?.stage,pc.stage(t.call?.key)].filter(Boolean).join(' · '),worker:t.call?.name,at:t.call?.at,reason:t.problem||t.wait,result:t.result,review:t.review,
+         events:t.history.slice(-40).map(({at,name,stage,text})=>({at,name,stage,text:stage==='검토'?text:undefined}))}))
+       }))
+       const next=JSON.stringify(rows)
+       if(next!==prior){prior=next;res.write('data: '+next+'\n\n')}
+       else if(++beat%15===0)res.write(': pulse\n\n')
+      }catch{end()}
+     }
+     const timer=setInterval(push,1000)
+     function end(){clearInterval(timer);if(!res.writableEnded)res.end()}
+     res.once('close',()=>clearInterval(timer));push();return
+    }
+    if(p==='/local/staff-browser'){
+     if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     const data=JSON.parse(body)
+     const result=await windows.command(env,data)
+     if(data.op==='record'){
+      await office(env.DB,isDev?devUid:uid,'board',{id:data.card,version:data.version,action:browserRecord,entry:result})
+      return json({ok:true})
+     }
+     return json(result)
+    }
     if(p==='/local/health'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      const checks=[]
@@ -436,6 +504,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
       const s=space?.readOffice()
       return space?.publishing||space?.sync?.busy?.()||s?.jobs?.some(j=>j.running)||s?.log?.some(m=>(m.broadcast||[m.chat]).some(c=>c?.status==='working'))||s?.huddle?.some(m=>m.status==='작성 중')
      })
+     if(windows.busy())throw Error('직원 브라우저에서 작업을 저장하고 창을 종료하세요.')
      if(restarting||upkeep?.busy()||profiles.busy()||occupied||contexts().some(c=>c.desk.working())||pc.busy()||flags.some(Boolean))throw Error('실행 중인 업무나 동기화가 끝난 뒤 다시 시도하세요.')
      appBrowser()
      restarting=true
@@ -445,7 +514,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      contexts().forEach(c=>c.desk.freeze())
      main.sync?.close?.()
      profiles.close()
-     setTimeout(()=>{server.close();main.close();primary.dev?.close();process.exit(exitCode)},450)
+     setImmediate(()=>shutdown(exitCode))
      return json(exitCode===0?{ok:true,manual:true}:{ok:true,relaunch:true,returnKey:returnKey||undefined})
     }
     if(p==='/local/update'||p==='/local/configure-update'){
@@ -512,10 +581,11 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     if(p==='/local/quit'){
      if(upkeep?.busy())throw Error('셋톡 유지보수 작업이 끝나면 다시 시도하세요.')
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     if(windows.busy())return json({ok:false,busy:true})
      if(JSON.parse(body.toString()||'{}').install&&(contexts().some(c=>c.desk.working())||pc.busy()||profiles.busy()||[main,...contexts().map(c=>c.dev)].some(e=>e?.publishing||e?.sync?.busy?.())))return json({ok:false,busy:true})
      restarting=true;contexts().forEach(c=>c.desk.freeze());profiles.close()
      json({ok:true})
-     setTimeout(()=>{main.close();primary.dev?.close();process.exit()},250);return
+     setImmediate(()=>shutdown(0));return
     }
     if(p==='/local/pc/status'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
@@ -565,7 +635,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  }
  const daily=setInterval(snap,3600000);daily.unref()
  server.once('listening',snap)
- server.once('close',()=>{clearInterval(daily);upkeep?.close();main.sync?.close?.();profiles.close();desk.close();for(const c of offices.values()){c.desk.close();c.dev.close()}})
+ server.once('close',()=>{void windows.close();clearInterval(daily);upkeep?.close();main.sync?.close?.();profiles.close();desk.close();for(const c of offices.values()){c.desk.close();c.dev.close()}})
  return server
 }
 if(process.argv[1]===import.meta.filename){

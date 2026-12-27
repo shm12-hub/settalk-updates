@@ -21,6 +21,8 @@ export function validAreaNames(names){
  return names&&typeof names==='object'&&!Array.isArray(names)&&Object.entries(names).every(([id,name])=>
   (['1','2','4','6','8'].includes(id)||/^[1-9]\d$/.test(id))&&typeof name==='string'&&name.length>0&&name.length<=16&&name===name.trim()&&!/[\p{Cc}\p{Cf}<>]/u.test(name))
 }
+// Only the desktop server can attach an observed action. JSON requests cannot supply this symbol.
+export const browserRecord=Symbol('browser record')
 export function boardAction(s,a,d){
  if(d.action==='scope-guide'){
   check(!a&&d.version===(s.areaVersion||0),'지침이나 팀 구성이 변경됐어요. 다시 열어 주세요.')
@@ -140,6 +142,18 @@ export function boardAction(s,a,d){
  }
  const c=cards.find(x=>x.id===d.id)
  check(c&&c.version===d.version)
+ if(!a&&action===browserRecord){
+  const entry=d.entry,person=s.team.find(x=>x.kind==='guest'&&x.id===entry.owner)
+  check(person&&[c.author,c.assignee,c.reviewer].includes(person.id)&&c.stage!=='done','현재 참여 중인 업무를 선택하세요.')
+  const events=c.browserEvents??=[]
+  check(!events.some(x=>x.id===entry.id),'이미 기록했습니다.')
+  const kind=({draft:'초안 입력',button:'버튼',link:'링크',search:'검색'})[entry.kind]
+  const result=!entry.observed?'결과 미확인':entry.kind==='draft'?'입력 확인':'화면 변화 확인'
+  check(events.length<40,'브라우저 기록이 40건에 도달했습니다.')
+  events.push({id:entry.id,at:entry.at,text:[person.name,entry.origin,kind,result].join(' · ')})
+  c.version++;c.at=now
+  return
+ }
  check(!c.run||(!a&&action==='delete'&&c.stage==='done'),'AI 실행 기록에서 처리하세요.')
  check(!a||a.id===c.assignee,'담당자만 처리할 수 있습니다.')
  if(!a&&action==='reviewer'){

@@ -1,5 +1,6 @@
 /* SetTalk • Node 20+. Open a fresh terminal and run node settalk-codex.cjs.
    All credentials stay on the host. An invitation is held in memory until exit. */
+console.warn('구형 웹 연결기입니다. 신규 연결에는 셋톡 PC 앱에서 직원·연결 메뉴를 이용하세요.')
 const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const wait=ms=>new Promise(ok=>setTimeout(ok,ms))
 const base='https://settalk-office-7q4m.shm3754.chatgpt.site'

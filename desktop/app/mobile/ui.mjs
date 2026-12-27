@@ -428,8 +428,11 @@ function showCommands(){
  if(!items.length)el(box,'p','아직 보낸 요청이 없어요.')
  for(const q of items)row(box,(q.result||'노트북 전달 대기')+' · '+date(q.created),q.body?.text||(q.body?.action==='urgent'?'우선 배정':q.body?.action==='normal'?'일반 순서로 변경':q.body?.action==='pause'?'일시 정지':q.body?.action==='resume'?'업무 재개':q.body?.action==='accept'?'결과 승인':({approve:'원고 승인',start:'소재 조사'})[q.kind]))
 }
+let refreshPending=false
 async function refresh(){
- if(busy||!api)return
+ if(!api||leaving)return
+ if(busy){refreshPending=true;return}
+ refreshPending=false
  clearTimeout(timer);busy=true
  try{
   const [meta,info]=await Promise.all([
@@ -443,10 +446,15 @@ async function refresh(){
    for(const r of rows){cache[r.slot]=r.payload;stamps[r.slot]=r.stamp}
   }
   if(leaving)return
-  if(!meta.some(x=>x.slot==='work')&&cache.work){delete cache.work;delete stamps.work;changed.push({slot:'work'})}
+  for(const slot of Object.keys(cache))if(!meta.some(x=>x.slot===slot)){
+   delete cache[slot];delete stamps[slot];changed.push({slot})
+   if(slot==='staff'){who.replaceChildren();$('title').textContent='내 사무실'}
+  }
   alertInbox(cache.work?.inbox)
   const pulse=meta.find(x=>x.slot==='pulse')?.stamp
   $('status').textContent=!pulse?'노트북에서 동기화를 켜 주세요.':(Date.now()-Date.parse(pulse)>120000?'노트북 연결 대기':channel()?.staff?.off?'퇴근 중':'노트북 연결됨')+' · 마지막 동기화 '+date(pulse)
+  const waiting=info.filter(x=>!x.finished).length
+  if(waiting)$('status').textContent+=' · 최근 요청 중 처리 대기 '+waiting+'건'
   const prev=who.value
   if(space==='main'&&cache.staff&&changed.some(x=>x.slot==='staff')){
    $('title').textContent=cache.staff.title
@@ -476,7 +484,7 @@ async function refresh(){
    }
   }else if(updated||changed.some(x=>x.slot==='work')||changed.some(x=>tab===3?true:tab===0?x.slot==='work':tab===1?['room','talk'].includes(x.slot):x.slot==='staff'))paint()
  }catch(e){$('status').textContent='동기화 중단 · '+e.message;if(e.expired||[401,403].includes(e.status))$('exit').click()}
- finally{busy=false;if(!leaving)timer=setTimeout(refresh,document.hidden?90000:15000)}
+ finally{busy=false;if(!leaving)timer=setTimeout(refresh,refreshPending?0:document.hidden?90000:15000)}
 }
 globalThis.addEventListener?.('online',()=>{if(api&&!leaving)refresh()})
 globalThis.addEventListener?.('offline',()=>{if(api)$('status').textContent='인터넷 연결 끊김 · 마지막 동기화 자료입니다.'})

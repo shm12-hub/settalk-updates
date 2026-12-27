@@ -1,3 +1,4 @@
+import {browserRecord} from '../desktop/app/worker/board.js'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -61,9 +62,44 @@ try{
  await respond(b,{text:'통과\n자료와 일치합니다.'})
  assert.equal(card().run.used,3)
  assert.equal(card().stage,'approve')
+ const entry={id:crypto.randomUUID(),owner:a.id,kind:'button',observed:false,at:now,origin:'https://shop.example'}
+ const attach=()=>api('board',{action:browserRecord,id:card().id,version:card().version,entry})
+ await attach()
+ await assert.rejects(attach())
+ assert.equal(card().stage,'approve')
+ assert.match(card().browserEvents[0].text,/결과 미확인/)
+ const backup=main.backup()
+ await api('company',{op:'shift',off:true})
+ const transfer=main.transfer()
+ await api('company',{op:'shift',off:false})
+ for(const person of [a,b])await api('state',{ticket:person.ticket})
+ for(const pack of [backup,transfer]){
+  const dest=storage(path.join(dir,pack.format)),copied=secretary(dest,null)
+  try{
+   const invalid=structuredClone(pack)
+   invalid.data.cards[0].browserEvents=[null]
+   assert.throws(()=>dest.restore(invalid),/브라우저 기록/)
+   if(pack.images){
+    assert.throws(()=>dest.restore({...pack,images:[{id:'bad'}]}))
+    assert.equal(copied.command({op:'view'}).jobs.length,0)
+   }
+   dest.restore(pack)
+   const copy=dest.readOffice().cards[0]
+   assert.equal(copy.result,'초안 결과')
+   assert.equal(copy.browserEvents[0].id,entry.id)
+   const args={id:copy.run.id,officeScope:0,rev:copy.run.rev,index:0}
+   assert.ok(copied.command({...args,op:'card-history'}).events.some(x=>x.text.includes('일치')))
+   const op=pack.images?'cancel':'accept'
+   copied.command({...args,op})
+   assert.equal(dest.readOffice().cards[0].run.closed,pack.images?'취소':'확정')
+   assert.throws(()=>copied.command({...args,op}))
+  }finally{copied.close();dest.close()}
+ }
+ console.log('PASS restored approval, cancellation, history, duplicate refusal and atomic rollback')
  const report=reportOffice('main','테스트',main.readOffice(),cmd('view').jobs,0)
  assert.equal(report.rows.filter(r=>r.title.includes('연결 확인')).length,1)
  assert.ok(report.rows[0].parts.some(([k,v])=>k==='검토 근거'&&v.includes('일치')))
+ assert.ok(report.rows[0].parts.some(([k,v])=>k==='브라우저 기록'&&v.includes('shop.example')))
  assert.ok(report.rows[0].parts.some(([k,v])=>k==='팀'&&v==='경영실'))
  assert.equal(reportOffice('dev','테스트',{},cmd('view').jobs,1).rows.length,0)
  assert.equal(card().result,'초안 결과')
@@ -91,5 +127,31 @@ try{
  assert.equal(card().result,'보존할 결과')
  assert.equal(get(other).closed,'취소')
  assert.equal(get(other).tasks[0].call,undefined)
+ await save()
+ cmd('card-run',{officeScope:0,id:card().id,version:1})
+ const current=card().run.id
+ now+=2000;desk.tick()
+ const request=ref(a,get(current).tasks[0].call.key)
+ await api('chat-start',request);await api('chat-end',{...request,text:'검토 대기 중'})
+ await api('remove',{id:b.id})
+ const alt=await join('대체검토')
+ desk.tick()
+ assert.equal(card().run.reassign,true)
+ const assignment={id:current,index:0,person:alt.id,rev:card().run.rev,officeScope:0}
+ assert.throws(()=>cmd('assign',{...assignment,person:a.id}))
+ cmd('assign',assignment)
+ assert.throws(()=>cmd('assign',assignment))
+ assert.equal(get(current).tasks[0].call.id,alt.id)
+ assert.equal(card().result,'검토 대기 중')
+ const isolated=storage(path.join(dir,'waiting')),copy=secretary(isolated,null)
+ try{
+  isolated.restore(main.backup())
+  copy.tick()
+  const pending=copy.command({op:'view'}).jobs.find(j=>j.id===current)
+  assert.ok(pending.tasks[0].problem)
+  assert.ok(!pending.tasks[0].call)
+  assert.equal(isolated.readOffice().cards.find(x=>x.run.id===other).run.closed,'취소')
+ }finally{copy.close();isolated.close()}
+ console.log('PASS reviewer replacement, retained output and no automatic replay on transfer')
  console.log('PASS card lifecycle, office, failure, retry, revision, approval, restart, duplicate and cancellation')
 }finally{desk.close();main.close();dev.close();Date.now=real;fs.rmSync(dir,{recursive:true,force:true})}

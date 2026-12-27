@@ -93,7 +93,14 @@ async function applyUpdate(button,tag){
     const {session}=await response.json()
     if(!/^[a-f0-9]{64}$/.test(session||''))continue
     sessionStorage.personal=session
-    status.textContent='연결됐어요. 사무실을 다시 엽니다.'
+    let current
+    try{current=await localAction('update')}catch{}
+    if('v'+current?.version!==tag){
+     status.textContent='요청한 버전 '+tag+' · 실행 버전 '+(current?.version||'확인 불가')+' · 적용 여부를 확인하세요. 자동으로 다시 설치하지 않습니다.'
+     put(modal,'button','현재 사무실 열기','option').onclick=()=>location.reload()
+     return
+    }
+    status.textContent=tag+' 실행 확인 · 사무실을 다시 엽니다.'
     location.reload()
     return
    }catch{}

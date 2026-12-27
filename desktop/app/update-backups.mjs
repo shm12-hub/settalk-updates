@@ -1,6 +1,22 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
+import {snapshotTo} from './snapshots.mjs'
+export function extraDatabases(home){
+ const root=path.join(home,'offices'),out=[]
+ if(!fs.existsSync(root))return out
+ for(const f of fs.readdirSync(root,{withFileTypes:true})){
+  if(!f.isDirectory()||!/[a-f0-9]{24}/.test(f.name)||f.name.length!==24)continue
+  for(const file of ['office.sqlite','orchestration.sqlite']){
+   const source=path.join(root,f.name,file)
+   if(fs.existsSync(source)){
+    if(!fs.lstatSync(source).isFile())throw Error('추가 사무실 저장소 확인 필요')
+    out.push([source,f.name+'-'+file])
+   }
+  }
+ }
+ return out
+}
 const marker='settalk-verified.json'
 const names=['main.sqlite','development.sqlite','orchestration.sqlite']
 const folder=/^before-update-[a-zA-Z0-9]{6}$/
@@ -11,18 +27,28 @@ function entries(home){
 }
 function info(dir){
  const files=fs.readdirSync(dir,{withFileTypes:true})
- if(!files.every(f=>f.isFile()&&(names.includes(f.name)||f.name===marker)))return null
+ if(!files.every(f=>f.isFile()&&(names.includes(f.name)||/^[a-f0-9]{24}-(office|orchestration)\.sqlite$/.test(f.name)||f.name===marker)))return null
  return files.filter(f=>f.name!==marker).map(f=>f.name).sort()
 }
 // Called before opening any application database. Previous launchers don't
 // pass a directory, so only accept a fresh backup of exactly the expected DBs.
 export function verifyBackup(home,provided){
  const expected=names.filter((_,i)=>fs.existsSync(path.join(home,['office.sqlite','development/office.sqlite','orchestration.sqlite'][i]))).sort()
- if(!expected.length)return
+ const extra=extraDatabases(home)
+ if(!expected.length&&!extra.length)return
  const latest=entries(home).map(dir=>({dir,time:fs.statSync(dir).mtimeMs})).sort((a,b)=>b.time-a.time)[0]
  const dir=provided||latest?.dir
  if(!dir||path.dirname(dir)!==home||!folder.test(path.basename(dir))||!fs.lstatSync(dir).isDirectory()||
-    (!provided&&Date.now()-latest.time>300000)||info(dir)?.join()!==expected.join())throw Error('업데이트 직전 백업 확인 실패')
+    (!provided&&Date.now()-latest.time>300000)||!info(dir)||fs.existsSync(path.join(dir,marker)))throw Error('업데이트 직전 백업 확인 실패')
+ for(const [source,name] of extra){
+  expected.push(name)
+  const target=path.join(dir,name)
+  if(!fs.existsSync(target)){
+   const db=new DatabaseSync(source,{readOnly:true})
+   try{snapshotTo(db,target)}finally{db.close()}
+  }
+ }
+ if(info(dir)?.join()!==expected.sort().join())throw Error('업데이트 직전 백업 확인 실패')
  for(const name of expected){
   const db=new DatabaseSync(path.join(dir,name),{readOnly:true})
   try{
