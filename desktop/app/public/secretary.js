@@ -261,10 +261,8 @@ const secretaryUI=(()=>{
     useSkills([],0)
     for(const [id,key] of [['deskCriteria','criteria'],['deskMust','must']])if($(id).value?.trim()===d[key])$(id).value=''
    }
-   attempt=null;$('deskOptions').open=false
-   if(!$('deskText').value&&d.scope!==Number(devMode)){
-    $('deskScope').value=String(Number(devMode));$('deskScope').onchange()
-   }
+   attempt=null
+   if(!$('deskText').value)resetOptions()
    updateSummary()})
  }
  async function brief(){
@@ -619,7 +617,7 @@ const secretaryUI=(()=>{
   if(box.querySelector('.saveRule'))box.append(box.querySelector('.saveRule'))
   modal.scrollTop=0
  }
- let updateSummary=()=>{}
+ let updateSummary=()=>{},openOptions=()=>{},resetOptions=()=>{}
  function init(){
   const pane=document.createElement('div');pane.id='deskPane';pane.hidden=true
   $('roomThread').after(pane)
@@ -627,19 +625,28 @@ const secretaryUI=(()=>{
   el(head,'strong','비서실').id='deskHead'
   button(head,'업무 현황',list).id='deskIndex'
 
-  if(canManage)button(head,'직원 자동화',()=>individual(),'deskDirect')
+
 
   const feed=el(pane,'div');feed.id='deskFeed';feed.setAttribute('aria-live','polite')
   const foot=el(pane,'div','','deskFoot')
   const picked=button(foot,'',()=>manage());picked.id='deskSelected';picked.hidden=true
   const notice=el(foot,'small');notice.id='deskNotice';notice.setAttribute('role','alert')
-  const opts=el(foot,'details');opts.id='deskOptions'
-  const summary=el(opts,'summary')
+  const opts=el(pane,'section');opts.id='deskOptions';opts.hidden=true
+  const closeOptions=()=>{opts.hidden=true;feed.hidden=foot.hidden=false;$('deskText').focus()}
+  const top=el(opts,'div','','deskRow')
+  el(top,'strong','이번 요청 설정')
+  button(top,'입력으로 돌아가기',closeOptions,'primary')
+  el(opts,'small','특별한 조건이 없다면 그대로 두세요. 설정은 입력 중인 요청에만 적용됩니다.')
+  const custom=button(foot,'',()=>editOptions(),'option');custom.id='deskCustom';custom.hidden=true
+  function editOptions(){feed.hidden=foot.hidden=true;opts.hidden=false;opts.scrollTop=0}
+  openOptions=editOptions
+  const summary=el(opts,'div')
   const hint=el(summary,'span');hint.id='deskHint'
-  el(summary,'span','변경','deskEdit')
+
   const tools=el(opts,'div','','deskRow')
-  if(canManage)button(tools,'업무 설정',()=>window.settings('work'))
-  button(tools,'자동으로 설정',()=>{scope.value=String(Number(devMode));defaults()})
+
+  resetOptions=()=>{scope.value=String(Number(devMode));$('deskCriteria').value=$('deskMust').value='';useSkills([],0);defaults()}
+  button(tools,'기본값으로 복원',resetOptions)
   const settings=el(opts,'details');settings.id='deskAdvanced'
   el(settings,'summary','배정 방식 · 호출 한도 · 결과 형식')
   button(tools,'스킬',()=>manage()).id='deskSkills'
@@ -664,7 +671,7 @@ const secretaryUI=(()=>{
   opts.append(settings)
   const review=$('deskReview'),cap=$('deskCap'),merge=$('deskMerge')
   row.append(review)
-  let manual=false
+  let manual=false,saving=false,savedAttempt
   function update(){
    const groups=(current?.people||[]).filter((_,i)=>+scope.value===2||+scope.value===i)
    const staff=groups.flatMap(p=>p.staff).filter(a=>['agy','codex'].includes(a.provider)&&a.model)
@@ -674,12 +681,14 @@ const secretaryUI=(()=>{
    const text=[office,manual?'직접 설정':'자동 배정',review.selectedOptions[0].text,cap.selectedOptions[0].text,...extra].join(' · ')
    if(hint.textContent!==text)hint.textContent=text
    hint.title=ready+'명 연결'
+   custom.hidden=!manual&&!extra.length&&+scope.value===Number(devMode)
+   if(!custom.hidden)custom.textContent='이번 요청 · '+text
    const minimum=((+scope.value===2?2:1)+Number(merge.checked))*(review.value==='0'?1:2)+Number(plan.checked)
    cap.options[0].disabled=minimum>2
    $('deskSave').hidden=+scope.value!==Number(devMode)
    const warning=minimum>+cap.value?'현재 한도로 실행할 수 없습니다. 배정 방식이나 호출 한도를 변경하세요.':current&&!ready?'연결된 직원이 없어 실행 요청은 대기합니다.':''
    $('deskWarning').textContent=warning
-   $('deskSend').disabled=minimum>+cap.value
+   $('deskSend').disabled=minimum>+cap.value||saving
   }
   function defaults(){
    const space=+scope.value
@@ -698,15 +707,33 @@ const secretaryUI=(()=>{
   opts.onchange=e=>{if(e.target!==scope&&e.target.matches('select,input'))manual=true;update()}
   fields.oninput=update
   el(foot,'small').id='deskWarning'
-  opts.ontoggle=()=>{if(!opts.open)settings.open=false}
+  button(opts,'입력으로 돌아가기',closeOptions,'primary full')
   const actions=el(foot,'div','','deskRow deskActions')
   const compose=el(foot,'div','','deskRow deskCompose')
   const area=el(compose,'textarea');area.id='deskText';area.maxLength=1200;area.rows=2;area.placeholder='초안이나 분석을 맡겨보세요'
   area.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();submit()}}
   area.setAttribute('aria-label','AI에 맡길 업무')
-  area.placeholder='무엇을 맡길까요?'
+  area.placeholder=devMode?'예) 로그인 오류를 재현하는 방법을 정리해 줘':'예) 이번 주 블로그 글감 3개를 추천해 줘'
   foot.append(actions)
-  const save=button(actions,'할 일로 저장',()=>composeCard(false,area),'option')
+  const receipt=el(foot,'div','','deskReceipt')
+  const save=button(actions,'할 일로 저장',async()=>{
+   if(saving||busy||+scope.value!==Number(devMode))return
+   const text=area.value.trim()
+   if(!text){area.focus();return}
+   if(savedAttempt?.text!==text)savedAttempt={text,requestId:crypto.randomUUID()}
+   const payload=savedAttempt
+   saving=true;save.disabled=true;update()
+   notice.textContent='';receipt.replaceChildren()
+   try{
+    await boardPost({action:'new',...payload,project:'일반 업무',level:workAreas.includes(1)?1:workAreas[0],assignee:'',reviewer:'',priority:false})
+    if(area.value.trim()===text){area.value='';resetOptions()}
+    savedAttempt=null
+    el(receipt,'span','보드에 저장했어요. AI는 실행하지 않았어요.')
+    button(receipt,'열기',()=>detail(payload.requestId),'option')
+   }catch(e){notice.textContent=e.message||'저장 여부를 확인해 주세요.'}
+   finally{saving=false;save.disabled=false;update()}
+  },'option')
+  area.addEventListener('input',()=>receipt.replaceChildren())
   save.id='deskSave';save.title='AI 호출 없이 보드에 기록'
   button(actions,'AI에 맡기기',submit,'primary').id='deskSend'
   update()
@@ -852,7 +879,7 @@ const secretaryUI=(()=>{
    for(const s of j.skills)el(info,'small',s.name+' · '+s.criteria)
   }
   if(j.plan)el(card,'small',j.plan.name+(j.plan.config?' · '+j.plan.config.model:'')+' · '+j.tasks.length+'개 업무로 분배')
-  if(j.criteria||j.must||j.format==='json'||j.isolate&&j.review){
+  if(j.criteria||j.must||j.format==='json'||j.strict){
    const rules=el(card,'details');rules.dataset.item='rules'
    el(rules,'summary','합격 기준'+(j.review?' · 독립 검수':''))
    el(rules,'p',[j.criteria||'지시 내용 충족',j.checklist,j.must&&'필수 문구 · '+j.must,j.format==='json'&&'JSON 객체',j.strict&&'다른 모델 필수',j.review&&'한도 내 자동 수정 최대 3회'].filter(Boolean).join('\n'))
@@ -918,7 +945,7 @@ const secretaryUI=(()=>{
     button(actions,j.pause?'재개':'일시 정지',()=>act('pause'))
     button(actions,j.high?'긴급 해제':'긴급',()=>act('priority'))
    }
-   if(!linked?.length)button(actions,'중지',()=>{if(confirm('남은 업무를 취소할까요? 전달된 요청은 사용량이 발생할 수 있어요.'))act('cancel')})
+   if(!linked?.length)button(actions,'남은 업무 취소',()=>{if(confirm('남은 업무를 취소할까요? 전달된 요청은 사용량이 발생할 수 있어요.'))act('cancel')})
   }
   for(const [i,t] of j.tasks.entries()){
    const box=el(feed,'article','','deskCard')
@@ -928,10 +955,15 @@ const secretaryUI=(()=>{
    if(!j.closed&&(t.problem||t.wait))el(box,'p',t.problem||t.wait,'deskWarn')
    if(j.individual&&t.recoveries)el(box,'small','미수신 자동 복구 '+t.recoveries+'/2회'+(!j.closed&&t.retryAt?' · '+new Date(t.retryAt).toLocaleTimeString('ko-KR')+' 이후 재연결 대기':''))
    if(t.result){
-    if(t.phase===5)el(box,'p',t.result.slice(0,95)+(t.result.length>95?'…':''))
-    const sec=el(box,'details');sec.dataset.item='r'+i
-    el(sec,'summary','결과 보기');el(sec,'p',t.result)
-    if(t.review)el(sec,'p',t.review)
+    if(t.phase===5&&t.result.length<=700){
+     el(box,'p',t.result,'deskAnswer')
+     if(t.review)el(box,'p','검토 의견 · '+t.review,'deskAnswer')
+    }else{
+     if(t.phase===5)el(box,'p',t.result.slice(0,150)+'…')
+     const sec=el(box,'details');sec.dataset.item='r'+i
+     el(sec,'summary',t.phase===5?'전체 결과 보기':'작성 중인 결과 보기');el(sec,'p',t.result,'deskAnswer')
+     if(t.review)el(sec,'p',t.review)
+    }
    }
    if(t.history.length){
     const log=el(box,'details');log.dataset.item='h'+i;el(log,'summary','대화 '+t.history.length+'건')
@@ -949,7 +981,7 @@ const secretaryUI=(()=>{
  function paint(open,data){
   if(!$('deskPane'))init()
   $('deskPane').hidden=!open
-  if(!open){showing=false;return}
+  if(!open){showing=false;if($('deskOptions')){$('deskOptions').hidden=true;$('deskFeed').hidden=$('deskText').closest('.deskFoot').hidden=false}return}
   if(!canManage){
    if(!showing){$('deskPane').textContent='비서실 확인 중';api('desk-summary').then(x=>$('deskPane').textContent='기본 사무실 미확정 업무 '+x.count+'건 · 상세 내역은 PC에서 확인하세요.').catch(()=>$('deskPane').textContent='비서실은 PC에서 열어 주세요.')}
    showing=true;return
@@ -963,17 +995,20 @@ const secretaryUI=(()=>{
   updateSummary()
   const needs=data.jobs.filter(j=>rank(j)<2).length
   $('deskIndex').textContent=needs?'업무 현황 · '+needs+'건 확인':'업무 현황'
-  const j=data.jobs.find(j=>j.id===selected)||[...data.jobs].sort((a,b)=>rank(a)-rank(b))[0]
+  const j=selected==='compose'?null:data.jobs.find(j=>j.id===selected)||[...data.jobs].sort((a,b)=>rank(a)-rank(b))[0]
   const stamp=[j?.id,j?.rev,...data.jobs.filter(x=>x.parent===j?.id&&!x.closed).map(x=>x.id),...data.people.map(p=>p.name),data.chief,...(data.chiefs||[]),...data.people.flatMap(p=>p.staff.map(a=>a.id+a.name))].join('|')
   if(stamp===last)return
   const feed=$('deskFeed'),same=selected===j?.id,pos=same?feed.scrollTop:0
   const expanded=new Set(same?[...feed.querySelectorAll('details[open]')].map(d=>d.dataset.item):[])
-  selected=j?.id||'';last=stamp
-  const chief=data.people[Number(devMode)].staff.find(a=>a.id===(data.chiefs?.[Number(devMode)]||data.chief))
-  $('deskHead').textContent=chief?'실장 · '+chief.name:'업무 지시'
+  selected=j?.id||(selected==='compose'?'compose':'');last=stamp
+  $('deskHead').textContent=state.title+' · 비서실'
   feed.replaceChildren()
   if(j)draw(feed,j)
-  else{el(feed,'strong','어떤 일을 맡길까요?');el(feed,'p','저장하면 보드에만 남아요. AI에 맡기면 담당자를 자동으로 정해요.')}
+  else{
+   const intro=el(feed,'div','','deskIntro')
+   el(intro,'strong','무엇을 맡길까요?')
+   el(intro,'p','할 일을 한 줄로 적어 주세요. AI에 맡기면 담당자를 정하고 결과를 여기서 보여 드려요.')
+  }
   for(const s of feed.querySelectorAll('details'))if(expanded.has(s.dataset.item))s.open=true
   feed.scrollTop=pos
   if(feed.dataset.selection!==(selected||''))officeMotion.enter(feed,16,0)
@@ -981,10 +1016,14 @@ const secretaryUI=(()=>{
  }
  return {paint,manage,individual,policy,brief,memories,configure(key,data){
   paint(true,data)
+  if(key==='options')openOptions()
   if(key==='list')list()
   if(key==='attention')list('확인 필요')
   if(key==='individual')individual(data)
   if(key==='repeat'&&isDesktopPC)repeat(data)
   if(key==='settings'&&isDesktopPC)settings()
- },select(id){selected=id;last=''}}
+ },select(id){
+  selected=id;last=''
+  if($('deskOptions')){$('deskOptions').hidden=true;$('deskFeed').hidden=$('deskText').closest('.deskFoot').hidden=false}
+ }}
 })()

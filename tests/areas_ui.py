@@ -65,6 +65,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.wait_for_selector('.zoneLabel')
         assert page.evaluate("levels[2]==='블로그'")
         page.click('#officeMenu')
+        page.get_by_role('button',name='전체 기능 보기').click()
         page.locator('#menuList button').filter(has_text='팀(방) 추가').click()
         page.wait_for_selector('#areaEditor')
         assert not errors, errors

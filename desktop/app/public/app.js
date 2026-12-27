@@ -233,18 +233,21 @@ async function openDeskSetting(key){
 function showWorkAutomation(){
  show('업무 자동화와 지침','<div id="workShortcuts"></div>')
  const box=$('workShortcuts')
+ if(isDesktopPC)activityButton(box,'정해진 시간마다 업무 반복',()=>openDeskSetting('repeat'))
+ activityButton(box,'직원별 자동 실행',()=>openDeskSetting('individual'))
+ const advanced=put(box,'details')
+ put(advanced,'summary','자동화 관리')
  if(isDesktopPC){
-  activityButton(box,'직원 브라우저',()=>staffWindow())
-  activityButton(box,'규칙과 기억',()=>rulesHub().catch(err))
-  const line=put(box,'label','동시 실행 상한 · CLI 종류별, 비서실별, 개발 작업별')
+  activityButton(advanced,'직원 브라우저',()=>staffWindow())
+  activityButton(advanced,'규칙과 기억',()=>rulesHub().catch(err))
+  const line=put(advanced,'label','동시에 일할 직원 수 · 기본 2명')
   const limit=put(line,'select','');limit.disabled=true
   for(const n of [1,2,3,4])limit.add(new Option(n+'명',n))
   localAction('parallel').then(v=>{limit.value=String(v.limit);limit.disabled=false}).catch(err)
   limit.onchange=async()=>{limit.disabled=true;try{await localAction('parallel',{limit:Number(limit.value)})}catch(e){err(e)}finally{limit.disabled=false}}
  }
- if(isDesktopPC)put(box,'button','반복 업무 예약','option').onclick=()=>openDeskSetting('repeat')
- put(box,'button','직원별 자동 실행','option').onclick=()=>openDeskSetting('individual')
- put(box,'button','업무지침','option').onclick=()=>secretaryUI.policy()
+
+ if(!isDesktopPC)activityButton(advanced,'업무지침',()=>secretaryUI.policy())
 }
 function settings(section='office',target=''){
  if(!admin())return
@@ -270,6 +273,7 @@ function settings(section='office',target=''){
     secretaryUI.configure(fn,data)
    }catch(e){err(e)}
   }
+  add(work,'이번 요청 설정',load('options'))
   add(work,'직원별 자동화',load('individual'))
   if(isDesktopPC){
    add(work,'반복 업무',load('repeat'))

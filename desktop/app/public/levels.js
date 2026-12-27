@@ -151,7 +151,7 @@ function boardHome(){
  }
  if(isDesktopPC&&canManage)put(bar,'button','실시간 진행','option').onclick=()=>liveWork()
  if(canManage&&boardMode!=='notes')put(bar,'button','확인 필요','option').onclick=()=>openDeskSetting('attention')
- if(canManage&&boardMode!=='notes')put(bar,'button','자동화','option').onclick=showWorkAutomation
+
  if(canManage)put(bar,'button',boardMode==='notes'?'+ 문서':'+ 새 업무','primary').onclick=()=>boardMode==='notes'?composeCard(true):newWorkEntry(true)
  showColumns()
 }
@@ -208,7 +208,9 @@ function newWorkEntry(fromBoard=false){
  if(!state||!canManage)return
  if(fromBoard)return composeCard(false)
  if(modal.open)modal.close()
+ secretaryUI.select('compose')
  conversations.enter('secretary')
+ $('deskText')?.focus()
 }
 function composeCard(note,source=null){
  show(note?'공유 문서 추가':'할 일로 저장','<form id="createCard"><label>프로젝트<input id="projectName" required maxlength="40" list="projects" placeholder="기존 이름 선택 또는 새 이름 입력"></label><datalist id="projects"></datalist><label>내용<textarea id="cardText" required rows="4"></textarea></label><div id="routeCard"></div><button class="primary full">저장</button></form><button id="returnBoard">목록</button>')
@@ -287,11 +289,11 @@ function detail(id,back=boardHome){
  }
  const btn=(label,action,params=()=>({}))=>{put(root,'button',label,'option').onclick=()=>send(action,params())}
  const r=c.run
- const run=async(op,text)=>{
+ const run=async(op,text,assignment={})=>{
   if(root.inert)return
   root.inert=true
   try{
-   const data=await localAction('secretary',r?{op,id:r.id,index:0,rev:r.rev,...(op==='assign'?{person:text}:{text})}:{op,id,version:c.version})
+   const data=await localAction('secretary',r?{op,id:r.id,index:0,rev:r.rev,...(op==='assign'?{person:text}:{text})}:{op,id,version:c.version,...assignment})
    conversations.updateDesk(data)
    await refresh()
    if(root.isConnected){if(op==='accept')back();else detail(id,back)}
@@ -343,6 +345,27 @@ function detail(id,back=boardHome){
   put(root,'button','목록으로','full').onclick=back
   return
  }
+ if(c.stage==='todo'&&!c.assignee&&!c.result&&isDesktopPC&&canManage){
+  const start=put(root,'button','AI에 맡기기','primary full')
+  const hint=put(root,'small','시작 전에 담당자를 확인할 수 있어요.')
+  start.onclick=async()=>{
+   if(start.disabled)return
+   start.disabled=true
+   try{
+    const view=await localAction('secretary',{op:'view'})
+    if(!root.isConnected)return
+    const available=view.people[Number(devMode)].staff.filter(a=>a.online&&a.model&&['codex','agy'].includes(a.provider))
+    const load=a=>state.cards.filter(x=>x.assignee===a.id&&x.stage!=='done').length
+    available.sort((a,b)=>Number(a.busy)-Number(b.busy)||Number(byId(b.id)?.level===c.level)-Number(byId(a.id)?.level===c.level)||load(a)-load(b))
+    const author=available.find(a=>a.id!==c.reviewer)
+    const reviewer=available.find(a=>a.id!==author?.id&&(!c.reviewer||a.id===c.reviewer))
+    if(!author||c.reviewer&&!reviewer){hint.textContent='연결된 직원이 부족해요. 설정에서 AI 연결 상태를 확인하세요.';return}
+    if(confirm([state.title+' · '+c.project,'작성 '+author.name,reviewer?'검토 '+reviewer.name:'별도 검토 없이 대표에게 보고','AI를 최대 8회 호출합니다. 시작할까요?'].join('\n'))){
+     await run('card-run',null,{autoAssign:author.id,autoReview:reviewer?.id||''})
+    }
+   }catch(e){err(e)}finally{start.disabled=false}
+  }
+ }
  if(c.stage==='todo'&&c.assignee&&!c.result&&isDesktopPC&&canManage){
   const summary='작성 '+personName(c.assignee)+' ('+byId(c.assignee)?.provider+')'+' · '+(c.reviewer?'검토 '+personName(c.reviewer):'검토 생략')
   put(root,'small',summary)
@@ -361,6 +384,7 @@ function detail(id,back=boardHome){
   }catch(e){err(e)}
  }
  if(!['approve','done'].includes(c.stage)){
+  const manual=put(root,'details');put(manual,'summary','담당자 직접 지정')
   const sel=put(root,'select','');sel.setAttribute('aria-label','담당자 변경');memberOptions(sel,0,'담당자 선택')
   btn('담당자 변경','assign',()=>({assignee:sel.value}))
   if(['todo','doing'].includes(c.stage)){
@@ -368,6 +392,7 @@ function detail(id,back=boardHome){
    memberOptions(rev,0,'바로 대표 승인 요청');rev.value=c.reviewer||''
    btn('검토자 변경','reviewer',()=>({reviewer:rev.value}))
   }
+  while(manual.nextSibling)manual.append(manual.nextSibling)
   if(c.assignee){
    const a=byId(c.assignee)
    if(a?.kind==='remote'||a?.provider==='codex'){
@@ -381,7 +406,7 @@ function detail(id,back=boardHome){
     }
    }else put(root,'p','팀원의 업무함에 배정했습니다. 아래에서 대신 등록할 수 있습니다.')
    actionForm(root,c,send,'대표가 대신 ')
-  }else put(root,'p','아직 배정되지 않았어요. 담당자를 지정하면 업무를 시작할 수 있습니다.')
+  }
  }else if(c.stage==='approve')actionForm(root,c,send,'')
  else btn('완료 카드 삭제','delete')
  put(root,'button','목록으로','full').onclick=back

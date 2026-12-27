@@ -704,6 +704,13 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
     const {c,s}=boardCard(scope,d.id)
     check(c.version===d.version&&!c.run&&c.stage==='todo'&&!c.result,'이미 실행했거나 내용이 변경됐어요.')
     const staff=people[scope].staff
+    if(d.autoAssign){
+     check(!c.assignee&&typeof d.autoAssign==='string','담당자가 바뀌었어요. 카드를 다시 열어 주세요.')
+     const ready=id=>staff.some(a=>a.id===id&&cli(a)&&a.online&&a.model)
+     check(ready(d.autoAssign)&&(!d.autoReview||ready(d.autoReview)),'직원 연결이 바뀌었어요. 다시 확인해 주세요.')
+     check(!c.reviewer||c.reviewer===d.autoReview,'검토자를 확인하세요.')
+     c.assignee=d.autoAssign;c.reviewer=d.autoReview||''
+    }
     const writer=staff.find(a=>a.id===c.assignee)
     check(writer,'담당 직원을 먼저 지정하세요.')
     check(!c.reviewer||staff.some(a=>a.id===c.reviewer&&a.id!==writer.id&&cli(a)&&a.model),'검토자를 다시 선택하세요.')

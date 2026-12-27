@@ -75,7 +75,7 @@
    b.innerHTML=icon(k)
    put(b,'span',name)
    b.onclick=fn
-   items.push({b,key:(name+tags).toLowerCase(),extra})
+   items.push({b,name,key:(name+tags).toLowerCase(),extra})
    return b
   }
   const go=fn=>()=>{modal.close();fn()}
@@ -92,6 +92,7 @@
    try{const data=await localAction('secretary',{op:'view'});if(!modal.open&&!$('deskPane').hidden)secretaryUI.configure(key,data)}
    catch(e){err(e)}
   })
+  if(canManage)item('이번 요청 설정','settings',deskView('options'),' 배정 방식 스킬 검토 호출 합격 기준 필수 문구',true)
   if(canManage)item('직원별 자동화','clock',deskView('individual'),' 개별 자동화 오케스트레이션 예약')
   if(canManage&&isDesktopPC)item('반복 업무','clock',deskView('repeat'),' 반복 자동화 예약',true)
   if(isDesktopPC&&admin())item('직원 브라우저','link',()=>staffWindow(),' 검색 웹 세션 로그인')
@@ -123,11 +124,17 @@
   item('새 채팅방','plus',go(()=>conversations.newRoom()),' 그룹',true)
   item('사무실','office',go(()=>$('home').click()),'',true)
   for(const a of team.filter(a=>a.kind==='guest'))item(a.name+' · 개인 채팅','chat',go(()=>openChat(a.id)),a.role,true)
+  const primary=new Set(['애니메이션 켜기','회의실','라운지','직원 브라우저','설정','업데이트','모바일 동기화','자동화 설정'])
+  const more=put($('actionBox'),'button','전체 기능 보기','option')
+  let expanded=false
+  more.onclick=()=>{expanded=!expanded;more.textContent=expanded?'자주 쓰는 기능만 보기':'전체 기능 보기';input.oninput()}
   const empty=put($('actionBox'),'p','검색 결과가 없어요.','searchEmpty')
   const visible=()=>items.filter(x=>!x.b.hidden)
   input.oninput=()=>{
    const q=input.value.trim().toLowerCase().replace(/\s/g,'')
-   for(const {b,key,extra} of items)b.hidden=q?!key.replace(/\s/g,'').includes(q):extra
+   more.hidden=!!q
+   more.setAttribute('aria-expanded',String(expanded))
+   for(const {b,name,key,extra} of items)b.hidden=q?!key.replace(/\s/g,'').includes(q):expanded?name.endsWith(' · 개인 채팅'):!primary.has(name)
    empty.hidden=!!visible().length
   }
   input.oninput()

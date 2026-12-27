@@ -16,9 +16,9 @@ const api=(op,d)=>office(main.DB,d.ticket?null:'settalk-personal',op,d)
 const cmd=(op,d={})=>desk.command({...d,op})
 const get=id=>cmd('view').jobs.find(j=>j.id===id)
 const ref=(user,key)=>({ticket:user.ticket,id:key,stage:'draft'})
-async function join(name){
- const user=await api('invite',{name,provider:'codex',role:name})
- await api('enter',{ticket:user.ticket,connector:'codex',chatVersion:1,catalog:[{model:'demo',efforts:['high']}],config:{model:'demo',effort:'high'}})
+async function join(name,apiCall=api){
+ const user=await apiCall('invite',{name,provider:'codex',role:name})
+ await apiCall('enter',{ticket:user.ticket,connector:'codex',chatVersion:1,catalog:[{model:'demo',efforts:['high']}],config:{model:'demo',effort:'high'}})
  return user
 }
 function restart(){
@@ -29,6 +29,21 @@ function restart(){
 const card=()=>main.readOffice().cards[0]
 try{
  const a=await join('작성'),b=await join('검토')
+ const sandbox=storage(path.join(dir,'quick')),quick=secretary(sandbox,null)
+ try{
+  const quickApi=(op,d)=>office(sandbox.DB,d.ticket?null:'settalk-personal',op,d)
+  const a=await join('담당',quickApi),b=await join('검수',quickApi)
+  const testId=crypto.randomUUID()
+  await office(sandbox.DB,'settalk-personal','board',{action:'new',requestId:testId,level:1,project:'일반 업무',text:'보관'})
+  assert.equal(quick.command({op:'view'}).jobs.length,0)
+  const request={op:'card-run',id:testId,officeScope:0,version:1,autoAssign:a.id,autoReview:b.id}
+  assert.throws(()=>quick.command({...request,autoReview:a.id}))
+  assert.throws(()=>quick.command({...request,autoAssign:'unknown'}))
+  quick.command(request)
+  assert.throws(()=>quick.command(request))
+  assert.equal(sandbox.readOffice().cards[0].reviewer,b.id)
+  assert.equal(quick.command({op:'view'}).jobs.length,1)
+ }finally{quick.close();sandbox.close()}
  const save=(requestId=crypto.randomUUID())=>api('board',{action:'new',requestId,project:'모의',level:4,text:'연결 확인',assignee:a.id,reviewer:b.id})
  const token=crypto.randomUUID()
  await Promise.all([save(token),save(token)])

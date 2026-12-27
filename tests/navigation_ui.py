@@ -43,7 +43,12 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         # Newer Chromium reports this inherited cross-document CSS cancellation.
         navigation_warning = 'Transition was aborted because of invalid state. ViewTransition opt-in disabled'
         page.on('pageerror', lambda error: errors.append(str(error)) if str(error) != navigation_warning else None)
-        page.on('dialog', lambda d: d.accept())
+        dialogs=[]
+        def handle_dialog(d):
+            dialogs.append(d.message)
+            if '시작할까요?' in d.message and '일반 업무' in d.message: d.dismiss()
+            else: d.accept()
+        page.on('dialog', handle_dialog)
         page.route('**/*',lambda r: r.continue_() if r.request.url.startswith('http://127.0.0.1:39178/') else r.abort())
         page.add_init_script("if(window===window.top)localStorage.personalStarted='yes'")
         page.goto('http://127.0.0.1:39178/choose.html#local='+token)
@@ -52,13 +57,19 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#deskNav').click()
         page.locator('#deskPane:not([inert]) #deskText').wait_for()
         assert not page.locator('#deskCap').is_visible()
-        assert '자동 배정' in page.locator('#deskHint').inner_text()
-        page.locator('#deskOptions > summary').click()
+        assert not page.locator('#deskOptions').is_visible()
+        assert page.locator('.deskFoot button:visible').count()==2
+        page.locator('#officeMenu').click()
+        assert page.locator('#menuList button:visible').count()<=8
+        page.get_by_role('searchbox',name='기능 또는 직원 검색').fill('이번 요청 설정')
+        page.get_by_role('button',name='이번 요청 설정').click()
+        page.locator('#deskOptions').wait_for()
         for width,height in [(1920,1080),(960,750),(768,1024),(390,844)]:
             page.set_viewport_size({'width':width,'height':height})
             for key in ('deskCriteria','deskMust'):
                 box=page.locator('#'+key).bounding_box()
                 assert box and box['width']>=160, (width,key,box)
+        page.get_by_role('button',name='입력으로 돌아가기').first.click()
         page.locator('#deskText').fill('유지할 미제출 초안')
         page.locator('#home').click()
         page.locator('#deskNav').click()
@@ -66,7 +77,19 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#home').click()
         page.locator('#deskNav').click()
         page.get_by_role('button',name='할 일로 저장',exact=True).click()
-        assert page.locator('#cardText').input_value()=='유지할 미제출 초안'
+        page.locator('.deskReceipt button').wait_for()
+        assert page.locator('#deskText').input_value()==''
+        assert page.evaluate("state.cards.filter(x=>x.text==='유지할 미제출 초안'&&x.stage==='todo'&&!x.assignee).length===1")
+        page.locator('.deskReceipt button').click()
+        page.locator('#cardDetail').get_by_role('button',name='AI에 맡기기',exact=True).click()
+        page.locator('#cardDetail button.primary:enabled').wait_for()
+        assert dialogs and '일반 업무' in dialogs[-1] and '검토' in dialogs[-1],dialogs
+        assert page.evaluate("!state.cards[0].run")
+        page.keyboard.press('Escape')
+        page.click('#openBoard')
+        page.locator('#liveWork').get_by_text('유지할 미제출 초안',exact=True).wait_for()
+        page.locator('#liveTools').get_by_text('업무 보드',exact=True).click()
+        page.get_by_role('button',name='+ 새 업무',exact=True).click()
         assert not page.locator('#assignee').is_visible()
         page.locator('#routeCard summary').click()
         page.locator('#projectName').fill('가짜 검수')
@@ -144,7 +167,9 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         for width in [390,768,960,1920]:
             page.set_viewport_size(dict(width=width,height=820))
             assert page.locator('#modal').evaluate("e=>e.scrollWidth<=e.clientWidth+1"),width
+        page.locator('#liveTools summary').click()
         page.locator('#liveTools').get_by_text('자동화',exact=True).click()
+        page.locator('#workShortcuts summary').click()
         page.locator('#workShortcuts select').select_option('3')
         page.locator('#workShortcuts select:enabled').wait_for()
         assert page.evaluate("async()=> (await localAction('parallel')).limit") == 3

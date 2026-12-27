@@ -33,10 +33,13 @@ async function liveWork(selected=''){
  const add=(label,fn)=>activityButton(tools,label,fn)
  add('업무 보드',()=>openBoard())
  add('새 업무',()=>newWorkEntry())
- add('자동화',showWorkAutomation)
- add('회의실',()=>conversations.listRooms('회의실'))
- add(devMode?'개발 프로젝트':'수익 프로젝트',()=>openHuddle())
- if(devMode){add('프로젝트 코드',()=>openProjectDesk());if(!officeId)add('유지보수',openMaintenance)}
+ const other=put(tools,'details')
+ put(other,'summary','다른 도구')
+ const tool=(label,fn)=>activityButton(other,label,fn)
+ tool('자동화',showWorkAutomation)
+ tool('회의실',()=>conversations.listRooms('회의실'))
+ tool(devMode?'개발 프로젝트':'수익 프로젝트',()=>openHuddle())
+ if(devMode){tool('프로젝트 코드',()=>openProjectDesk());if(!officeId)tool('유지보수',openMaintenance)}
  const signal=put(tools,'small','연결 중…')
  signal.setAttribute('role','status')
  let jobs=[]
@@ -44,14 +47,19 @@ async function liveWork(selected=''){
   const left=list.scrollTop,top=events.scrollTop,right=result.scrollTop
   const j=jobs.find(x=>x.id===selected)||jobs[0]
   list.replaceChildren()
-  put(list,'h3','업무 '+jobs.length)
+  const saved=state.cards.filter(c=>c.stage==='todo'&&!jobs.some(x=>x.card===c.id))
+  if(saved.length){
+   put(list,'h3','할 일 '+saved.length)
+   for(const c of saved)activityButton(list,c.text,()=>detail(c.id,()=>liveWork(selected)))
+  }
+  if(jobs.length)put(list,'h3','AI 업무 '+jobs.length)
   for(const x of jobs){
    const b=activityButton(list,x.title,()=>{selected=x.id;events.scrollTop=result.scrollTop=0;paint()})
    b.setAttribute('aria-pressed',String(x===j))
    put(b,'small',x.status)
   }
   list.scrollTop=left
-  if(!j){events.textContent='AI 실행 기록이 없습니다. 저장한 할 일은 업무 보드에서 확인하세요.';result.replaceChildren();return}
+  if(!j){events.textContent=saved.length?'할 일을 선택하면 내용을 확인하고 AI에 맡길 수 있어요.':'새 업무를 눌러 첫 할 일을 적어 보세요.';result.replaceChildren();return}
   selected=j.id
   events.replaceChildren();result.replaceChildren()
   put(events,'h3','진행 기록');put(events,'b',j.title)
