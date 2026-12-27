@@ -77,8 +77,8 @@ async function openMaintenance(){
   for(const c of j.checks||[])put(card,'small','✓ '+c)
   for(const r of j.reviews)put(card,'p',r.round+'차 '+(r.pass?'통과':'보완')+' · '+r.reason)
   const act=(op,label,confirmText,cls='')=>{
-   put(card,'button',label,cls).onclick=()=>{
-    if(confirm(confirmText))send({op,id:j.id,commit:j.commit,confirm:true})
+   put(card,'button',label,cls).onclick=async ()=>{
+    if(await inlineCheck(confirmText))send({op,id:j.id,commit:j.commit,confirm:true})
    }
   }
   if(busy&&!['복구 중','전송 중'].includes(j.status))act('cancel','작업 중지','진행 중인 호출은 끝날 수 있습니다. 추가 작업을 중지할까요?')
@@ -136,8 +136,8 @@ async function openMaintenance(){
   const issues=$('mtIssues');issues.replaceChildren()
   if(!v.issues.length)put(issues,'small','현재 확인할 오류가 없어요.')
   for(const issue of v.issues){
-   put(issues,'button',issue.name+' · '+issue.count+'회'+(issue.previous?' · 이전 기록 '+issue.previous+'회':'')+'  ›','option').onclick=()=>{
-    if($('mtGoal').value&&!confirm('입력한 요청과 선택 파일을 교체할까요?'))return
+   put(issues,'button',issue.name+' · '+issue.count+'회'+(issue.previous?' · 이전 기록 '+issue.previous+'회':'')+'  ›','option').onclick=async ()=>{
+    if($('mtGoal').value&&!await inlineCheck('입력한 요청과 선택 파일을 교체할까요?'))return
     $('mtGoal').value=issue.summary
     for(const c of files.querySelectorAll('input'))c.checked=issue.files.includes(c.value)
     $('mtNew').value='';count();$('mtGoal').focus()
@@ -169,13 +169,13 @@ async function openMaintenance(){
   }catch(e){result.textContent=e.message}finally{checkButton.disabled=false}
  }
  $('mtRefresh').onclick=()=>load({op:'view'},true).catch(err)
- auto.onclick=()=>{
-  if(settings&&(settings.auto||confirm(($('mtReserve').checked?'매 작업마다 공개 GitHub 브랜치를 생성합니다. ':'')+'반복 오류의 관련 소스를 선택한 AI 직원에게 자동으로 전송하고 수정·검토할까요? 구독 사용량이 발생합니다.')))send({op:'auto',enabled:!settings.auto,...members()})
+ auto.onclick=async ()=>{
+  if(settings&&(settings.auto||await inlineCheck(($('mtReserve').checked?'매 작업마다 공개 GitHub 브랜치를 생성합니다. ':'')+'반복 오류의 관련 소스를 선택한 AI 직원에게 자동으로 전송하고 수정·검토할까요? 구독 사용량이 발생합니다.')))send({op:'auto',enabled:!settings.auto,...members()})
  }
- $('mtStart').onclick=()=>{
+ $('mtStart').onclick=async ()=>{
   const names=selected(),fresh=$('mtNew').value.trim(),goal=$('mtGoal').value.trim()
   if(!goal||!names.length||names.length>6)return err(Error('목표와 파일 1~6개를 선택하세요.'))
-  if(confirm(($('mtReserve').checked?'공개 GitHub 브랜치를 생성합니다. ':'')+'선택한 소스와 목표를 AI 직원에게 전송합니다. 최대 6회 호출하며 운영본은 유지됩니다.\n'+[...names,fresh].filter(Boolean).join('\n')))send({op:'start',goal,files:names,fresh,...members()})
+  if(await inlineCheck(($('mtReserve').checked?'공개 GitHub 브랜치를 생성합니다. ':'')+'선택한 소스와 목표를 AI 직원에게 전송합니다. 최대 6회 호출하며 운영본은 유지됩니다.\n'+[...names,fresh].filter(Boolean).join('\n')))send({op:'start',goal,files:names,fresh,...members()})
  }
  await load().catch(err)
 }

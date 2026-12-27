@@ -46,7 +46,7 @@ function hireStaff(key='codex',prior=null,areaId=null){
   if(button.disabled)return
   const provider=['muse','pickle'].includes(kind.value)?'browser':kind.value
   const info={provider,guide:$('hireGuide').value.trim(),config:readModel?.(),name:name.value.trim(),role:role.value.trim(),level:+floor.value,rank:$('hireRank').value,pic:prior?.pic??hiringOptions[kind.value][4],expectedOffice:room,pending:prior?.id}
-  if(prior&&!confirm('기존 초대 링크를 만료하고 이 직원을 등록할까요?'))return
+  if(prior&&!await inlineCheck('기존 초대 링크를 만료하고 이 직원을 등록할까요?'))return
   if(!info.name||!info.role){note.textContent='이름과 역할을 입력하세요.';return}
   button.disabled=true;note.textContent='등록 중…'
   try{
@@ -98,7 +98,7 @@ async function connectHire(a,ticket){
   if(!ticket&&a.config&&(await pcCall('resume',{provider,id:a.id})).ok)note.textContent='연결 확인 중…'
   else{
    if(!live())return
-   if(!ticket&&a.config&&!confirm('이 직원의 이전 PC 연결을 해제하고 이 PC에서 연결할까요?'))return staffHub(a.id)
+   if(!ticket&&a.config&&!await inlineCheck('이 직원의 이전 PC 연결을 해제하고 이 PC에서 연결할까요?'))return staffHub(a.id)
    const data=ticket?{id:a.id,ticket}:await api('pair-pc',{id:a.id,expectedOffice:room})
    note.textContent='모델 확인 중…'
    await pcCall('bind',{...data,provider,fresh:!a.config||a.chatVersion!==1})

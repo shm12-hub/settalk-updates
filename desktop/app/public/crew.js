@@ -148,7 +148,7 @@ function staffHub(focusId){
   if(isDesktopPC&&a.kind==='guest'&&['browser','dot'].includes(a.provider))button(actions,'업무함 재연결',async()=>{
    try{
     const base=devMode?location.origin:(await localAction('devices')).origin||location.origin
-    if(!confirm(a.name+' 전용 링크를 재발급할까요? 이전 링크는 만료됩니다.'+(base===location.origin?' 이 PC에서만 열립니다.':'')))return
+    if(!await inlineCheck(a.name+' 전용 링크를 재발급할까요? 이전 링크는 만료됩니다.'+(base===location.origin?' 이 PC에서만 열립니다.':'')))return
     const data=await api('relink',{id:a.id,expectedOffice:state.officeCode})
     hireResult({...a,...data})
    }catch(e){note.textContent=e.message}
@@ -156,7 +156,7 @@ function staffHub(focusId){
   if(a.kind==='guest')button(actions,'대화',()=>openChat(a.id))
   if(a.kind==='guest'&&!a.config)button(actions,'업무함 확인',()=>window.crewInbox?window.crewInbox(a):automatic(a))
   button(actions,'내보내기',async()=>{
-   if(!confirm(a.name+' 직원을 내보낼까요?'))return
+   if(!await inlineCheck(a.name+' 직원을 내보낼까요?'))return
    try{await api('remove',{id:a.id});await refresh();staffHub()}catch(e){note.textContent=e.message}
   }).className='kick'
   const x={a,card,head,sub,name,role,level,rank,parent,guide,pref,memory}
@@ -455,6 +455,14 @@ function employeeMenu(anchor,a){
  const close=()=>{events.abort();menu.remove()}
  for(const [label,action] of [['직원 관리',staffHub],['1:1 대화',openChat]]){
   put(menu,'button',label).onclick=()=>{close();if(team.some(x=>x.id===a.id))action(a.id)}
+ }
+ if(isDesktopPC){
+  const assigned=t=>t.space===Number(devMode)&&t.call?.id===a.id
+  const job=conversations.deskJobs().find(j=>!j.closed&&j.tasks?.some(assigned))
+  const task=job?.tasks.find(assigned)
+  const start=task?.call?.started||task?.call?.at
+  put(menu,'small',job?[job.goal,task.call.stage||job.status,start?Math.floor((Date.now()-start)/1000)+'초 경과':''].filter(Boolean).join(' · '):'진행 중인 비서실 업무 없음')
+  put(menu,'button','진행 화면 보기').onclick=()=>{close();liveWork(job?.id)}
  }
  const rect=anchor.getBoundingClientRect()
  menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,rect.left+(rect.width-menu.offsetWidth)/2))+'px'

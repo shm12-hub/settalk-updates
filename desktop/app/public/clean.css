@@ -85,7 +85,7 @@ dialog label{color:#465569;font-weight:650;font-size:14px}
 .inboxPage button:not(.primary){color:#2467bf;border-color:#dce6f2}
 .inboxPage #watch{background:#e4f3ff;color:#2b5687}
 .inboxPage #watch[data-pending=true]{background:#fff1d6;color:#674621}
-@media(max-width:1209px){
+@media(max-width:1100px){
  #levels{margin-top:5px}#levels button,#levels .moveFloor{height:34px;font-size:13px}
  .workspace aside{margin:10px 10px 10px 0}
  nav{gap:2px;margin-left:14px}nav button,nav button.active{font-size:14px;padding:0 11px}
@@ -134,8 +134,8 @@ dialog label{color:#465569;font-weight:650;font-size:14px}
 #zones .amenity{background:#53687d;pointer-events:none}
 #zones .zoneLabel{white-space:nowrap}
 #modal .serviceRow img{image-rendering:auto}
-@media(min-width:821px) and (max-width:1209px){main{grid-template-columns:minmax(0,1fr) clamp(290px,30vw,355px)}}
-@media(max-width:470px){#seats.compact .seat span{font-size:8px;padding:2px 3px;gap:2px}#zones .zoneLabel{font-size:8px;padding:3px 4px}}
+@media(min-width:821px) and (max-width:1100px){main{grid-template-columns:minmax(0,1fr) clamp(290px,30vw,355px)}}
+@media(max-width:600px){#seats.compact .seat span{font-size:8px;padding:2px 3px;gap:2px}#zones .zoneLabel{font-size:8px;padding:3px 4px}}
 @media(max-width:600px){.workspace header>.sp{display:none}.workspace header nav{min-width:0;flex:1;overflow-x:auto}.workspace header nav button{flex:none}.workspace header #launchers{display:inline-flex}}
 #briefForm{margin-top:20px}
 #briefForm #brief{width:100%;font:inherit;font-size:16px;line-height:1.55;min-height:112px;background:#f5f7fa;border-radius:16px;padding:15px;margin:10px 0 14px}
@@ -146,7 +146,7 @@ dialog label{color:#465569;font-weight:650;font-size:14px}
 #briefForm #cost{font-size:13px;line-height:1.55;color:#56677d;margin:8px 0 12px}
 #briefForm #cost:empty{display:none}
 #briefForm #goTask{margin-top:6px;height:50px;font-size:16px;border-radius:15px}
-@media(max-width:560px){#briefForm #roster{grid-template-columns:1fr}}
+@media(max-width:600px){#briefForm #roster{grid-template-columns:1fr}}
 
 #briefForm .directActions{margin-bottom:15px}
 .directActions>div{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:#47576d}
@@ -155,7 +155,7 @@ dialog label{color:#465569;font-weight:650;font-size:14px}
 .directApps a{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;min-height:79px;padding:7px 2px;background:#f3f7fd;color:#254064;font-size:12px;font-weight:650;line-height:1.2;border-radius:13px;text-decoration:none}
 .directApps a:hover{background:#e5f0ff}
 .directApps a .aiMark{width:33px;height:33px;flex:none}
-@media(max-width:410px){.directApps a{font-size:11px}}
+@media(max-width:600px){.directApps a{font-size:11px}}
 #modal .handoff{display:flex;justify-content:center;align-items:center;text-decoration:none;border-radius:14px;min-height:48px;padding:12px;font-weight:700}
 #directBrief,#replyText{resize:vertical;min-height:100px;width:100%;line-height:1.55;font-size:16px}
 #modal .keyLink{display:inline-block;color:#1969da;font-size:14px;padding:10px 0}
@@ -206,11 +206,11 @@ dialog label{color:#465569;font-weight:650;font-size:14px}
  .workspace.chatting #log .empty:before{display:block}
  #compose #chatTools button,#compose #chatTools label{padding:0 7px}
 }
-@media(max-width:480px){.workspace header #launchers{display:none}#chatTools button{min-width:0}}
+@media(max-width:600px){.workspace header #launchers{display:none}#chatTools button{min-width:0}}
 @media(min-width:821px){.workspace header nav{gap:2px;margin-left:18px}.workspace header nav button{padding:0 10px}}
 
 .thread .phase button{font-size:12px;color:#1262c4;display:inline-flex;padding:4px 6px;background:#edf5ff}
-#chatTools[hidden]{display:none!important}
+
 #compose #picker{max-height:42vh;overflow:auto}
 #modal #localConnections button{font-size:14px}
 

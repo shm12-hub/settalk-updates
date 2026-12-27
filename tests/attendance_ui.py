@@ -57,6 +57,7 @@ esac
         page.once('dialog',lambda dlg:dlg.accept())
         page.fill('#msg','@전체 출석체크')
         page.press('#msg','Enter')
+        page.locator('#inlineCheck .primary').click()
         page.locator('#log').get_by_text('테스트 답변 완료',exact=True).wait_for(timeout=24000)
         assert not page.evaluate('state.log.some(m=>m.orderId)')
         assert (tools/'codex.calls').read_text().splitlines()==['called']
@@ -74,6 +75,7 @@ esac
         assert page.locator('[data-pc-person]').evaluate("el=>getComputedStyle(el).color")=='rgb(21, 128, 61)'
         page.once('dialog',lambda dlg:dlg.accept())
         page.click('.testSeat')
+        page.locator('#inlineCheck .primary').click()
         page.wait_for_selector('#seats .signal.doing',state='attached')
         assert page.locator('#seats .signal.doing').first.evaluate('el=>getComputedStyle(el).backgroundColor')=='rgb(220, 38, 38)'
         page.locator('#log').get_by_text('테스트 답변 완료',exact=True).last.wait_for()

@@ -15,9 +15,21 @@ async function api(path,data={}){
  if(json.error==='로그인이 필요합니다.')location.replace('/');if(!res.ok)throw Error(json.error||'접근할 수 없어요.')
  return json
 }
+const modalTrail=[]
+modal.addEventListener('close',()=>{if(!modal.open)modalTrail.length=0})
 function show(title,content,locked=false){
  const swapping=modal.open
- const returnTo=!locked&&swapping&&($('rulesHub')?rulesHub:$('workShortcuts')?showWorkAutomation:null)
+ const oldTitle=modal.querySelector('h2')?.textContent
+ if(!swapping||locked||!$('close'))modalTrail.length=0
+ else if(oldTitle!==title){
+  modalTrail.push({nodes:[...modal.childNodes],cancel:modal.oncancel,scroll:modal.scrollTop,focus:document.activeElement})
+  if(modalTrail.length>8)modalTrail.shift()
+ }
+ const returnTo=modalTrail.length&&(()=>{
+  const prior=modalTrail.pop()
+  if(!prior)return
+  modal.replaceChildren(...prior.nodes);modal.oncancel=prior.cancel;modal.scrollTop=prior.scroll;prior.focus?.focus({preventScroll:true})
+ })
  modal.innerHTML='<div class="row"><h2>'+title+'</h2><div class="sp"></div>'+(locked?'':'<button id="close" aria-label="닫기">×</button>')+'</div>'+content+'<p id="error" role="alert"></p>'
  if(title==='수익 프로젝트'&&$('companyBody')&&state?.pilot&&!state.pilot.archived&&!state.pilot.steps[0].crew){
   const link=put($('companyBody'),'button','협업실 · 팀 배정과 대화','hEntry')
@@ -47,28 +59,6 @@ function officeNotice(message,undo){
  if(undo)activityButton(bar,'실행 취소',()=>{bar.remove();undo()})
  activityButton(bar,'닫기',()=>bar.remove())
  setTimeout(()=>bar.remove(),7000)
-}
-function inlineCheck(message,label='확인'){
- if(!modal.open||$('inlineCheck'))return Promise.resolve(false)
- return new Promise(resolve=>{
-  const panel=put(modal,'div','','inlineCheck')
-  panel.id='inlineCheck';panel.setAttribute('role','alertdialog');panel.setAttribute('aria-label',message)
-  const disabled=[...modal.children].filter(x=>x!==panel&&!x.inert)
-  disabled.forEach(n=>n.inert=true)
-  const stop=()=>finish(false)
-  function finish(value){
-   observer.disconnect()
-   modal.removeEventListener('close',stop)
-   disabled.forEach(n=>n.inert=false)
-   panel.remove();resolve(value)
-  }
-  const observer=new MutationObserver(()=>{if(!panel.isConnected)stop()})
-  observer.observe(modal,{childList:true})
-  modal.addEventListener('close',stop)
-  put(panel,'p',message)
-  activityButton(panel,'취소',stop).focus()
-  activityButton(panel,label,()=>finish(true),'primary')
- })
 }
 function err(e){if(modal.open)$('error').textContent=e.message;else officeNotice(e.message)}
 logEl.insertAdjacentHTML('beforebegin','<button id="incoming" hidden></button>');const admin=()=>state?.me==='me',current=()=>team.find(a=>a.id===dm)
@@ -113,6 +103,7 @@ function automatic(a){
  $('backOrg').onclick=directory
 }
 function openChat(id=''){
+ window.leaveLive?.()
  conversations.reset()
  const person=team.find(a=>a.id===id)
  if(person?.kind==='remote'){
@@ -284,6 +275,10 @@ function settings(section='office',target=''){
  if(!admin())return
  show('설정','<div id="settingsTabs"></div><div id="officePrefs"><label>사무실 이름<input id="rename" maxlength="20" value="'+esc(state.title)+'"></label><button id="save" class="primary full">저장</button><div id="preferences"></div><details><summary>초대 관리</summary><p>번호 '+esc(state.officeCode)+'</p><button class="option" id="stop">초대 링크 무효화 및 링크 참여자 내보내기</button></details></div><div id="workPrefs" hidden></div><div id="pcPrefs" hidden></div>')
  const options=$('preferences')
+ const theme=put(put(options,'label','화면 테마'),'select')
+ for(const [v,k] of [['system','기기 설정 따르기'],['light','라이트'],['dark','다크']])theme.add(new Option(k,v))
+ theme.value=document.documentElement.dataset.theme||'system'
+ theme.onchange=()=>{document.documentElement.dataset.theme=theme.value;localStorage.setItem('officeTheme',theme.value)}
  const motionLabel=put(options,'label','애니메이션 · 사무실과 화면 전환')
  const selector=put(motionLabel,'select','');selector.id='motionMode'
  for(const [key,name] of [['system','시스템 설정 따르기'],['on','항상 켜기'],['off','끄기']])selector.add(new Option(name,key))
@@ -324,7 +319,7 @@ function settings(section='office',target=''){
  choose([...tabs.children].some(b=>b.dataset.key===section)?section:'office')
  if(section==='pc'&&target){const panel=panels.pc.querySelector('[data-device-section="'+target+'"]');if(panel){panel.open=true;panel.querySelector('summary')?.focus();panel.scrollIntoView({block:'start'})}}
  $('save').onclick=async()=>{try{if($('rename').value.trim()){await api('title',{name:$('rename').value.trim()});modal.close();refresh()}}catch(e){err(e)}}
- $('stop').onclick=async()=>{if(confirm('링크 참여자 전원을 내보내고 초대를 종료할까요?')){try{await api('stop');modal.close();refresh()}catch(e){err(e)}}}
+ $('stop').onclick=async()=>{if(await inlineCheck('링크 참여자 전원을 내보내고 초대를 종료할까요?')){try{await api('stop');modal.close();refresh()}catch(e){err(e)}}}
 }
 $('count').insertAdjacentHTML('afterend','<small id="notice" hidden></small>')
 
@@ -1255,6 +1250,7 @@ toggle.onclick=()=>{const opening=document.body.classList.contains('wide');wideO
 let newest=null
 function flagNewChat(){const m=state.log.at(-1);if(!m)return;if(newest&&newest!==m.id&&m.from!==state.me&&document.body.classList.contains('wide'))toggle.lastChild.hidden=false;if(!document.body.classList.contains('wide'))toggle.lastChild.hidden=true;newest=m.id}
 roomEl.insertAdjacentHTML('afterend','<div id="tools3"><select id="teamZoom" aria-label="팀별 확대" hidden></select><button id="pause"></button><button id="pan"></button><button id="reset"></button><button id="help3">?</button></div>')
+$('tools3').append(document.querySelector('footer .zoom'))
 $('teamZoom').onchange=focusTeam
 function playback(){
  paused=!officeMotion.enabled()
@@ -1285,7 +1281,7 @@ $('taskNav').onclick=()=>state.job?.running?taskView():historyMenu()
 $('backChat').onclick=exitTask
 $('past').onclick=historyMenu
 $('newTask').onclick=taskForm
-$('stopTask').onclick=async()=>{try{if(state.job.members.some(m=>['cloud','gemini'].includes(m.provider))&&!confirm('셋톡 진행을 중단할까요? 외부 서비스에서 시작한 작업은 해당 서비스에서 별도로 중단해야 합니다.'))return;await api('cancel',{id:state.job.id});await refresh()}catch(e){err(e)}}
+$('stopTask').onclick=async()=>{try{if(state.job.members.some(m=>['cloud','gemini'].includes(m.provider))&&!await inlineCheck('셋톡 진행을 중단할까요? 외부 서비스에서 시작한 작업은 해당 서비스에서 별도로 중단해야 합니다.'))return;await api('cancel',{id:state.job.id});await refresh()}catch(e){err(e)}}
 function handoff(now){
  const s=$('handoff')
  const c=[...cues.values()].find(e=>e.job&&cues.get(e.from)===e&&cues.get(e.to)===e&&now-e.start<1800)

@@ -79,6 +79,7 @@
    return b
   }
   const go=fn=>()=>{modal.close();fn()}
+  if(isManagedDevice)item(localStorage.getItem('officeNotices')?'기기 알림 끄기':'기기 알림 켜기','report',go(toggleCompanion),' 업무 알림')
   if(!officeMotion.enabled())item('애니메이션 켜기','play',()=>{officeMotion.set('on');modal.close();officeMotion.enter($('room'),0,10)},' 동작 재생')
   if(isDesktopPC&&admin()){item('자동화 설정','clock',showWorkAutomation,' 병렬 동시 실행');item('업무 진행','board',()=>liveWork(),' 실시간 타임라인 검토');item('규칙과 기억','report',()=>rulesHub().catch(err),' 스킬 지침')}
   if(canManage)item('사내 업무지침 · 하네스','report',()=>secretaryUI.policy(),' 직원별 지침 공통 원칙 기준',true)

@@ -28,7 +28,7 @@ function agentProfile(el,request){
  undo.onclick=()=>{draft='';paint()}
  async function commit(remove){
   if(busy||!joined||(!remove&&!draft))return
-  if(remove&&!confirm('내 프로필 사진을 삭제할까요?'))return
+  if(remove&&!await inlineCheck('내 프로필 사진을 삭제할까요?'))return
   busy=true;paint('저장 중…')
   let message
   try{

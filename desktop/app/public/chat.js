@@ -115,7 +115,7 @@ async function sendChat(e){
  if(!to&&canManage&&!attachment&&(attendance||/^@(?:전체|all)(?=[\s,!?，。]|$)/i.test(raw))){
   const people=team.filter(a=>connected(a)&&a.worker&&(!['codex','agy'].includes(a.provider)||a.config&&a.chatVersion===1))
   if(state.off||!people.length){err(Error(state.off?'먼저 출근하세요.':'답장할 수 있는 직원이 없어요. AI 연결에서 로그인과 모델을 확인하세요.'));return}
-  if(!confirm(people.length+'명에게 각각 답장을 요청할까요? 직원별로 AI 구독 사용량이 차감될 수 있어요.\n'+people.map(a=>a.name).join(', ')))return
+  if(!await inlineCheck(people.length+'명에게 각각 답장을 요청할까요? 직원별로 AI 구독 사용량이 차감될 수 있어요.\n'+people.map(a=>a.name).join(', ')))return
   $('send').disabled=true
   try{
    await api('send',{text,broadcast:people.map(a=>a.id),attendance,expectedOffice:state.officeCode})
@@ -145,7 +145,7 @@ async function sendChat(e){
  if(loading&&role){err(Error('기기 AI를 준비하고 있어요. 준비가 끝나면 보내 주세요.'));return}
  if(review&&engine&&role!=='기획'){err(Error('기기 AI와 API의 검토는 @기획에서 사용하세요.'));return}
  if(engine&&processing){err(Error('이전 답변을 마친 뒤 보내 주세요.'));return}
- if(engine==='api'&&!confirm(label+' · '+credentials.get(i).model+'로 '+(review?'초안과 검토를 최대 2회':'1회')+' 요청해요. 구독과 별도로 과금될 수 있습니다. 실행할까요?'))return
+ if(engine==='api'&&!await inlineCheck(label+' · '+credentials.get(i).model+'로 '+(review?'초안과 검토를 최대 2회':'1회')+' 요청해요. 구독과 별도로 과금될 수 있습니다. 실행할까요?'))return
  $('send').disabled=true
  let sent
  try{

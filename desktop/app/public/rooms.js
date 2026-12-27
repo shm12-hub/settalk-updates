@@ -84,7 +84,7 @@ const chatDocs=(()=>{
     const name=f.name.replace(/[^가-힣a-z0-9_. -]/gi,'_').slice(-72)
     const block='\n[파일: '+name+']\n'+data+'\n[/파일]'
     if(block.length+area.value.length>limit)throw Error('메시지와 첨부를 합쳐 '+limit+'자까지 보낼 수 있어요.')
-    if(!confirm(name+' 내용을 채팅에 포함합니다. 참여자와 연결된 AI에 공유되고 대화 기록에 남아요. 첨부할까요?'))return
+    if(!await inlineCheck(name+' 내용을 채팅에 포함합니다. 참여자와 연결된 AI에 공유되고 대화 기록에 남아요. 첨부할까요?'))return
     label.textContent='📎 '+name;label.onclick=()=>view(name,data)
     tray.hidden=false;attachments.set(area,{tray,block,limit,label});area.required=false;area.focus()
    }catch(e){err(e)}
@@ -125,7 +125,7 @@ const chatDocs=(()=>{
    if(draft?.text.trim()===raw&&draft.a===attachment)drafts.delete(to)
   }
  }
- return {bind,read,clear,render,preview,switchDraft,sent,attachment:area=>attachments.get(area)}
+ return {rich,bind,read,clear,render,preview,switchDraft,sent,attachment:area=>attachments.get(area)}
 })()
 const conversations=(()=>{
  let pinKey='',pins=[]
@@ -274,6 +274,7 @@ const conversations=(()=>{
  const dest={}
  const searches=['','']
  function enter(id){
+  window.leaveLive?.()
   const index=k=>rooms.findIndex(r=>r.id===k)
   const direction=index(id)>=index(active)?1:-1
   active=id;lastKey=''
@@ -289,12 +290,12 @@ const conversations=(()=>{
    if(id==='inbox')officeMotion.cascade(panel,'.talkItem')
   }
  }
- function checkTransfer(ids,text){
+ async function checkTransfer(ids,text){
   const recipients=[...ids].map(id=>team.find(a=>a.id===id))
   if(recipients.some(a=>!a))throw Error('참여자를 다시 확인하세요.')
   const file=text.match(/\[파일: ([^\n]+)\]/)?.[1]
   if(!file&&recipients.every(a=>['codex','agy'].includes(a.provider)))return true
-  return confirm('받는 직원 · '+recipients.map(a=>a.name+' ('+a.provider+')').join(', ')+'\n전달 자료 · '+(file||'메시지만')+'\n'+text.slice(0,240)+(text.length>240?'…':'')+'\n대화 기록에 남습니다. 전송할까요?')
+  return await inlineCheck('받는 직원 · '+recipients.map(a=>a.name+' ('+a.provider+')').join(', ')+'\n전달 자료 · '+(file||'메시지만')+'\n'+text.slice(0,240)+(text.length>240?'…':'')+'\n대화 기록에 남습니다. 전송할까요?')
  }
  function newRoom(spot=''){
   show('새 대화방','<form id="groupForm"><label>대화 목적<select id="groupPlace"><option>회의실</option><option>라운지</option></select></label><label>방 이름<input maxlength="36" required id="groupTitle" placeholder="예) 다음 주 기획 회의"></label><div id="groupPeople"></div><label><span id="groupPurpose"></span><textarea required maxlength="1400" id="groupGoal" rows="3"></textarea></label><small id="groupCost"></small><button class="primary full" id="groupStart">대화 시작</button></form>')
@@ -326,7 +327,7 @@ const conversations=(()=>{
    const btn=$('groupStart');btn.disabled=true
    try{
     const text=chatDocs.read($('groupGoal'))
-    if(!checkTransfer(ids,text))return
+    if(!await checkTransfer(ids,text))return
     const r=await api('room-group',{title:$('groupTitle').value,ids,text,place:place.value})
     modal.close();await refresh();enter(r.room)
    }catch(e){err(e)}finally{btn.disabled=false}
@@ -371,7 +372,7 @@ const conversations=(()=>{
       const next=await localAction('room-feed',{rev:extra.rev})
       if(before===generation){
        if(!next.unchanged){
-        extra=next;extraOffices=extra.offices||[];officeTitles=extra.titles||[];officePicker();paint();if($('reports'))fillReports()
+        extra=next;companionNotices(next).catch(()=>{});extraOffices=extra.offices||[];officeTitles=extra.titles||[];officePicker();paint();if($('reports'))fillReports()
        }
        notice(extra.warnings?.join(' · ')||'')
       }
@@ -543,7 +544,7 @@ const conversations=(()=>{
     submit.disabled=true
     try{
      const text=chatDocs.read(area)
-     if(!checkTransfer(room.ids,text))return
+     if(!await checkTransfer(room.ids,text))return
      await api('room-group',{room:room.id,text})
      chatDocs.clear(area);area.value=''
      await refresh()
@@ -569,7 +570,7 @@ const conversations=(()=>{
    const btn=e.target.querySelector('.primary');btn.disabled=true
    try{
     const text=chatDocs.read($('roomText'))
-    if(!checkTransfer(group?group.ids:[to.value],text))return
+    if(!await checkTransfer(group?group.ids:[to.value],text))return
     const v=group?await api('room-group',{room:group.id,text}):await api('room-ask',{to:to.value,thread:ref?.id,text})
     modal.close();await refresh()
     if(!group)enter(rooms.find(r=>r.open.some(m=>m.id===v.id))?.id||'')

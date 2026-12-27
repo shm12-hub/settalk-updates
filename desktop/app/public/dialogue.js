@@ -62,14 +62,14 @@ function openModelDialogue(){
   }catch(e){error(e)}
   if(live())await update().catch(error)
  }
- $('pairProbe').onclick=()=>{
-  if(confirm('임의 문자열을 두 모델이 주고받는지 실제 AI를 3회 호출해 검사합니다. 기존 협업 기록이 교체됩니다. 진행할까요?'))
+ $('pairProbe').onclick=async ()=>{
+  if(await inlineCheck('임의 문자열을 두 모델이 주고받는지 실제 AI를 3회 호출해 검사합니다. 기존 협업 기록이 교체됩니다. 진행할까요?'))
    send({op:'start',probe:true,previous,goal:'연결 시험',consent:true,pair:[{id:a.value,model:m.value},{id:b.value,model:n.value}]})
  }
- go.onclick=()=>{
+ go.onclick=async ()=>{
   const goal=$('dialogGoal').value.trim()
   if(!goal)return error(Error('요청을 입력하세요.'))
-  if(confirm(m.value+' ↔ '+n.value+' 두 모델로 대화를 시작할까요? 이전 협업 기록은 교체됩니다.'))
+  if(await inlineCheck(m.value+' ↔ '+n.value+' 두 모델로 대화를 시작할까요? 이전 협업 기록은 교체됩니다.'))
    send({op:'start',previous,goal,consent:true,pair:[{id:a.value,model:m.value},{id:b.value,model:n.value}]})
  }
  let rendered=''
@@ -101,7 +101,7 @@ function openModelDialogue(){
   }
   controls.replaceChildren()
   function button(label,op,msg){
-   put(controls,'button',label,'option').onclick=()=>{if(confirm(msg))send({op,id:j.id,consent:true})}
+   put(controls,'button',label,'option').onclick=async ()=>{if(await inlineCheck(msg))send({op,id:j.id,consent:true})}
   }
   if(j?.status==='진행 중')button('협업 중지','cancel','시작한 호출은 사용량이 발생할 수 있습니다. 중지할까요?')
   if(!running&&j){

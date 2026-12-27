@@ -33,3 +33,17 @@ function renderPackets(root,task,post){
   }
  }
 }
+
+function inlineCheck(message,label='확인'){
+ if(document.getElementById('inlineCheck'))return Promise.resolve(false)
+ return new Promise(resolve=>{
+  const panel=put(document.body,'dialog','','inlineCheck')
+  panel.id='inlineCheck';panel.setAttribute('role','alertdialog')
+  put(panel,'p',message).id='confirmText';panel.setAttribute('aria-labelledby','confirmText')
+  const finish=ok=>{panel.close();panel.remove();resolve(ok)}
+  panel.oncancel=e=>{e.preventDefault();e.stopPropagation();finish(false)}
+  put(panel,'button','취소','option').onclick=()=>finish(false)
+  put(panel,'button',label,'primary').onclick=()=>finish(true)
+  panel.showModal()
+ })
+}

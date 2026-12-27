@@ -1,14 +1,6 @@
 function openProjectDesk(seed=''){
  show('프로젝트 코드',`<section id="desk">
- <style>
- #modal:has(#desk){width:min(840px,94vw);max-width:94vw}#desk{font-size:14px;line-height:1.55}
- #desk pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eff4fa;color:#152e49;padding:12px;border-radius:12px;max-height:320px;overflow:auto}
- #desk label{display:block;margin:6px 0}#desk input[type=checkbox]{width:auto;margin-right:8px}
- #desk input:not([type=checkbox]),#desk textarea,#desk select{display:block;width:100%;box-sizing:border-box}
- #desk details{margin:10px 0}#desk summary{cursor:pointer;font-weight:650}
- #desk .files{max-height:175px;overflow:auto;padding:8px;border:1px solid #9db3cc;border-radius:12px}
- #desk output{color:#b43228;white-space:pre-wrap}#desk button{margin:5px 0}
- </style>
+ <div id="projectTabs" class="workTabs"></div>
  <output role="alert"></output><div id="runInfo"></div>
  <details id="newWork"><summary>새 작업</summary>
  <h3>1. 요청과 파일 범위</h3><label>수정 요청<textarea id="codeGoal" rows="3" maxlength="2500" placeholder="예) 빈 배열의 합계는 0으로 반환하도록 수정해 줘."></textarea></label><label>프로젝트 폴더 경로<input id="rootPath" placeholder="C:&#92;Projects&#92;my-app"></label>
@@ -27,7 +19,9 @@ function openProjectDesk(seed=''){
  <label><input type="checkbox" id="extraRound"  checked>두 번째 보완까지 허용</label>
  <label>업무당 AI 호출 한도<select id="callLimit"><option value="6">6회</option><option value="12" selected>12회</option><option value="18">18회</option></select></label>
  <label><input type="checkbox" id="allowAlternate">응답 실패 시 선택한 다른 직원에게 한 번 재배정</label>
- </details><h3>3. 시작 전 확인</h3><label><input type="checkbox" id="swarmMode">직원별 Git 작업 트리 · 실무자별 로컬 브랜치를 만들고 선택한 검사 실행</label><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
+ </details><h3>3. 시작 전 확인</h3>
+ <label>실행 권한<select id="projectMode"><option value="safe">안전 모드 · 읽기 전용 AI</option><option value="edit">격리 작업 · 파일 수정만</option><option value="ask">격리 작업 · 검사 명령별 승인</option><option value="auto">격리 작업 · 선택한 검사 자동 반복</option></select></label>
+ <small id="modeHint" hidden>선택한 파일과 검사만 허용합니다. Codex 세션은 이 PC에 남습니다. 원본 반영과 외부 전송은 별도 승인합니다.</small><label><input type="checkbox" id="swarmMode">직원별 Git 작업 트리 · 실무자별 로컬 브랜치를 만들고 선택한 검사 실행</label><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
  <p>JS·TS 문법과 JSON 형식을 확인합니다. Python 3과 JDK가 설치되면 Python 문법과 Java 컴파일도 검사합니다. 외부 의존성은 포함되지 않습니다. 테스트에는 선택한 파일만 쓰며 외부 패키지는 설치하지 않습니다. 테스트는 이 PC에서 실행되며 완전히 격리되지 않습니다.</p>
  <div class="projectFooter"><button class="primary full" id="launchCode">전송 범위 확인 후 시작</button></div></details><button class="option" id="getDiagnostics">프로젝트 진단 저장</button></section>`)
  const desk=$('desk'),out=desk.querySelector('output'),info=$('runInfo'),form=$('newWork'),lead=$('codeLead')
@@ -48,6 +42,7 @@ function openProjectDesk(seed=''){
  const picked=new Set()
  const report=e=>out.textContent=e.message
  const api=d=>localAction('project',d)
+ projectTools(desk,api,report,lead)
  $('getDiagnostics').onclick=async()=>{
   try{
    const data=await api({op:'diagnose'})
@@ -86,10 +81,58 @@ function openProjectDesk(seed=''){
   search.oninput=render;render()
  }
  lead.onchange=choose
+ const mode=$('projectMode')
+ mode.onchange=()=>{
+  $('swarmMode').disabled=mode.value!=='safe'
+  if($('swarmMode').disabled)$('swarmMode').checked=true
+  $('modeHint').hidden=mode.value==='safe'
+  $('doTest').disabled=mode.value==='edit'
+  if($('doTest').disabled)$('doTest').checked=false
+ }
+ let activeTab='',draft='',jobId=''
+ const interrupt=put(desk,'div','','projectActions')
+ info.before(interrupt)
+ function actions(j){
+  if(jobId!==j?.id){draft='';jobId=j?.id;activeTab=''}
+  if(!j||j.status!=='실행 중'){interrupt.replaceChildren();interrupt.dataset.rev='';return}
+  const rev=JSON.stringify([j.id,j.paused,j.pending])
+  if(interrupt.dataset.rev===rev)return
+  interrupt.replaceChildren();interrupt.dataset.rev=rev
+  const send=async (op,extra={})=>{
+   try{await api({id:j.id,op,...extra});clearTimeout(timer);await refresh();return true}catch(e){report(e);return false}
+  }
+  const button=(label,fn)=>activityButton(interrupt,label,fn)
+  button(j.paused?'계속 실행':'다음 단계 전 일시 정지',()=>send(j.paused?'resume':'pause'))
+  button('즉시 중단',()=>send('cancel'))
+  if(j.mode&&j.mode!=='safe')button('새 세션으로 요약 전환',()=>send('compact'))
+  const text=put(interrupt,'textarea');text.maxLength=1200;text.placeholder='다음 AI 호출에 전달할 추가 지시';text.value=draft
+  text.oninput=()=>draft=text.value
+  button('지시 추가',async()=>{if(!text.value.trim())return;const value=text.value;if(await send('steer',{text:value})&&draft===value)draft=text.value=''})
+  for(const p of j.pending||[]){
+   const box=put(interrupt,'article')
+   put(box,'pre',p.name)
+   for(const [label,choice] of [['허용','once'],['이번 작업에서 같은 명령 항상 허용','always'],['거부','deny']])
+    activityButton(box,label,()=>send('permit',{nonce:p.id,choice}))
+  }
+ }
+
  function paint(j){
-  info.replaceChildren();previous=j?.id||''
+  actions(j);info.replaceChildren();previous=j?.id||''
   form.hidden=['실행 중','승인 대기','복구 확인 필요'].includes(j?.status)
-  if(!j){form.open=true;return}
+  const tabs=$('projectTabs');tabs.replaceChildren()
+  const diffPane=put(info,'div','','diffPane')
+  function selectTab(key){
+   activeTab=key
+   form.hidden=key!=='setup';if(key==='setup')form.open=true
+   info.hidden=key==='setup';info.classList.toggle('showDiff',key==='diff')
+   for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.key===key))
+  }
+  for(const [key,label,enabled] of [['setup','작업 설정',!form.hidden],['log','진행 기록',!!j],['diff','변경 검토',!!j?.after]]){
+   const b=put(tabs,'button',label,'option');b.dataset.key=key;b.disabled=!enabled;b.onclick=()=>selectTab(key)
+  }
+  selectTab([...tabs.children].some(b=>b.dataset.key===activeTab&&!b.disabled)?activeTab:j?'log':'setup')
+  if(!j)return
+  if(seed&&!tabs.firstChild.disabled&&activeTab==='log'&&!j?.after)selectTab('setup')
   if(seed&&form.hidden)put(info,'p','기존 코드 작업을 먼저 마쳐 주세요. 승인안은 개발 기록에서 다시 열 수 있어요.')
   put(info,'strong',j.status+' · '+j.goal)
   put(info,'p',j.root)
@@ -126,27 +169,31 @@ function openProjectDesk(seed=''){
    }
   }
   if(j.after)for(const name of Object.keys(j.after)){
-   if(/\.html$/i.test(name)&&j.after[name])staticReview(info,j.before,j.after,name)
+   if(/\.html$/i.test(name)&&j.after[name])staticReview(diffPane,j.before,j.after,name)
+  }
+  if(j.status==='승인 대기'&&j.checkpoints?.length>1){
+   const checkpoints=put(diffPane,'details')
+   put(checkpoints,'summary','이전 수정안으로 분기')
+   j.checkpoints.forEach((c,index)=>activityButton(checkpoints,new Date(c.at).toLocaleString()+' · '+(c.summary||'수정안'),async()=>{
+    if(!await inlineCheck('이 수정안에서 분기해 검사와 검토를 다시 실행할까요? 남은 호출 한도를 사용합니다.'))return
+    try{await api({op:'checkpoint',id:j.id,index,consent:true});await refresh()}catch(e){report(e)}
+   }))
   }
   if(j.after)for(const n of j.edit){
    if(j.before[n]===j.after[n])continue
    const diff=reviewLines(j.before[n],j.after[n])
-   const section=put(info,'details'),title=put(section,'summary',n+' · '+(j.before[n]===null?'신규 · ':'')+'+'+diff.added+' / −'+diff.removed)
+   const section=put(diffPane,'details'),title=put(section,'summary',n+' · '+(j.before[n]===null?'신규 · ':'')+'+'+diff.added+' / −'+diff.removed)
    if(diff.coarse)put(section,'small','큰 변경은 첫 줄부터 마지막 변경 줄까지 묶어 표시합니다.')
    section.ontoggle=()=>{
     if(!section.open||section.querySelector('pre'))return
     const block=put(section,'pre')
     for(const line of diff.lines){
-     const part=put(block,'span',line.text+'\n')
-     part.style.background=line.sign==='+'?'#dcf9e9':line.sign==='-'?'#ffe2df':'transparent'
-    }
-    if(feedback){
-     const number=put(section,'input')
-     number.type='number';number.min=1;number.max=diff.size;number.value=diff.first
-     number.setAttribute('aria-label','수정안 줄 번호')
-     put(section,'button','이 줄을 수정 요청에 추가','option').onclick=()=>{
-      if(!number.value||!number.reportValidity())return
-      const tag=n+' '+number.value+'행 · '
+     const part=put(block,feedback?'button':'span','','patchLine')
+     part.dataset.sign=line.sign
+     put(part,'b',(line.sign==='+'?'새 ':'이전 ')+line.row)
+     part.append(document.createTextNode(line.sign+' '+line.text.slice(line.text.indexOf('│ ')+2)))
+     if(feedback)part.onclick=()=>{
+      const tag=n+' '+(line.sign==='-'?'기존 ':'')+line.row+'행 · '
       if(feedback.value.length+tag.length+1>feedback.maxLength)return report(Error('추가 의견의 길이를 줄여 주세요.'))
       feedback.value+=(feedback.value?'\n':'')+tag
       feedback.parentNode.open=true;feedback.focus()
@@ -158,7 +205,7 @@ function openProjectDesk(seed=''){
   if(manual&&j.status==='승인 대기')put(info,'strong','검증 미완료 · 미검사 파일을 직접 확인한 뒤 반영하세요.').style.color='#b44218'
   function action(label,op,q){
    put(info,'button',label,op==='apply'?'primary full':'option').onclick=async()=>{
-    if(!confirm(q))return
+    if(!await inlineCheck(q))return
     try{clearTimeout(timer);await api({op,id:j.id,consent:true,manualConfirmed:['branch','apply'].includes(op)&&manual});await refresh()}catch(e){report(e)}
    }
   }
@@ -176,29 +223,34 @@ function openProjectDesk(seed=''){
    if(j.recheckFailed)put(info,'strong','재검사 실패 · 반영 보류')
    action('수정안 다시 검사 · AI 호출 없음','recheck','변경 충돌을 확인하고 임시 폴더에서 기존 검사와 선택한 테스트를 다시 실행할까요?')
   }
+  if(j.branchInfo&&j.status==='승인 대기')reviewTools(info,j,api,report,refresh)
   if(j.branchInfo)put(info,'pre','로컬 검토 브랜치 · '+j.branchInfo.count+'개 파일\n'+j.branchInfo.branch+'\n'+j.branchInfo.commit)
   else if(j.status==='승인 대기')action(j.swarm?'직원 변경 검토 후 통합 브랜치 생성':'별도 Git 브랜치에 저장','branch',(j.swarm?'직원별 변경과 최종 통합안을 검토했나요? 직원 커밋 이력도 포함됩니다. ':'')+(manual?'미검사 파일을 직접 확인했나요? ':'')+'현재 HEAD에서 로컬 검토 브랜치와 커밋을 만듭니다. 원본 폴더, 스테이징 영역, 원격 저장소는 유지합니다. 진행할까요?')
   if(j.status==='승인 대기')action(manual?'직접 검증 후 반영':'검토 완료 · 원본 반영','apply',manual?'자동 검사가 끝나지 않았습니다. 미검사 파일을 직접 검증했고 원본에 반영할까요?':'변경 내용을 검토했나요? 선택한 원본 파일에 적용합니다.')
   if(j.status==='승인 대기'&&j.members&&j.rounds.length<j.maxRounds&&j.calls+(j.review?2:1)<=j.limit){
-   const edit=put(info,'details','')
+   const edit=put(diffPane,'details','')
    put(edit,'summary','반영 전 추가 수정 요청')
-   const input=put(edit,'textarea','');input.maxLength=1200;input.placeholder='예) 기존 함수 이름을 유지해서 다시 검토해 줘.'
+   const input=put(edit,'textarea','');feedback=input;input.maxLength=1200;input.placeholder='예) 기존 함수 이름을 유지해서 다시 검토해 줘.'
+   const handoff=modelPicker(edit,'이번 수정안 작성 모델','','optional')
    put(edit,'button','총괄에게 보내기','option').onclick=async function(){
-    if(!input.value.trim()||!confirm('기존 파일과 추가 의견을 같은 팀으로 보내 다시 검증할까요? 남은 보완 횟수와 호출 한도를 사용합니다.'))return
+    const target=handoff()
+    if(!input.value.trim()||!await inlineCheck((target?target.provider+' · '+target.model:'기존 팀')+'에 선택 파일 전체와 수정 의견을 보내 다시 검증할까요? 남은 보완 횟수와 호출 한도를 사용합니다.'))return
     this.disabled=true
-    try{await api({op:'revise',id:j.id,comment:input.value,consent:true});await refresh()}catch(e){this.disabled=false;report(e)}
+    try{await api({op:'revise',handoff:target,id:j.id,comment:input.value,consent:true});await refresh()}catch(e){this.disabled=false;report(e)}
    }
   }
   if(j.status==='반영 완료')action('직전 변경 되돌리기','undo','새로 만든 파일은 제거하고 기존 파일을 복구합니다.')
   if(j.status==='복구 확인 필요')action('중단된 변경 복구','recover','변경 전 파일로 복원할까요?')
-  if(form.hidden&&j.status!=='복구 확인 필요')action('작업 취소','cancel','진행 중인 AI 호출은 사용량이 발생할 수 있습니다. 결과를 폐기할까요?')
+  if(tabs.firstChild.disabled&&j.status!=='복구 확인 필요')action('작업 취소','cancel','진행 중인 AI 호출은 사용량이 발생할 수 있습니다. 결과를 폐기할까요?')
  }
  async function refresh(){
+  clearTimeout(timer)
   const {job,staff:people}=await api({op:'status'})
   if(!modal.open||!desk.isConnected)return
   staff=people;lead.replaceChildren()
   for(const a of staff)lead.add(new Option(a.name+(team.find(m=>m.id===a.id)?.role?' · '+team.find(m=>m.id===a.id).role:'')+' — '+a.model,a.id))
   choose();paint(job)
+  clearTimeout(timer)
   if(job?.status==='실행 중')timer=setTimeout(()=>{if(modal.open&&desk.isConnected)refresh().catch(report)},1800)
  }
  const recentKey='project-roots-'+officeId+'-'+state.officeCode
@@ -228,7 +280,7 @@ function openProjectDesk(seed=''){
   const candidates=Array.from($('scope').querySelectorAll('input[type=checkbox]')).filter(b=>!b.parentElement.hidden).slice(0,150)
   const names=candidates.map(b=>b.value)
   if(!names.length)return report(Error('검색 결과가 없습니다.'))
-  if(!confirm('총괄 AI에 요청문과 아래 '+names.length+'개 경로를 전송합니다. 파일 내용은 보내지 않습니다. 기존 선택이 추천 목록으로 바뀝니다.\n'+names.join('\n')))return
+  if(!await inlineCheck('총괄 AI에 요청문과 아래 '+names.length+'개 경로를 전송합니다. 파일 내용은 보내지 않습니다. 기존 선택이 추천 목록으로 바뀝니다.\n'+names.join('\n')))return
   this.disabled=true
   try{
    out.textContent='';$('suggestResult').textContent='총괄이 파일명을 검토하고 있어요.'
@@ -245,11 +297,11 @@ function openProjectDesk(seed=''){
   const ids=[lead.value,...checked('crewPick')]
   if(!lead.value||!names.length||!$('codeGoal').value.trim())return report(Error('수정 요청, 파일, 총괄을 확인하세요.'))
   const limit=Number($('callLimit').value),review=$('peerReview').checked&&ids.length>1,deep=$('extraRound').checked
-  if(!confirm('선택 직원의 AI 서비스에 요청과 아래 파일 전체를 보냅니다. 비밀 정보가 없는지 확인하세요. 보완 최대 '+(deep?2:1)+'회 · AI 호출 최대 '+limit+'회. 새 작업은 직전 되돌리기 기록을 대체합니다.\n'+staff.filter(a=>ids.includes(a.id)).map(a=>a.name+' / '+a.model).join(', ')+'\n'+names.join('\n')))return
+  if(!await inlineCheck('선택 직원의 AI 서비스에 요청과 아래 파일 전체를 보냅니다. 비밀 정보가 없는지 확인하세요. 보완 최대 '+(deep?2:1)+'회 · AI 호출 최대 '+limit+'회. 새 작업은 직전 되돌리기 기록을 대체합니다.\n'+staff.filter(a=>ids.includes(a.id)).map(a=>a.name+' / '+a.model).join(', ')+'\n'+names.join('\n')))return
   this.disabled=true
   try{
    out.textContent=''
-   await api({op:'start',swarm:$('swarmMode').checked,goal:$('codeGoal').value,root,names,fresh,ids,review,strict:$('strictModel').checked,limit,deep,consent:true,previous,test:$('doTest').checked,fallback:$('allowAlternate').checked})
+   await api({op:'start',mode:mode.value,swarm:$('swarmMode').checked,goal:$('codeGoal').value,root,names,fresh,ids,review,strict:$('strictModel').checked,limit,deep,consent:true,previous,test:$('doTest').checked,fallback:$('allowAlternate').checked})
    await refresh()
   }catch(e){report(e)}finally{this.disabled=false}
  }
@@ -273,9 +325,9 @@ function reviewLines(before,after){
  while(i<m||j<n){
   if(!coarse&&i<m&&j<n&&a[i]===b[j]){i++;j++;continue}
   if(i<m&&(coarse||j===n||matrix[pos(i+1,j)]>=matrix[pos(i,j+1)])){
-   removed++;lines.push({sign:'-',text:'− '+(i+1)+' │ '+a[i++]})
+   removed++;lines.push({row:i+1,sign:'-',text:'− '+(i+1)+' │ '+a[i++]})
   }else{
-   added++;lines.push({sign:'+',text:'+ '+(j+1)+' │ '+b[j++]})
+   added++;lines.push({row:j+1,sign:'+',text:'+ '+(j+1)+' │ '+b[j++]})
   }
  }
  return {added,removed,lines,first,size:b.length,coarse}

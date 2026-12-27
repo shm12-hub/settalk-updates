@@ -24,8 +24,8 @@
 #cardDetail textarea,#createCard textarea{display:block;width:100%;border:1px solid #dad9e8;border-radius:10px;padding:11px;margin:8px 0;font:inherit}
 #createCard .urgent input{display:inline-block;width:auto}
 #cardDetail select,#moves select,#createCard select{width:100%;padding:9px;border:1px solid #dad9e8;border-radius:10px;background:white;color:inherit;font:inherit}
-@media(max-width:1120px){#levels button{font-size:11px;padding:7px 6px;gap:3px}.toolbar #count{display:none}}
-@media(max-width:640px){#levels{padding-bottom:2px}#levels button{font-size:11px}#levels em{display:none}#floorActions{padding:6px;font-size:11px}.toolbar{padding:8px 0}.toolbar h1{max-width:26vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lane{min-width:176px}}
+@media(max-width:1100px){#levels button{font-size:11px;padding:7px 6px;gap:3px}.toolbar #count{display:none}}
+@media(max-width:600px){#levels{padding-bottom:2px}#levels button{font-size:11px}#levels em{display:none}#floorActions{padding:6px;font-size:11px}.toolbar{padding:8px 0}.toolbar h1{max-width:26vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lane{min-width:176px}}
 
 #modal:has(#staffForm){width:min(630px,94vw)}
 #staffForm select,#inviteFloor,#jobLead{width:100%;border:1px solid #dfdeeb;padding:10px;border-radius:10px;background:white;color:inherit;font:inherit}
@@ -33,7 +33,7 @@
 #staffForm .staffRow>*{margin:0;min-width:0;font-size:14px}
 .staffRow strong{gap:6px;overflow-wrap:anywhere;white-space:normal}
 .staffRow img{width:32px;height:32px}
-@media(max-width:540px){.staffRow{grid-template-columns:1fr 1fr}.staffRow input{grid-column:1/-1}}
+@media(max-width:600px){.staffRow{grid-template-columns:1fr 1fr}.staffRow input{grid-column:1/-1}}
 
 #once{padding:12px 0;font-size:14px}#once summary{cursor:pointer;color:#5844b7}#onceRoles label[hidden],#jobLeadBox[hidden]{display:none!important} #staffForm .staffRow input{width:100%}
 
@@ -44,12 +44,12 @@
 #levels button{padding:6px 10px}
 #seats.compact .seat small{display:none}
 #seats.compact .seat span{font-size:10px;padding:3px 6px}
-@media(max-width:540px){#zones .zoneLabel{padding:2px 5px;font-size:9px}#seats.compact .seat span{font-size:9px;padding:2px 4px}#levels button{font-size:10px;padding:4px 8px}}
+@media(max-width:600px){#zones .zoneLabel{padding:2px 5px;font-size:9px}#seats.compact .seat span{font-size:9px;padding:2px 4px}#levels button{font-size:10px;padding:4px 8px}}
 
 #zones .zoneLabel{box-shadow:0 2px 5px #1e122939;letter-spacing:.02em}
 #seats.compact .seat span{max-width:74px;overflow:hidden;text-overflow:ellipsis}
 #seats.compact .seat.talk span{overflow:visible}
-@media(min-width:1210px){.toolbar{gap:8px}.toolbar #levels{padding:0;flex-shrink:0}.toolbar #levels button,.toolbar #floorActions{height:38px;font-size:13px}.toolbar h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.toolbar #count{display:none}}
+@media(min-width:1101px){.toolbar{gap:8px}.toolbar #levels{padding:0;flex-shrink:0}.toolbar #levels button,.toolbar #floorActions{height:38px;font-size:13px}.toolbar h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.toolbar #count{display:none}}
 
 /* The board switches to a stage list when its own panel is narrow. */
 #board{container-type:inline-size}
@@ -59,7 +59,7 @@
 #columns.approval .lane{width:100%;box-sizing:border-box}
 #newWorkEntry{display:grid;gap:8px}
 #newWorkEntry small{color:#455b73;margin-bottom:8px}
-@container (max-width: 950px){
+@container (max-width: 1100px){
  #columns.list{display:block;overflow:visible}
  #columns.list .boardStages{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
  #columns .boardStages button{min-height:40px;padding:6px 10px}

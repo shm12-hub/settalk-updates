@@ -1,5 +1,6 @@
 const isDesktopPC=location.hostname==='127.0.0.1'
 const isManagedDevice=!isDesktopPC&&new URLSearchParams(location.search).get('manage')==='1'
+if(isManagedDevice)document.querySelector('link[rel=manifest]')?.setAttribute('href','/managed.webmanifest')
 const canManage=isDesktopPC||isManagedDevice
 const devMode=canManage&&new URLSearchParams(location.search).get('space')==='development'
 const officeId=devMode?new URLSearchParams(location.search).get('office')||'':''
@@ -15,10 +16,10 @@ function officePicker(){
   pick.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0'
 
   pick.value=officeId||(devMode?'development':'main')
-  pick.onchange=()=>{
+  pick.onchange=async ()=>{
    const target=pick.value
    pick.value=officeId||(devMode?'development':'main')
-   if(($('msg')?.value?.trim()||['deskText','deskMust','deskCriteria'].some(id=>$(id)?.value?.trim())||modal.open)&&!confirm('입력 중인 내용은 저장되지 않아요. 사무실을 전환할까요?'))return
+   if(($('msg')?.value?.trim()||['deskText','deskMust','deskCriteria'].some(id=>$(id)?.value?.trim())||modal.open)&&!await inlineCheck('입력 중인 내용은 저장되지 않아요. 사무실을 전환할까요?'))return
    if(target==='add')return location.replace('/choose.html#add')
    const url=new URL('/office.html'+(target==='main'?'':'?space=development'+(target==='development'?'':'&office='+target)),location.origin)
    if(isManagedDevice)url.searchParams.set('manage','1')
@@ -126,15 +127,31 @@ function personalPanel(panel){
   put(help,'p','Tailscale에서 HTTPS와 MagicDNS를 켜 주세요. 셋톡은 개인망의 18443 포트를 사용해요. 공개 공유는 필요 없어요.')
   const docs=put(help,'a','Tailscale Serve 설정 안내')
   docs.href='https://tailscale.com/kb/1312/serve';docs.target='_blank';docs.rel='noopener'
-  put(box,'p','QR을 만들면 개인망에서 셋톡 접속을 허용합니다. 스캔한 기기는 30일 동안 대표 권한으로 접속해요.')
-  const label=put(box,'label',''),manage=put(label,'input','')
-  manage.type='checkbox';label.append(' iPad 관리 허용 · 전체 사무실, 보고서, 업무지침, 자동화 실행 권한 포함')
-  manage.onchange=()=>result.replaceChildren()
+  put(box,'p','연결은 30일간 유지됩니다. 카드 변경과 관리 작업은 인증 후 15분 동안만 가능합니다.')
+  const title=put(box,'input');title.placeholder='기기 이름 · 예) 내 iPad';title.maxLength=30
+  const manage=put(box,'select');manage.setAttribute('aria-label','기기 권한')
+  for(const [v,label] of [['view','조회만'],['work','업무 · 기본 사무실'],['manage','관리 · 전체 사무실과 자동화']])manage.add(new Option(label,v))
+  manage.onchange=title.oninput=()=>result.replaceChildren()
+  const devices=put(box,'div')
+  async function audit(){
+   const data=await localAction('devices',{audit:true})
+   devices.replaceChildren()
+   put(devices,'p','Tailscale '+data.status.version+' · '+data.status.message)
+   for(const d of data.devices){
+    const row=put(devices,'article')
+    put(row,'b',(d.label||'기존 기기')+' · '+({view:'조회',work:'업무',manage:'관리',legacy:'기존 권한'}[d.role]))
+    put(row,'small','최근 접속 · '+(d.last?new Date(d.last).toLocaleString():'기록 없음'))
+    activityButton(row,'이 기기 해제',async()=>{
+     if(await inlineCheck((d.label||'이 기기')+' 연결을 해제할까요?'))try{await localAction('revoke',{id:d.id});await audit()}catch(e){err(e)}
+    })
+   }
+  }
+  activityButton(box,'연결 상태 새로고침',()=>audit().catch(err));audit().catch(err)
   const btn=put(box,'button','연결 QR 만들기','primary full'),result=put(box,'div','')
   btn.onclick=async()=>{
    btn.disabled=manage.disabled=true;result.textContent='연결 확인 중…'
    try{
-    const {rows,link}=await localAction('pair',{manage:manage.checked})
+    const {rows,link}=await localAction('pair',{role:manage.value,label:title.value})
     result.replaceChildren()
     const c=put(result,'canvas',''),n=rows.length
     c.width=c.height=(n+8)*6;c.style.cssText='width:min(100%,290px);display:block;margin:auto'
@@ -144,7 +161,7 @@ function personalPanel(panel){
     put(result,'button','링크 복사','option').onclick=async()=>{try{await navigator.clipboard.writeText(link)}catch{err(Error('QR을 스캔하세요.'))}}
    }catch(e){result.textContent=e.message}finally{btn.disabled=manage.disabled=false}
   }
-  put(box,'button','연결된 기기 모두 해제','option').onclick=async()=>{try{await localAction('revoke');result.textContent='해제했어요.'}catch(e){err(e)}}
+  put(box,'button','연결된 기기 모두 해제','option').onclick=async()=>{try{if(!await inlineCheck('모든 기기의 접속을 해제할까요?'))return;await localAction('revoke');await audit();result.textContent='해제했어요.'}catch(e){err(e)}}
  }
  const health=put(panel,'details','')
  put(health,'summary','실행 상태 · 진단 기록')
@@ -168,7 +185,7 @@ function personalPanel(panel){
  updatePanel(top)
 }
 async function quitSetTalk(){
- if(!confirm('창만 닫으면 셋톡이 백그라운드에서 계속 실행됩니다. 모든 사무실의 직원과 자동 업무를 중단하고 완전히 종료할까요?'))return
+ if(!await inlineCheck('창만 닫으면 셋톡이 백그라운드에서 계속 실행됩니다. 모든 사무실의 직원과 자동 업무를 중단하고 완전히 종료할까요?'))return
  try{
   if((await localAction('quit')).busy)throw Error('열려 있는 직원 브라우저를 먼저 종료하세요.')
   document.body.textContent='셋톡을 종료하고 있어요. 이 창을 닫아 주세요.'
@@ -206,21 +223,21 @@ function mobilePanel(panel){
  const signup=put(form,'button','처음이라면 계정 만들기','option');signup.type='button'
  const deploy=put(cloud,'button','모바일 주소 만들기','primary full');deploy.hidden=true
  const mobile=put(cloud,'button','모바일 업무 지시 · 결재 켜기','option');mobile.hidden=true
- mobile.onclick=()=>{
+ mobile.onclick=async ()=>{
   const on=mobile.dataset.on==='1'
-  if(confirm(on?'모바일 추가 사무실 대화와 결재를 끌까요? 전체 보고 조회는 유지됩니다.':'현재와 앞으로 추가되는 모든 사무실의 직원, 최근 대화, 전체 보고서를 본인 Supabase에 동기화합니다. 로그인한 기기에서 AI 업무 지시와 프로젝트 결재를 허용할까요? AI 사용량이 차감될 수 있어요.'))act(on?'mobile-off':'mobile-on')
+  if(await inlineCheck(on?'모바일 추가 사무실 대화와 결재를 끌까요? 전체 보고 조회는 유지됩니다.':'현재와 앞으로 추가되는 모든 사무실의 직원, 최근 대화, 전체 보고서를 본인 Supabase에 동기화합니다. 로그인한 기기에서 AI 업무 지시와 프로젝트 결재를 허용할까요? AI 사용량이 차감될 수 있어요.'))act(on?'mobile-off':'mobile-on')
  }
  const reports=put(cloud,'button','전체 업무 보고 동기화 켜기','option');reports.hidden=true
- reports.onclick=()=>{
+ reports.onclick=async ()=>{
   const on=reports.dataset.on==='1'
-  if(confirm(on?'다음 정상 동기화 때 모바일 업무 지시·결재를 끄고 모바일 보고함에서 보고서를 지울까요? PC 기록은 유지됩니다.':'모든 사무실의 업무 보고 본문, 검토 기록과 팀 답변을 현재 연결된 본인 Supabase 계정에 저장할까요? 새 사무실도 포함돼요.'))act(on?'reports-off':'reports-on')
+  if(await inlineCheck(on?'다음 정상 동기화 때 모바일 업무 지시·결재를 끄고 모바일 보고함에서 보고서를 지울까요? PC 기록은 유지됩니다.':'모든 사무실의 업무 보고 본문, 검토 기록과 팀 답변을 현재 연결된 본인 Supabase 계정에 저장할까요? 새 사무실도 포함돼요.'))act(on?'reports-off':'reports-on')
  }
  const extra=put(cloud,'details','');extra.hidden=true
  put(extra,'summary','선택 사항 · 인스타 이미지 공유')
  put(extra,'p','Cloudflare R2를 활성화한 계정에서만 사용하세요. 업로드된 카드 이미지가 비공개 버킷에 복사됩니다. 사용량에 따라 비용이 발생할 수 있어요.')
  const media=put(extra,'button','R2 연결 및 배포','option')
  async function publish(images){
-  if(!confirm('Cloudflare에 로그인하여 모바일 웹 화면을 배포합니다. 로그인 화면은 공개되고 사무실 기록은 본인만 볼 수 있어요.'+(images?' 개인 R2 버킷에 카드 이미지도 저장합니다.':'')))return
+  if(!await inlineCheck('Cloudflare에 로그인하여 모바일 웹 화면을 배포합니다. 로그인 화면은 공개되고 사무실 기록은 본인만 볼 수 있어요.'+(images?' 개인 R2 버킷에 카드 이미지도 저장합니다.':'')))return
   deploy.disabled=media.disabled=true
   status.textContent='Cloudflare 로그인 후 실행 창의 안내를 확인하세요.'
   try{await localAction('publish',{media:images});await act('status')}
@@ -229,7 +246,7 @@ function mobilePanel(panel){
  }
  deploy.onclick=()=>publish(false);media.onclick=()=>publish(true)
  const resume=put(cloud,'button','이 PC에서 동기화 재개','option');resume.hidden=true
- resume.onclick=()=>{if(confirm('다른 PC에서 셋톡을 종료했나요? 이 PC의 기록으로 모바일 표시 내용을 갱신합니다.'))act('resume')}
+ resume.onclick=async ()=>{if(await inlineCheck('다른 PC에서 셋톡을 종료했나요? 이 PC의 기록으로 모바일 표시 내용을 갱신합니다.'))act('resume')}
  const off=put(cloud,'button','이 노트북 연결 해제','option');off.hidden=true
  async function act(op){
   mobile.disabled=reports.disabled=submit.disabled=signup.disabled=true
@@ -254,4 +271,69 @@ function mobilePanel(panel){
  off.onclick=()=>act('off')
  act('status')
  return cloud
+}
+
+// Companion notices carry no task titles, employee data or model output.
+let lastNotices
+async function companionNotices(feed){
+ const status=new Map([...(feed.desk?.jobs||[]).map(j=>[j.id,['확정','실행 완료','Instagram 게시 완료'].includes(j.closed)?'완료':j.closed||j.status])])
+ if(feed.notice)status.set(feed.notice.id,feed.notice.status)
+ const prior=lastNotices;lastNotices=status
+ if(!prior||!isManagedDevice||localStorage.getItem('officeNotices')!=='on'||!('Notification'in window)||Notification.permission!=='granted')return
+ for(const [id,value] of status){
+  if(prior.get(id)===value||!['명령 승인 대기','결과 확인','승인 대기','완료','확정','반영 완료'].includes(value))continue
+  const body=value==='명령 승인 대기'?'PC에서 검사 명령을 확인하세요.':['결과 확인','승인 대기'].includes(value)?'결재를 기다리는 업무가 있습니다.':'업무가 완료되었습니다.'
+  if(navigator.serviceWorker?.controller){
+   const registration=await navigator.serviceWorker.ready
+   await registration.showNotification('셋톡',{body,tag:'settalk-'+value})
+  }else new Notification('셋톡',{body})
+ }
+}
+let noticeBusy=false
+async function pushSetting(op,address){
+ const r=await fetch('/local/push',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({op,address}),signal:AbortSignal.timeout(8000)})
+ if(!r.ok)throw Error('연결을 다시 확인하세요.')
+ return r.json()
+}
+async function stopNotices(){
+ localStorage.setItem('officeNotices','stopping')
+ const results=await Promise.allSettled([
+  pushSetting('disable'),
+  (async()=>{if(window.caches)await caches.delete('settalk-push')})(),
+  (async()=>{
+   const reg=await navigator.serviceWorker?.getRegistration('/')
+   const sub=await reg?.pushManager?.getSubscription()
+   if(sub&&!await sub.unsubscribe())throw Error()
+  })()
+ ])
+ if(results.some(r=>r.status==='rejected'))return false
+ localStorage.removeItem('officeNotices')
+ return true
+}
+async function toggleCompanion(){
+ if(!isManagedDevice||noticeBusy)return
+ noticeBusy=true
+ try{
+  if(localStorage.getItem('officeNotices')){
+   return officeNotice(await stopNotices()?'기기 알림을 껐습니다.':'해지를 마치려면 연결 후 알림 끄기를 다시 누르세요.')
+  }
+  if(!navigator.serviceWorker||!window.PushManager||!window.Notification||!window.caches)
+   return officeNotice('알림을 지원하는 브라우저를 사용하세요. iPhone·iPad에서는 홈 화면에 추가한 셋톡을 열어 주세요.')
+  if(!await inlineCheck('이 기기에서 모든 사무실의 승인 대기와 완료 알림을 받을까요? PC가 켜져 있을 때 브라우저 푸시 서비스를 이용합니다. 잠금 화면에는 셋톡 확인 안내만 표시됩니다.','알림 허용'))return
+  if(await Notification.requestPermission()!=='granted')return officeNotice('알림 권한이 필요합니다.')
+  const {key}=await pushSetting('key')
+  await navigator.serviceWorker.register('/notice-worker.js')
+  const reg=await navigator.serviceWorker.ready
+  const bytes=atob(key.replace(/-/g,'+').replace(/_/g,'/')+'=')
+  const applicationServerKey=Uint8Array.from(bytes,c=>c.charCodeAt(0))
+  const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey})
+  try{
+   await pushSetting('enable',sub.endpoint)
+   await (await caches.open('settalk-push')).put('/enabled',new Response('1'))
+   localStorage.setItem('officeNotices','push')
+  }catch(e){await stopNotices();throw e}
+  officeNotice('이 기기의 알림을 켰습니다.')
+ }catch{officeNotice('관리 기기로 다시 연결한 뒤 알림 권한과 개인망을 확인하세요.')}
+ finally{noticeBusy=false}
 }

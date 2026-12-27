@@ -95,6 +95,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.fill('#msg','첫 번째 초안')
         page.once('dialog',lambda dialog: dialog.accept())
         page.locator('#compose input[type=file]').set_input_files(dict(name='sample.txt',mimeType='text/plain',buffer=b'test'))
+        page.locator('#inlineCheck .primary').click()
         page.wait_for_selector('#compose .docTray:visible')
         jump('둘직원')
         assert not page.input_value('#msg') and not page.locator('#compose .docTray').is_visible()

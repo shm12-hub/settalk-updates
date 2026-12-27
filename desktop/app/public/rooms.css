@@ -47,4 +47,4 @@ html[data-motion=off] .workspace *,html[data-motion=off] #modal::backdrop{animat
 #modal #presets .aiGrid .serviceRow{padding:0}
 #modal #presets .aiGrid button{gap:9px}
 #modal #presets .aiGrid button span{white-space:normal}
-@media(max-width:420px){#modal #presets .aiGrid .aiMark{width:28px;height:28px}#modal #presets .aiGrid button{font-size:13px;padding:7px;gap:5px}#modal #presets .aiGrid button small{font-size:11px}}
+@media(max-width:600px){#modal #presets .aiGrid .aiMark{width:28px;height:28px}#modal #presets .aiGrid button{font-size:13px;padding:7px;gap:5px}#modal #presets .aiGrid button small{font-size:11px}}

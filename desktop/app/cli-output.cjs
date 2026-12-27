@@ -11,7 +11,7 @@ function collect(child,login,reason,event){
     const type=value.type||value.event
     const stage=['error','turn.failed'].includes(type)?'오류':type==='tool_call'||['command_execution','mcp_tool_call'].includes(value.item?.type)?'도구 작업':
      type==='delta'||value.item?.type==='agent_message'?'답변 작성':type==='result'||type==='turn.completed'?'응답 완료':'처리 중'
-    event(stage)
+    event(stage,value)
    }catch{}
   }
  }

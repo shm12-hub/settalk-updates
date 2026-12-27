@@ -77,6 +77,6 @@ html:has(.workspace,.liteHub,.inboxPage){
 #firstRun,#personal,#migrated{display:grid;gap:10px;padding:6px 0}
 #firstRun p,#personal p,#migrated p{white-space:pre-line;overflow-wrap:anywhere;color:#415473;line-height:1.7;margin:2px 0 10px}
 #firstRun button,#migrated button,#personal button{margin:0;text-align:center;min-height:46px;border-radius:15px}
-#firstRun [hidden]{display:none!important}
+
 #firstRun .option,#migrated .option{background:transparent;color:#40597b}
 #applyVersion{background:#157857;color:white}

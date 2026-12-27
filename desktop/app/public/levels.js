@@ -102,7 +102,7 @@ function levelsView(){
  visibleTeam=state.off?[chief]:[...team.filter(a=>a.kind==='guest'||a.kind==='demo'),...apiSeats,...instantSeats(),chief].filter(a=>a===chief||workAreas.includes(a.level===3?4:a.level===7?2:a.level))
  const bar=$('levels')
  if(!bar.childElementCount){
-  $('floorActions').before(bar)
+  $('add').before(bar)
   put(bar,'button','협업실','projectLink').onclick=()=>window.openHuddle()
   if(devMode&&isDesktopPC)put(bar,'button','프로젝트 코드','codeLink').onclick=()=>openProjectDesk()
  }
@@ -122,7 +122,7 @@ function levelsView(){
  }
  const n=state.cards.filter(c=>c.stage==='approve').length
  $('openBoard').dataset.total=n||''
- $('openBoard').title=n?'결재 대기 '+n+'건':'업무 보드'
+ $('openBoard').title=n?'결재 대기 '+n+'건':'업무'
  if(modal.open&&$('columns')&&$('columns').dataset.rev!==String(state.rev))showColumns()
 }
 function moveFloor(){staffHub()}
@@ -174,7 +174,7 @@ function showColumns(){
   for(const n of state.notes.filter(n=>(!projectFilter||n.project===projectFilter)&&(!related||related.has(n.project)))){
    const row=put(root,'div','','memo')
    put(row,'b',n.project);put(row,'p',n.text)
-   put(row,'button','삭제').onclick=async()=>{if(confirm('공유 문서를 삭제할까요?'))try{await boardPost({action:'forget',id:n.id})}catch(e){err(e)}}
+   put(row,'button','삭제').onclick=async()=>{if(await inlineCheck('공유 문서를 삭제할까요?'))try{await boardPost({action:'forget',id:n.id})}catch(e){err(e)}}
   }
   return
  }
@@ -283,7 +283,7 @@ function detail(id,back=boardHome){
  }
  const send=async(action,data={})=>{
   if(root.inert)return
-  if(action==='approve'&&!confirm('이 결과를 승인해 업무를 완료할까요?'))return
+  if(action==='approve'&&!await inlineCheck('이 결과를 승인해 업무를 완료할까요?'))return
   root.inert=true
   try{await boardPost({id,version:c.version,action,...data});back()}catch(e){err(e)}finally{root.inert=false}
  }
@@ -300,7 +300,7 @@ function detail(id,back=boardHome){
   }catch(e){err(e)}finally{root.inert=false}
  }
  const choice=(title,op,message)=>{
-  put(root,'button',title,'option').onclick=()=>{if(!message||confirm(message))run(op)}
+  put(root,'button',title,'option').onclick=async ()=>{if(!message||await inlineCheck(message))run(op)}
  }
  if(r){
   put(root,'p',r.phase+' · AI 배정 '+r.used+'/'+r.cap+'회 · '+(r.review?'검토 '+personName(r.reviewer):'검토 생략'))
@@ -314,17 +314,23 @@ function detail(id,back=boardHome){
     const sel=put(field,'select','')
     sel.add(new Option('다른 직원 선택',''))
     for(const a of team.filter(a=>a.kind==='guest'&&![c.assignee,c.author,c.reviewer].includes(a.id)&&(!review||['agy','codex'].includes(a.provider))))sel.add(new Option(a.name+' · '+a.role,a.id))
-    put(root,'button','선택한 직원에게 재배정','option').onclick=()=>{
+    put(root,'button','선택한 직원에게 재배정','option').onclick=async ()=>{
      if(!sel.value)return sel.focus()
-     if(confirm(sel.selectedOptions[0].text+'에게 현재 단계만 맡길까요? 이전 결과를 유지하며 AI 호출이 발생할 수 있습니다.'))run('assign',sel.value)
+     if(await inlineCheck(sel.selectedOptions[0].text+'에게 현재 단계만 맡길까요? 이전 결과를 유지하며 AI 호출이 발생할 수 있습니다.'))run('assign',sel.value)
     }
    }
    if(r.retry)choice(r.phase+' 단계만 재시도','retry','기존 결과를 유지하고 실패한 단계만 다시 호출할까요? 필요하면 한도가 2회 늘어납니다.')
    if(r.paused)choice('일시 정지 해제','pause','남은 단계를 다시 진행할까요?')
    if(c.stage==='approve'&&!r.paused)choice('최종 승인','accept','결과를 승인하고 이 업무를 마칠까요? 외부로 전송하지 않습니다.')
    if(c.result&&(c.stage==='approve'||r.reason)&&!r.paused)put(root,'button','수정 요청','option').onclick=()=>{
-    const text=prompt('수정할 내용 (700자 이내) · 확인하면 작성자에게 다시 배정합니다.')?.trim()
-    if(text)run('revise',text)
+    if(root.querySelector('.revision'))return root.querySelector('.revision textarea').focus()
+    const form=put(root,'div','','revision'),field=put(form,'textarea')
+    field.maxLength=700;field.placeholder='수정할 내용 (700자 이내)';field.focus()
+    put(form,'button','취소','option').onclick=()=>form.remove()
+    put(form,'button','작성자에게 다시 배정','primary').onclick=()=>{
+     const text=field.value.trim();if(!text)return field.focus()
+     form.remove();run('revise',text)
+    }
    }
    choice('업무 취소','cancel','남은 단계를 취소할까요? 이미 전달된 요청은 끝날 수 있습니다. 자동으로 재개하지 않습니다.')
   }
@@ -341,7 +347,7 @@ function detail(id,back=boardHome){
     }catch(e){delete log.dataset.loaded;err(e)}
    }
   }
-  if(c.stage==='done'&&canManage)put(root,'button','보드에서 정리','option').onclick=()=>{if(confirm('카드를 보드와 받은함에서 제거할까요?'))send('delete')}
+  if(c.stage==='done'&&canManage)put(root,'button','보드에서 정리','option').onclick=async ()=>{if(await inlineCheck('카드를 보드와 받은함에서 제거할까요?'))send('delete')}
   put(root,'button','목록으로','full').onclick=back
   return
  }
@@ -360,7 +366,7 @@ function detail(id,back=boardHome){
     const author=available.find(a=>a.id!==c.reviewer)
     const reviewer=available.find(a=>a.id!==author?.id&&(!c.reviewer||a.id===c.reviewer))
     if(!author||c.reviewer&&!reviewer){hint.textContent='연결된 직원이 부족해요. 설정에서 AI 연결 상태를 확인하세요.';return}
-    if(confirm([state.title+' · '+c.project,'작성 '+author.name,reviewer?'검토 '+reviewer.name:'별도 검토 없이 대표에게 보고','AI를 최대 8회 호출합니다. 시작할까요?'].join('\n'))){
+    if(await inlineCheck([state.title+' · '+c.project,'작성 '+author.name,reviewer?'검토 '+reviewer.name:'별도 검토 없이 대표에게 보고','AI를 최대 8회 호출합니다. 시작할까요?'].join('\n'))){
      await run('card-run',null,{autoAssign:author.id,autoReview:reviewer?.id||''})
     }
    }catch(e){err(e)}finally{start.disabled=false}

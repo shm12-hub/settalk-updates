@@ -63,6 +63,11 @@ async function addresses(host){
  }
  return (await Promise.all([query('resolve4'),query('resolve6')])).flat()
 }
+function networkURL(raw){
+ const u=new URL(raw)
+ u.search='';u.hash=''
+ return webURL(u.href)
+}
 export async function publicTarget(raw,lookup=addresses){
  const {hostname}=new URL(webURL(raw))
  const ips=await lookup(hostname)
@@ -148,17 +153,19 @@ async function launch(dir,options,exit){
     const {requestId,request}=msg.params
     const reply=async()=>{
      try{
-      await publicTarget(request.url,options.lookup)
+      const {resourceType,redirectedRequestId}=msg.params
+      const url=resourceType==='Document'&&!redirectedRequestId?request.url:networkURL(request.url)
+      await publicTarget(url,options.lookup)
       if(options.fixture)return await options.fixture(call,msg.params)
       await call('Fetch.continueRequest',{requestId})
-     }catch{await call('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'})}
+     }catch(e){if(e.expired)return;await call('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'})}
     }
-    reply().catch(()=>close().catch(()=>{}))
+    reply().catch(e=>{if(!e.expired)close().catch(()=>{})})
     return
    }
    if(!p)return
    pending.delete(msg.id)
-   if(msg.error)p.reject(Error('탭이 바뀌었어요. 다시 확인하세요.'))
+   if(msg.error)p.reject(Object.assign(Error('탭이 바뀌었어요. 다시 확인하세요.'),{expired:/Invalid InterceptionId|No resource with given identifier|Invalid requestId/i.test(msg.error.message)}))
    else p.resolve(msg.result)
   }
   const target=(await call('Target.getTargets')).targetInfos.find(t=>t.type==='page'&&t.url==='about:blank')
@@ -174,7 +181,7 @@ async function launch(dir,options,exit){
   }
   async function inspect(action,expected){
    const {frameTree:{frame}}=await call('Page.getFrameTree')
-   webURL(frame.url)
+   networkURL(frame.url)
    const {executionContextId}=await call('Page.createIsolatedWorld',{frameId:frame.id,worldName:'SetTalkControls'})
    const {result,exceptionDetails}=await call('Runtime.evaluate',{contextId:executionContextId,expression:'('+controls.toString()+')('+JSON.stringify(action||null)+','+JSON.stringify(expected||null)+')',returnByValue:true})
    check(!exceptionDetails&&result.value,'화면이 바뀌었거나 이미 내용이 있어요. 새로 읽어 주세요.')
@@ -283,7 +290,7 @@ export function staffBrowsers(options={}){
    }
    check(!s.stopped)
    s.rev=randomUUID();s.snapshot=snapshot
-   return {open:true,rev:s.rev,origin:new URL(webURL(snapshot.url)).origin,title:snapshot.title,log:s.log,items:snapshot.options.map(({index,title,kind})=>({index,title,kind}))}
+   return {open:true,rev:s.rev,origin:new URL(networkURL(snapshot.url)).origin,title:snapshot.title,log:s.log,items:snapshot.options.map(({index,title,kind})=>({index,title,kind}))}
   }catch(e){if(!s.browser)sessions.delete(key);throw e}
   finally{s.busy=false}
  }

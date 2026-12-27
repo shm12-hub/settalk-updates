@@ -107,7 +107,7 @@ const secretaryUI=(()=>{
    el(box,'small','배정이 어려우면 다른 직원이 맡아요. 지침은 선택한 업무의 AI에 전달되니 비밀 정보는 빼 주세요.')
    const row=el(box,'div','','deskRow')
    button(row,'목록',listSkills)
-   if(s.id)button(row,'삭제',()=>{if(confirm('스킬을 삭제할까요? 기존 업무는 유지돼요.'))change({op:'skill-delete',skillId:s.id})})
+   if(s.id)button(row,'삭제',async ()=>{if(await inlineCheck('스킬을 삭제할까요? 기존 업무는 유지돼요.'))change({op:'skill-delete',skillId:s.id})})
    button(row,'저장',()=>change({op:'skill-save',skillId:s.id,name:name.value,method:method.value,criteria:criteria.value,preferred:who.value}),'primary')
   }
   listSkills()
@@ -129,7 +129,7 @@ const secretaryUI=(()=>{
    const row=el(item,'div','','deskRow')
    button(row,'지금 실행',()=>action('routine-run',r))
    button(row,r.enabled?'일시 정지':'재개',()=>action('routine-toggle',r,{enabled:!r.enabled}))
-   button(row,'삭제',()=>{if(confirm('예약만 삭제할까요? 접수한 업무는 유지돼요.'))action('routine-delete',r)})
+   button(row,'삭제',async ()=>{if(await inlineCheck('예약만 삭제할까요? 접수한 업무는 유지돼요.'))action('routine-delete',r)})
   }
   const part=el(box,'details');part.open=!data.routines?.length
   el(part,'summary','＋ 반복 업무 추가')
@@ -169,10 +169,10 @@ const secretaryUI=(()=>{
   const status=el(box,'small');status.setAttribute('role','status')
   let dirty=false
   const changed=()=>{dirty=true;status.textContent='저장 전 변경 사항이 있어요.'}
-  const leave=()=>!dirty||confirm('저장하지 않은 변경을 버릴까요?')
-  select.onchange=()=>{if(leave())policy(select.value);else select.value=person}
-  $('close').onclick=()=>{if(leave())modal.close()}
-  modal.oncancel=e=>{if(!leave())e.preventDefault()}
+  const leave=async ()=>!dirty||await inlineCheck('저장하지 않은 변경을 버릴까요?')
+  select.onchange=async()=>{if(await leave())policy(select.value);else select.value=person}
+  $('close').onclick=async()=>{if(await leave())modal.close()}
+  modal.oncancel=async e=>{e.preventDefault();if(await leave())modal.close()}
   let harness,checklist,guide
   if(scope){
    const saved=scope==='office'?state.officeGuide:state.roomGuides?.[level]
@@ -187,8 +187,8 @@ const secretaryUI=(()=>{
    harness.placeholder='예) 사실과 추정을 구분하고, 확인하지 못한 정보는 미확인으로 표시한다.'
    checklist=field('공통 합격 기준',data.checklist,4,3000)
    checklist.placeholder='예) 근거 누락이나 모순이 있으면 반려하고 수정할 부분을 명시한다.'
-  button(box,'기본 지침과 기준 채우기',()=>{
-   if((harness.value||checklist.value)&&!confirm('편집 중인 지침과 기준을 기본 예시로 바꿀까요?'))return
+  button(box,'기본 지침과 기준 채우기',async ()=>{
+   if((harness.value||checklist.value)&&!await inlineCheck('편집 중인 지침과 기준을 기본 예시로 바꿀까요?'))return
    harness.value='목표와 요구사항을 분석하고 작업 순서를 정한다. 자료의 근거와 불확실성을 구분한다. 개인정보와 인증정보를 제외한다. 성능, 비용과 예외 상황을 확인하고 제출 전 스스로 수정한다. 수행하지 않은 검증을 했다고 보고하지 않는다.'
    checklist.value='목표와 필수 항목 충족, 근거와 수치 일치, 중복·모순·비밀정보 없음, 읽기 쉬운 표현. 개발은 오류 처리와 검증 결과, 게시물은 출처와 공개 적합성을 확인한다. 차단 결함이 하나라도 있으면 반려한다.'
    changed()
@@ -315,7 +315,7 @@ const secretaryUI=(()=>{
    try{
     const {repeatId,at}=await localAction('secretary',{op:'repeat-check',...request})
     if(!box.isConnected||!modal.open)return
-    if(repeatId&&!confirm(new Date(at).toLocaleString('ko-KR')+'에 같은 담당자가 이미 완료한 업무입니다. AI 사용량이 다시 차감될 수 있어요. 재실행할까요?'))return
+    if(repeatId&&!await inlineCheck(new Date(at).toLocaleString('ko-KR')+'에 같은 담당자가 이미 완료한 업무입니다. AI 사용량이 다시 차감될 수 있어요. 재실행할까요?'))return
     await run({op:'coordinate',...request,repeatId},()=>openOrder(id))
    }catch(e){err(e)}finally{assign.disabled=false}
   },'primary full')
@@ -326,7 +326,7 @@ const secretaryUI=(()=>{
   const content=el(panel,'div')
   let loading=false,draft=()=>null,commit=()=>{}
   async function load(op='memory-view',fields={}){
-   if((op==='memory-rate'||op==='memory-pin'||op==='memory-remove'||op==='memory-view'||op==='memory-clear')&&draft()&&!confirm('저장하지 않은 기억 설정을 버리고 계속할까요?'))return
+   if((op==='memory-rate'||op==='memory-pin'||op==='memory-remove'||op==='memory-view'||op==='memory-clear')&&draft()&&!await inlineCheck('저장하지 않은 기억 설정을 버리고 계속할까요?'))return
    if(loading)return
    loading=true;content.inert=true
    try{
@@ -387,7 +387,7 @@ const secretaryUI=(()=>{
      button(row,x.pinned?'고정 해제':'경험 고정',()=>load('memory-pin',{...rev,key:x.key}))
      button(row,'이 경험 삭제',()=>load('memory-remove',{...rev,key:x.key}))
     }
-    button(content,'기억 전체 비우기',()=>{if(confirm('저장한 메모와 경험을 삭제할까요? 기존 업무 기록은 유지됩니다.'))load('memory-clear',rev)})
+    button(content,'기억 전체 비우기',async ()=>{if(await inlineCheck('저장한 메모와 경험을 삭제할까요? 기존 업무 기록은 유지됩니다.'))load('memory-clear',rev)})
    }catch(e){el(content,'p',e.message);button(content,'다시 읽기',()=>load())}
    finally{loading=false;content.inert=false;changed()}
   }
@@ -418,7 +418,7 @@ const secretaryUI=(()=>{
    if(r.issue&&!r.next)el(status,'small',r.issue)
    if(r.next)el(status,'small',(r.issue?r.issue+' · 재확인 ':'다음 실행 ')+new Date(r.next).toLocaleString('ko-KR'))
    if(j)button(status,'최근 업무 · '+j.status,()=>openOrder(j.id),'option')
-   if(r.enabled||j&&!j.closed)button(status,'예약 및 진행 업무 중지',()=>{if(confirm('이 직원의 반복 예약과 남은 단계를 중지할까요? 이미 전달된 요청은 끝날 수 있어요.'))refreshRule('individual-stop')},'option')
+   if(r.enabled||j&&!j.closed)button(status,'예약 및 진행 업무 중지',async ()=>{if(await inlineCheck('이 직원의 반복 예약과 남은 단계를 중지할까요? 이미 전달된 요청은 끝날 수 있어요.'))refreshRule('individual-stop')},'option')
   }
   const a=office.staff.find(x=>x.id===owner)
   if(a){
@@ -559,7 +559,7 @@ const secretaryUI=(()=>{
      catch(e){err(e)}finally{token.value='';connect.disabled=false}
     },'option')
     const remove=button(linkBox,'계정 연결 해제',async()=>{
-     if(!confirm('이 PC의 Instagram 연결을 해제할까요?'))return
+     if(!await inlineCheck('이 PC의 Instagram 연결을 해제할까요?'))return
      try{await localAction('secretary',{op:'ig-disconnect'});account=null;post.checked=false;display()}catch(e){err(e)}
     },'option')
     images=el(linkBox,'textarea');images.rows=3;images.value=r?.images?.join('\n')||'';images.placeholder='공개 JPG 주소를 한 줄에 하나씩 입력'
@@ -578,7 +578,7 @@ const secretaryUI=(()=>{
     if(review.disabled)review.checked=true
    }
    mode.onchange=syncMode;if(post)post.onchange=syncMode;syncMode()
-   const save=()=>{
+   const save=async ()=>{
     if(!dailyRuns.checkValidity()||start.value!==''&&start.value===end.value){
      timing.open=true;dailyRuns.focus();err(Error('시작과 마감 시각은 다르게, 횟수는 0~1440 사이 정수로 입력하세요.'));return
     }
@@ -586,8 +586,8 @@ const secretaryUI=(()=>{
     if(sourceMode.value&&(post?.checked||continuous.checked)){
      sourceMode.focus();err(Error('조사는 수동 또는 간격 실행만 가능해요. 상시 모드와 자동 게시를 꺼 주세요.'));return
     }
-    if(continuous.checked&&!confirm('설정한 시간과 횟수 안에서 다음 업무를 반복하며 구독 사용량이 발생해요. 켤까요?'))return
-    if(post?.checked&&!confirm('@'+account.name+'에 검토 통과 후 추가 승인 없이 사진과 캡션을 게시할까요?'))return
+    if(continuous.checked&&!await inlineCheck('설정한 시간과 횟수 안에서 다음 업무를 반복하며 구독 사용량이 발생해요. 켤까요?'))return
+    if(post?.checked&&!await inlineCheck('@'+account.name+'에 검토 통과 후 추가 승인 없이 사진과 캡션을 게시할까요?'))return
     run({...ref,op:'individual-save',dailyRuns:+dailyRuns.value,hours:start.value===''?null:[+start.value,+end.value],planner:planner.value,model:model.value,goal:goal.value,criteria:criteria.value,minutes:+interval.value,peers:peers.checked,enabled:enabled.checked,continuous:continuous.checked,approval:approval.checked,review:review.checked,reference:reference?.value,research:sourceMode.value?plan():null,carry:carry.checked,saveResult:saveResult.checked,post:!!post?.checked,accountId:account?.id,images:images?.value},fresh=>individual(fresh,scope,owner,'저장했어요. 다음 실행부터 적용돼요.'))
    }
    function group(title,...items){
@@ -613,7 +613,7 @@ const secretaryUI=(()=>{
     for(const input of box.querySelectorAll('textarea,select,input'))input.addEventListener('input',()=>{launch.disabled=true})
    }
   }
-  if(r&&isDesktopPC)button(box,'설정 삭제',()=>{if(confirm('자동 실행과 진행 업무를 중지하고 설정을 삭제할까요? 업무 기록은 유지됩니다.'))refreshRule('individual-delete')},'option')
+  if(r&&isDesktopPC)button(box,'설정 삭제',async ()=>{if(await inlineCheck('자동 실행과 진행 업무를 중지하고 설정을 삭제할까요? 업무 기록은 유지됩니다.'))refreshRule('individual-delete')},'option')
   if(box.querySelector('.saveRule'))box.append(box.querySelector('.saveRule'))
   modal.scrollTop=0
  }
@@ -713,6 +713,7 @@ const secretaryUI=(()=>{
   const area=el(compose,'textarea');area.id='deskText';area.maxLength=1200;area.rows=2;area.placeholder='초안이나 분석을 맡겨보세요'
   area.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();submit()}}
   area.setAttribute('aria-label','AI에 맡길 업무')
+  el(foot,'small','Ctrl/⌘ + Enter로 AI 실행 · Shift + Enter로 줄바꿈')
   area.placeholder=devMode?'예) 로그인 오류를 재현하는 방법을 정리해 줘':'예) 이번 주 블로그 글감 3개를 추천해 줘'
   foot.append(actions)
   const receipt=el(foot,'div','','deskReceipt')
@@ -921,7 +922,7 @@ const secretaryUI=(()=>{
    const token=el(files,'input');token.type='password';token.autocomplete='off';token.placeholder='Drive 쓰기용 OAuth 토큰 · 저장 안 함'
    const folder=el(files,'input');folder.type='url';folder.placeholder='Drive 대상 폴더 링크 · 생략하면 기본 위치'
    const upload=button(files,'Drive에 사본 만들기',async()=>{
-    if(!token.value.trim()||!confirm(j.goal+'\n완료 결과와 검토 의견, 출처를 Google Drive '+(folder.value.trim()||'기본 위치')+'에 텍스트로 저장할까요? 다시 보내면 사본이 추가됩니다.'))return
+    if(!token.value.trim()||!await inlineCheck(j.goal+'\n완료 결과와 검토 의견, 출처를 Google Drive '+(folder.value.trim()||'기본 위치')+'에 텍스트로 저장할까요? 다시 보내면 사본이 추가됩니다.'))return
     upload.disabled=true
     try{
      const {url}=await localAction('secretary',{op:'result-file',id:j.id,token:token.value.trim(),folder:folder.value.trim(),confirm:true})
@@ -936,21 +937,31 @@ const secretaryUI=(()=>{
   if(j.individual&&!j.closed&&current.individual?.some(r=>r.lastJob===j.id&&r.hold)){
    el(card,'p',j.approval&&j.status==='결과 확인'?'대표가 결과를 확정하면 다음 회차가 진행돼요.':'예약 보류 · 문제 단계를 재시도하거나 일시 정지를 해제하면 예약이 재개됩니다.','deskWarn')
    if(isDesktopPC&&!j.post&&!j.pause&&!j.tasks.some(t=>t.call)&&j.tasks.some(t=>t.problem))
-    button(card,'이번 회차 건너뛰기',()=>{if(confirm('현재 회차만 종료하고 설정한 간격 뒤 다음 회차를 시작할까요?'))act('skip-run')},'option')
+    button(card,'이번 회차 건너뛰기',async ()=>{if(await inlineCheck('현재 회차만 종료하고 설정한 간격 뒤 다음 회차를 시작할까요?'))act('skip-run')},'option')
   }
   if(!j.closed){
    const actions=el(card,'div','','deskRow')
-   if(j.status==='결과 확인')button(actions,'결과 확정',()=>{if(confirm(j.approval?'결과를 확정하고 설정된 일정에 따라 다음 회차를 진행할까요?':'결과를 확정할까요? 외부 전송은 별도입니다.'))act('accept')},'primary')
+   if(j.status==='결과 확인')button(actions,'결과 확정',async ()=>{if(await inlineCheck(j.approval?'결과를 확정하고 설정된 일정에 따라 다음 회차를 진행할까요?':'결과를 확정할까요? 외부 전송은 별도입니다.'))act('accept')},'primary')
    else{
     button(actions,j.pause?'재개':'일시 정지',()=>act('pause'))
     button(actions,j.high?'긴급 해제':'긴급',()=>act('priority'))
    }
-   if(!linked?.length)button(actions,'남은 업무 취소',()=>{if(confirm('남은 업무를 취소할까요? 전달된 요청은 사용량이 발생할 수 있어요.'))act('cancel')})
+   if(!linked?.length)button(actions,'남은 업무 취소',async ()=>{if(await inlineCheck('남은 업무를 취소할까요? 전달된 요청은 사용량이 발생할 수 있어요.'))act('cancel')})
   }
   for(const [i,t] of j.tasks.entries()){
    const box=el(feed,'article','','deskCard')
    el(box,'small',(t.final?'최종 통합':current.people[t.space].name)+' · '+phases[t.phase]+(t.rounds?' · 자동 수정 '+t.rounds+'/3':'')+(t.deps.length?' · '+t.deps.map(n=>n+1).join(', ')+'번 결과 사용':''))
    if(j.tasks.length>1||t.goal!==j.goal)el(box,'strong',(i+1)+'. '+t.goal)
+   if(Number.isFinite(t.call?.started)&&t.call.started>0){
+    const clock=el(box,'small','','elapsed'),start=t.call.started
+    const tick=()=>{
+     if(!clock.isConnected)return
+     const sec=Math.max(0,Math.floor((Date.now()-start)/1000))
+     clock.textContent=[Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':')+' 경과'
+     setTimeout(tick,1000)
+    }
+    queueMicrotask(tick)
+   }
    if(t.call)el(box,'p',t.call.name+(t.call.applied?' · '+t.call.applied+' 적용':'')+' · '+(t.call.started?'작성 중':t.call.received?'수신':'전달 대기'))
    if(!j.closed&&(t.problem||t.wait))el(box,'p',t.problem||t.wait,'deskWarn')
    if(j.individual&&t.recoveries)el(box,'small','미수신 자동 복구 '+t.recoveries+'/2회'+(!j.closed&&t.retryAt?' · '+new Date(t.retryAt).toLocaleTimeString('ko-KR')+' 이후 재연결 대기':''))
@@ -972,7 +983,7 @@ const secretaryUI=(()=>{
    if(!j.closed&&!t.call&&!j.pause){
     const row=el(box,'div','','deskRow')
     if(t.phase===0)button(row,'간편 분배',()=>act('simple',i))
-    if(t.problem&&!t.escalated)button(row,'재시도',()=>{if(confirm(j.individual?'이전 응답을 확인했나요? '+j.cap+'회 한도 안에서 재시도해요.':'이전 응답을 확인했나요? 필요하면 호출 한도를 최대 2회 늘려 재시도해요.'))act('retry',i)})
+    if(t.problem&&!t.escalated)button(row,'재시도',async ()=>{if(await inlineCheck(j.individual?'이전 응답을 확인했나요? '+j.cap+'회 한도 안에서 재시도해요.':'이전 응답을 확인했나요? 필요하면 호출 한도를 최대 2회 늘려 재시도해요.'))act('retry',i)})
     if(!j.individual&&!t.escalated&&[1,3].includes(t.phase))button(row,'담당 지정',()=>modify(j,i,'assign'))
     if(t.result&&!linked?.length)button(row,'수정 요청',()=>modify(j,i,'revise'))
    }

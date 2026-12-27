@@ -32,7 +32,7 @@ function firstRun(){
    if(f.size>96000000)throw Error('파일 크기를 확인해 주세요.')
    const v=JSON.parse(await f.text())
    if(!['settalk-personal-v1','settalk-move-v1'].includes(v.format))throw Error('셋톡에서 내보낸 파일을 선택하세요.')
-   if(confirm(v.data.title+' · 직원 '+v.data.team.length+'명, 대화 '+v.data.log.length+'건을 가져올까요?'))await load('import',v)
+   if(await inlineCheck(v.data.title+' · 직원 '+v.data.team.length+'명, 대화 '+v.data.log.length+'건을 가져올까요?'))await load('import',v)
   }catch(e){err(e)}finally{file.value=''}
  }
  async function find(){

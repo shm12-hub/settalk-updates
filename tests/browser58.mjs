@@ -33,15 +33,20 @@ assert.equal(ranked.rows[0].url,'https://shop.example/two')
 assert.equal(ranked.rows.length,1)
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'staff-test-'))
 const env={dir,officeKey:'main',readOffice:()=>({team:['a','b'].map(id=>({kind:'guest',id}))})}
-let redirected=false,privateReached=false
+let expiredFixture=false,redirected=false,privateReached=false
 const lookup=async host=>{
  if(host==='private.example'){redirected=true;return ['192.168.1.2']}
  return ['93.184.216.34']
 }
 const fixture=async(call,{requestId,request})=>{
+  if(request.url.includes('/asset?signature=')){
+   await call('Fetch.fulfillRequest',{requestId,responseCode:204})
+   expiredFixture=true
+   return call('Fetch.continueRequest',{requestId})
+  }
   if(request.url.startsWith('https://private.example/'))privateReached=true
   if(request.url.endsWith('/redirect'))return call('Fetch.fulfillRequest',{requestId,responseCode:302,responseHeaders:[{name:'Location',value:'https://private.example/'}]})
-  const html=`<title>test</title><form action="/find" method="get"><input type="search" name="q"></form><button onclick="document.title='next';localStorage.mark='ok'">다음</button><button>게시</button><textarea oninput="document.title='draft'"></textarea><input type="password"><a href="/two">상세</a><script>document.title=localStorage.mark||new URL(location).searchParams.get('q')||'empty'</script>`
+  const html=`<title>test</title><img src="/asset?signature=test"><form action="/find" method="get"><input type="search" name="q"></form><button onclick="document.title='next';localStorage.mark='ok'">다음</button><button>게시</button><textarea oninput="document.title='draft'"></textarea><input type="password"><a href="/two">상세</a><script>document.title=localStorage.mark||new URL(location).searchParams.get('q')||'empty'</script>`
   return call('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'}],body:Buffer.from(html).toString('base64')}).catch(()=>{})
 }
 const browsers=staffBrowsers({exe,args,fixture,lookup})
@@ -57,6 +62,7 @@ try{
  console.log('PASS browser blocked private DNS and redirected destination')
  let v=await run(open)
  assert.equal(v.title,'empty')
+ assert.ok(expiredFixture);assert.equal((await run({op:'read'})).title,'empty');v=await run({op:'read'})
  assert.equal(v.items.length,4)
  const search=act(v,'search','phone')
  await assert.rejects(run({...search,confirm:false}))

@@ -73,7 +73,7 @@
    label(pc,'먼저 이 PC에서 같은 구독으로 로그인하세요. 이전 연결 키는 만료됩니다.')
    for(const a of idle)action(pc,a.name+' 연결 이전',async()=>{
     if(!['이 기기에서 실행 중','로그인 확인됨'].includes(states[a.provider]))throw Error('먼저 AI 부르기에서 구독 로그인을 확인하세요.')
-    if(!confirm(a.name+'의 실행 기기를 이 PC로 바꿀까요?'))return
+    if(!await inlineCheck(a.name+'의 실행 기기를 이 PC로 바꿀까요?'))return
     const seat=await api('pair-pc',{id:a.id})
     send('hire',started,a.provider,a.id,seat.ticket,a.config.model,a.config.effort)
     modal.close()
@@ -86,7 +86,7 @@
  }
  btn.onclick=home
  async function shift(op){
-  if(op!=='resume'&&!confirm('전체 사무실에서 새 요청을 중단합니다. 진행 중인 답변이 중단될 수 있어요. 새 업무 접수를 중지할까요?'))return
+  if(op!=='resume'&&!await inlineCheck('전체 사무실에서 새 요청을 중단합니다. 진행 중인 답변이 중단될 수 있어요. 새 업무 접수를 중지할까요?'))return
   await call('shift',{off:op!=='resume'})
 
   home()
@@ -147,7 +147,7 @@
    next[p.id]={rank:p.rank,parent:p.parent,guide:p.guide}
   }
   for(const x of Object.values(next))if(x.parent&&!(x.rank==='직원'&&next[x.parent]?.rank==='팀장'||!x.rank.endsWith('이사')&&next[x.parent]?.rank.endsWith('이사')))x.parent=''
-  if(!Object.keys(next).length||!confirm(Object.keys(next).length+'명의 직급, 이름과 업무 지침을 복원할까요?'))return
+  if(!Object.keys(next).length||!await inlineCheck(Object.keys(next).length+'명의 직급, 이름과 업무 지침을 복원할까요?'))return
   await api('board',{action:'staff',leader:state.leader,people:team.map(a=>({id:a.id,name:map.get(a.id)||a.name,level:a.level,role:a.role}))})
   await call('org',{org:{...org,...next}});directory()
  }
@@ -190,13 +190,13 @@
    const who=select(detail,agents().map(a=>[a.id,a.name]),t.id,'담당자 변경')
    const line=row(detail)
    action(line,'다시 요청',async()=>{
-    if(!confirm('이 단계와 후속 결과를 다시 작성할까요?'))return
+    if(!await inlineCheck('이 단계와 후속 결과를 다시 작성할까요?'))return
     await call('retry',{id:p.id,index:i,person:who.value});project()
    })
    action(line,'직접 수정',()=>{
     const edit=put(detail,'textarea','');edit.value=t.text;edit.maxLength=5000
     action(detail,'수정 후 후속 작업 다시 시작',async()=>{
-     if(!confirm('수정한 자료를 기준으로 후속 결과를 다시 만들까요?'))return
+     if(!await inlineCheck('수정한 자료를 기준으로 후속 결과를 다시 만들까요?'))return
      await call('edit',{id:p.id,index:i,text:edit.value,person:who.value});project()
     })
    })
@@ -215,7 +215,7 @@
     action(b,'대표 승인',async()=>{await call('approve',{id:p.id});project()},true)
    }
    const records=p.approved&&publicationRecords(b,p,async d=>{await call('channel-record',d);project()})
-   if(p.approved&&!p.posted)action(b,'3채널 게시 완료 기록',async()=>{if(confirm('3개 채널에 직접 게시하셨나요?')){await call('posted',{id:p.id,records});project()}},true)
+   if(p.approved&&!p.posted)action(b,'3채널 게시 완료 기록',async()=>{if(await inlineCheck('3개 채널에 직접 게시하셨나요?')){await call('posted',{id:p.id,records});project()}},true)
    if(p.posted){
     const sales=panel(b,'수익 기록 · 원')
     const inputs=partners.map((v,i)=>{const f=field(sales,v,String(p.amounts?.[i]||0));f.type='number';f.min='0';return f})
@@ -227,7 +227,7 @@
    action(bar,'진행 상태 갱신',async()=>{await refresh();adopt();project()})
    if(folder)action(bar,'Drive 저장',()=>exportFile(p.approved?'final':'report',report()))
    action(bar,p.posted?'보관하고 새로 시작':'프로젝트 중지',async()=>{
-    if(!confirm('결과를 보관하고 프로젝트를 닫을까요?'))return
+    if(!await inlineCheck('결과를 보관하고 프로젝트를 닫을까요?'))return
     await call('archive',{id:p.id,cancel:!p.posted});project()
    })
    label(b,lastResult)

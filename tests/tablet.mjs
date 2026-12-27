@@ -9,15 +9,24 @@ import {gateway} from '../desktop/app/remote.mjs'
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tablet-'))
 const main=storage(dir),dev=storage(path.join(dir,'dev'),'settalk-development')
 const session=crypto.randomUUID(),pc=create(main,session,()=>{},dev)
-const origin='https://127.0.0.1:39910',g=gateway(origin,session)
+const origin='https://127.0.0.1:39910',file=path.join(dir,'devices.json')
+let g=gateway(origin,session,file)
 try{
  pc.listen(39178,'127.0.0.1');await once(pc,'listening')
  g.server.listen(39910,'127.0.0.1');await once(g.server,'listening')
+ const local='http://127.0.0.1:39178'
+ const stream=await fetch(local+'/local/live',{method:'POST',headers:{origin:local,'x-office':session,'x-settalk-space':'development'},body:'{}',signal:AbortSignal.timeout(6000)})
+ assert.match(stream.headers.get('content-type'),/text\/event-stream/)
+ const reader=stream.body.pipeThrough(new TextDecoderStream()).getReader()
+ const frame=(await reader.read()).value
+ assert(frame.startsWith('data: ')&&Array.isArray(JSON.parse(frame.slice(6))))
+ await reader.cancel()
+ console.log('PASS authenticated development SSE, parsed event and disconnect')
  let cookie=''
- const post=(p,d={},headers={})=>fetch(origin.replace('https','http')+p,{method:'POST',headers:{origin,cookie,'content-type':'application/json',...headers},body:JSON.stringify(d)})
+ const post=(p,d={},headers={})=>fetch(origin.replace('https','http')+p,{method:'POST',headers:{connection:'close',origin,cookie,'content-type':'application/json',...headers},body:JSON.stringify(d)})
  const pair=async manage=>{
   const link=new URL(g.pair(manage).link)
-  assert.equal(link.searchParams.has('manage'),manage)
+  assert.equal(link.searchParams.has('manage'),manage===true)
   const headers={'x-pair':link.hash.slice(6)}
   const r=await post('/local/pair',{},headers)
   assert.equal(r.status,200)
@@ -37,6 +46,30 @@ try{
  for(const op of ['ig-connect','reference','individual-save'])assert.equal((await post('/local/secretary',{op,post:true})).status,403)
  assert.equal((await post('/local/quit')).status,403)
  assert.equal((await post('/local/room-feed',{}, {origin:'https://example.invalid'})).status,403)
+ await new Promise(done=>g.server.close(done))
+ g=gateway(origin,session,file)
+ g.server.listen(39910,'127.0.0.1');await once(g.server,'listening')
+ const resumed=await post('/api/state',{},space)
+ assert.equal(resumed.status,200);assert((await resumed.json()).devOffice)
+ assert.equal((await post('/api/board',{action:'new'})).status,403)
+ assert.equal((await post('/local/secretary',{op:'accept'})).status,403)
+ console.log('PASS gateway restart retains device and office, expires recent approval')
+ const first=cookie
+ const id=g.list().find(d=>d.role==='manage').id
+ await pair('view')
+ assert.equal((await post('/api/state')).status,200)
+ assert.equal((await post('/api/send',{text:'blocked'})).status,403)
+ assert.equal((await post('/api/board',{action:'new'})).status,403)
+ assert.equal((await post('/local/project',{op:'status'})).status,403)
+ const second=cookie
+ g.revoke(id)
+ assert.equal((await post('/api/state')).status,200)
+ cookie=first
+ assert.equal((await post('/local/room-feed')).status,403)
+ cookie=second
+ g.block(true);assert.equal((await post('/api/state')).status,403);g.block(false)
+ assert(!JSON.stringify(g.list()).includes(cookie.split('=')[1]))
+ console.log('PASS private device list, read-only role, individual revocation and blocked gateway')
  g.revoke()
  assert.equal((await post('/local/room-feed')).status,403)
  console.log('PASS tablet scopes, pairing, origin, PC isolation and revocation')

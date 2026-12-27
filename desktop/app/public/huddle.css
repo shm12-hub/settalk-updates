@@ -19,8 +19,8 @@
 #peerRoom details{border-top:1px solid #e2eaf3;padding:9px 0}
 #peerRoom button{margin:6px 0}
 #peerRoom select,#peerRoom textarea{margin:8px 0}
-@media(min-width:1210px) and (max-width:1500px){.toolbar #levels button,.toolbar #floorActions,.toolbar #add,.toolbar #delegate{padding:0 9px;font-size:13px}.toolbar #count{display:none}}
-@media(max-width:530px){#hRoom .hGrid{display:grid;grid-template-columns:1fr 1fr}#hRoom .hGrid label:first-child{grid-column:1/-1}#hRoom button{padding:9px}.hStep{padding:10px}}
+@media(min-width:821px) and (max-width:1100px){.toolbar #levels button,.toolbar #floorActions,.toolbar #add,.toolbar #delegate{padding:0 9px;font-size:13px}.toolbar #count{display:none}}
+@media(max-width:600px){#hRoom .hGrid{display:grid;grid-template-columns:1fr 1fr}#hRoom .hGrid label:first-child{grid-column:1/-1}#hRoom button{padding:9px}.hStep{padding:10px}}
 #hRoom .hCover{display:flex;align-items:center;gap:8px;padding:13px;background:#e8f3ff;border-radius:12px}
 #hRoom .hCover input{width:19px;height:19px;flex:none;accent-color:#2068d0}
 #hRoom .pendingChanges{color:#9e5412}
@@ -68,7 +68,7 @@
 #hRoom .hNext{color:#165dbd;font-size:15px}
 #hRoom small{font-size:12px}
 #hRoom #hResults>summary{color:#165dbd;background:#edf5ff;border-radius:10px;padding:4px 12px}
-@media(max-width:450px){.liteHub{padding-left:10px;padding-right:10px}.liteHub main:not(:empty){padding:14px}}
+@media(max-width:600px){.liteHub{padding-left:10px;padding-right:10px}.liteHub main:not(:empty){padding:14px}}
 #hRoom .cardGallery{display:flex;overflow-x:auto;gap:10px;scroll-snap-type:x mandatory;min-width:0;padding-bottom:8px}
 #hRoom .cardGallery>div{flex:0 0 min(78%,300px);scroll-snap-align:start}
 #hRoom .cardGallery img{display:block;width:100%;height:auto;border-radius:12px;image-rendering:auto;margin-bottom:6px}

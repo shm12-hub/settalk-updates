@@ -976,5 +976,8 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  let error=''
  const timer=setInterval(()=>{try{tick();error=''}catch{main.health?.record('desk');error='비서실 저장 상태를 확인하세요.'}},1600)
  timer.unref()
- return {direct,decisionSeen,decide:(id,d)=>command(d,id),policy,ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||collecting||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
+ function noticeStates(){
+  return recent.all().map(readOrder).filter(Boolean).map(j=>({id:j.id,status:j.closed||status(j)}))
+ }
+ return {noticeStates,direct,decisionSeen,decide:(id,d)=>command(d,id),policy,ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||collecting||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
 }

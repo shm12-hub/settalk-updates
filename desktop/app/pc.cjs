@@ -37,7 +37,7 @@ function reason(err){
  return 'run'
 }
 const stopTree=require('./process-tree.cjs')
-const children=new Set(),progress=new Map()
+const children=new Set(),progress=new Map(),listeners=new Map()
 function* validEvents(raw){
  for(const line of raw.split(/\r?\n/)){
   let value
@@ -56,16 +56,27 @@ function codexText(raw){
 }
 process.on("exit",()=>{for(const child of children)try{stopTree(child)}catch{}})
 function run(args,input='',cwd=process.cwd(),google=false,timeout=150000,request){
+ const hooks=listeners.get(request)
+ hooks?.signal?.throwIfAborted()
  const [exe,...prefix]=binary(google?'agy':'codex')
  return new Promise((ok,no)=>{
   const env={...process.env}
   for(const k of Object.keys(env))if(/KEY|TOKEN|SECRET|SETTALK|PASSWORD|CREDENTIAL|^AGY_|^GOOGLE_|^GEMINI_|^CLOUDSDK_|^OPENAI_|^ANTHROPIC_/i.test(k))delete env[k]
   const child=spawn(exe,[...prefix,...args],{cwd,env,windowsHide:true,shell:false,stdio:'pipe'})
-  children.add(child);child.once('close',()=>children.delete(child))
+  const cancel=()=>stopTree(child)
+  hooks?.signal?.addEventListener('abort',cancel,{once:true})
+  children.add(child);child.once('close',()=>{children.delete(child);hooks?.signal?.removeEventListener('abort',cancel)})
   let expired=false
   const timer=setTimeout(()=>{expired=true;stopTree(child)},timeout)
   if(request)progress.set(request,'실행 중')
-  const onEvent=request?stage=>progress.set(request,stage):null
+  const onEvent=request?(stage,v)=>{
+   progress.set(request,stage)
+   if(!hooks)return
+   if(v.type==='thread.started'&&/^[a-f0-9-]{16,64}$/i.test(v.thread_id))hooks.session?.(v.thread_id)
+   if(v.item?.type==='agent_message'&&v.type==='item.completed')hooks.log('답변',v.item.text)
+   if(v.type==='delta'&&v.role==='assistant'&&typeof v.text==='string')hooks.log('답변',v.text)
+   if(v.event==='result')hooks.log('답변',v.result?.response)
+  }:null
   require('./cli-output.cjs').collect(child,args[0]==='login',reason,onEvent)
    .then(raw=>{if(expired)throw Error('timeout');return args[0]==='exec'?codexText(raw):raw})
    .then(ok,e=>no(expired?Object.assign(Error('timeout'),{category:'timeout'}):e))
@@ -375,13 +386,22 @@ function resume(){
 }
 module.exports={googleText,codexText,stage:key=>progress.get(key),get concurrency(){return concurrency},binary,setConcurrency,acquire,workingIds,queueState,inspect,busy:()=>children.size>0||executing.size>0,local,resume,activeSeats,reason,googleModels,geminiArgs}
 
-module.exports.projectAsk=async function(person,prompt,request){
+module.exports.projectAsk=async function(person,prompt,request,hooks){
  const {model,effort}=person.config
  if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
  const catalog=[{model,efforts:[effort]}]
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-dev-'))
  try{
+  if(hooks)listeners.set(request,hooks)
   await testLogin(person.provider)
+  if(hooks?.session&&person.provider==='codex'){
+   const args=argsFor(catalog,person.config).filter(x=>x!=='--ephemeral')
+   if(hooks.thread){
+    if(!/^[a-f0-9-]{16,64}$/i.test(hooks.thread))throw Error('세션을 확인하세요.')
+    args.splice(-1,0,'resume',hooks.thread)
+   }
+   return await run(args,prompt,dir,false,150000,request)
+  }
   return person.provider==='agy'?await googleRun(geminiArgs(catalog,person.config),prompt,dir,false,150000,request):await run(argsFor(catalog,person.config),prompt,dir,false,150000,request)
- }finally{cleanup(dir)}
+ }finally{listeners.delete(request);cleanup(dir)}
 }

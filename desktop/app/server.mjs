@@ -1,3 +1,4 @@
+import {watchNotices} from './push.mjs'
 import {browserRecord} from './worker/board.js'
 import {staffBrowsers} from './staff-browser.mjs'
 import {upgradeShortcut} from './launcher.mjs'
@@ -12,6 +13,7 @@ import {secretary} from './secretary.mjs'
 import {dialogue} from './dialogue.mjs'
 import {maintenance} from './maintenance.mjs'
 import {controller} from './project.mjs'
+import {respond} from './providers/index.mjs'
 import {validate} from './validation.mjs'
 import {officeLimit} from './worker/limits.js'
 import {previewRestore} from './worker/office.js'
@@ -21,7 +23,7 @@ import {deliver,recoverOffice} from './worker/office.js'
 import {bridge,reportOffice} from './sync.mjs'
 import {candidate} from './transfer.mjs'
 import {stable} from './stable.mjs'
-import {connect,qrData} from './devices.mjs'
+import {connect,qrData,inspectPrivate} from './devices.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import http from 'node:http'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
@@ -54,13 +56,13 @@ export function liveRows(data,space,team,code,active=[]){
  if(space===1&&code){
   const tasks=code.tasks.map(t=>({worker:t.name,title:t.task,stage:t.state==='작업 중'?t.state:'',events:[{name:t.name,stage:t.state,at:code.at}]}))
   tasks.push(...active.filter(a=>a.channel==='프로젝트').map(running))
-  tasks.push({title:'통합 결과',result:code.summary,events:code.stages.map(stage=>({stage,name:'개발',at:null}))})
-  rows.unshift({id:'project-'+code.id,kind:'project',title:code.goal,status:code.status,tasks})
+  tasks.push({title:'통합 결과',result:code.summary,events:code.stages.map((stage,i)=>({stage,name:'개발',at:code.times?.[i]||code.at}))})
+  rows.unshift({id:'project-'+code.id,kind:'project',stream:code.stream,pending:code.pending,title:code.goal,status:code.status,tasks})
  }
  if(team?.running){
   const tasks=team.members.map(a=>{
    const phase=pc.stage('team:'+team.id+':'+team.round+':'+a.id)
-   return {title:team.goal,worker:a.name,stage:phase,events:[{name:a.name,stage:phase||team.phase,at:null}]}
+   return {title:team.goal,worker:a.name,stage:phase,events:[{name:a.name,stage:phase||team.phase,at:team.at}]}
   })
   rows.unshift({id:'team-'+team.id,kind:'team',title:team.goal,status:team.phase,tasks})
  }
@@ -232,13 +234,22 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  main.parallel=()=>pc.concurrency
  const desk=secretary(main,dev)
  const liveCalls=new Map()
- const model=(env,channel,ledger=desk)=>async(person,text,probe=false)=>{
-  const prompt=probe?text:ledger.forStaff(env,person.id)+text
+ const model=(env,channel,ledger=desk)=>async(person,text,probe=false,hooks)=>{
+  const prompt=probe||hooks?.external?text:ledger.forStaff(env,person.id)+text
+  if(hooks?.external)person={...person,config:{model:hooks.external.model}}
   try{ledger.direct(env===main?0:1,person,channel)}
   catch(e){if(e.message.includes('하루 배정 한도'))e.category='deskLimit';throw e}
   const key=Symbol(channel)
   liveCalls.set(key,{key,env,channel,name:person.name,id:'call-'+randomUUID()})
-  try{return await pc.projectAsk(person,prompt,key)}finally{liveCalls.delete(key)}
+  try{
+   if(hooks?.external){
+    const signal=AbortSignal.any([AbortSignal.timeout(120000),...(hooks.signal?[hooks.signal]:[])])
+    const result=await respond(hooks.external,prompt,{signal,mcp:hooks.mcp})
+    hooks.log?.('답변',result)
+    return result
+   }
+   return await pc.projectAsk(person,prompt,key,hooks)
+  }finally{liveCalls.delete(key)}
  }
  const projects=controller(devDir,seats(dev,devUid),model(dev,'프로젝트'))
  const mainChat=dialogue(home,seats(main,uid),model(main,'토론')),devChat=dialogue(devDir,seats(dev,devUid),model(dev,'토론'))
@@ -297,7 +308,18 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   return {offices:result,warnings}
  }
  let adding=false
+ async function busyForInstall(){
+  const flags=await Promise.all([mainChat,...contexts().flatMap(c=>[c.devChat,c.projects])].map(fn=>fn({op:'busy'})))
+  const occupied=[main,...contexts().map(c=>c.dev)].some(space=>{
+   const s=space?.readOffice()
+   return space?.publishing||space?.sync?.busy?.()||s?.jobs?.some(j=>j.running)||s?.log?.some(m=>(m.broadcast||[m.chat]).some(c=>c?.status==='working'))||s?.huddle?.some(m=>m.status==='작성 중')
+  })
+  return restarting||main.checking||upkeep?.busy()||profiles.busy()||occupied||contexts().some(c=>c.desk.working())||pc.busy()||flags.some(Boolean)
+ }
  function shutdown(code){
+  main.gateway?.block(true)
+  main.gateway?.server.close()
+  main.gateway?.server.closeAllConnections()
   // Stop accepting connections first. The close listener owns secondary stores.
   const drain=setTimeout(()=>server.closeAllConnections(),5000)
   server.close(()=>{
@@ -434,6 +456,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      const data=JSON.parse(body)
      data.officeScope=Number(isDev)
      if(managed){
+      if(data.op!=='view'&&req.headers['x-settalk-recent']!=='1')return json({error:'업무 변경 전 PC에서 관리 QR을 다시 발급해 인증하세요.'},403)
       const allowed=['view','individual-run','individual-save','individual-stop','submit','policy','pause','cancel','priority','retry','accept']
       if(!allowed.includes(data.op)||data.post||data.research||data.saveResult)return json({error:'PC에서 관리하세요.'},403)
       const v=desk.command({op:'view'})
@@ -488,7 +511,9 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      }
      const dialogue=managed?null:await readRoom(isDev?devChat:mainChat,'대화')
      const project=isDev&&!managed?await readRoom(projects,'개발'):null
-     const feed={titles,offices:listOffices(),dialogue,project,warnings}
+     const devLive=isDev?await projects({op:'live'}):null
+     const notice=devLive?{id:devLive.id,status:devLive.status}:null
+     const feed={titles,offices:listOffices(),dialogue,project,warnings,notice}
      const revision=JSON.parse(body.toString()||'{}').rev
      let view=null,rev
      try{
@@ -531,13 +556,8 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     if(p==='/local/restart-update'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      if(!main.update?.ready||main.checking||main.update.tag!==JSON.parse(body).tag)throw Error('업데이트를 다시 확인해 주세요.')
-     const flags=await Promise.all([mainChat,...contexts().flatMap(c=>[c.devChat,c.projects])].map(fn=>fn({op:'busy'})))
-     const occupied=[main,...contexts().map(c=>c.dev)].some(space=>{
-      const s=space?.readOffice()
-      return space?.publishing||space?.sync?.busy?.()||s?.jobs?.some(j=>j.running)||s?.log?.some(m=>(m.broadcast||[m.chat]).some(c=>c?.status==='working'))||s?.huddle?.some(m=>m.status==='작성 중')
-     })
      if(windows.busy())throw Error('직원 브라우저에서 작업을 저장하고 창을 종료하세요.')
-     if(restarting||upkeep?.busy()||profiles.busy()||occupied||contexts().some(c=>c.desk.working())||pc.busy()||flags.some(Boolean))throw Error('실행 중인 업무나 동기화가 끝난 뒤 다시 시도하세요.')
+     if(await busyForInstall())throw Error('실행 중인 업무나 동기화가 끝난 뒤 다시 시도하세요.')
      appBrowser()
      restarting=true
      const returnKey=JSON.parse(body).keepWindow===true?random():''
@@ -585,13 +605,21 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      if(!file)throw Error('파일이 변경됐어요. 직접 선택해 주세요.')
      const result=env.restore(file);saveCopy(isDev?'개발 사무실':'기본 사무실',env.snapshot);return json(result)
     }
-    if(p==='/local/devices')return json({origin:env.gateway?.server.listening?env.origin:''})
+    if(p==='/local/devices'){
+     const origin=env.gateway?.server.listening?env.origin:''
+     const audit=JSON.parse(body.toString()||'{}').audit===true
+     if(!audit)return json({origin})
+     const status=await inspectPrivate(origin).catch(()=>({safe:false,message:'설치 또는 로그인 확인 필요',version:'확인 불가'}))
+     env.gateway?.block(!status.safe)
+     return json({origin,status,devices:env.gateway?.list()||[]})
+    }
     if(p==='/local/pair'){
      const origin=await connect(env,home,session,true)
-     const {link}=env.gateway.pair(JSON.parse(body.toString()||'{}').manage===true)
+     const request=JSON.parse(body.toString()||'{}')
+     const {link}=env.gateway.pair(request.role||request.manage===true,request.label||'')
      return json({origin,link,rows:qrData(link)})
     }
-    if(p==='/local/revoke'&&env.gateway)return json(env.gateway.revoke())
+    if(p==='/local/revoke'&&env.gateway)return json(env.gateway.revoke(JSON.parse(body.toString()||'{}').id))
     if(p==='/local/transfer'){
      if((await main.sync({op:'status'})).connected)throw Error('먼저 노트북 · 모바일 동기화에서 이 노트북 연결을 해제하세요.')
      return json(env.transfer())
@@ -614,7 +642,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      if(upkeep?.busy())throw Error('셋톡 유지보수 작업이 끝나면 다시 시도하세요.')
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      if(windows.busy())return json({ok:false,busy:true})
-     if(JSON.parse(body.toString()||'{}').install&&(contexts().some(c=>c.desk.working())||pc.busy()||profiles.busy()||[main,...contexts().map(c=>c.dev)].some(e=>e?.publishing||e?.sync?.busy?.())))return json({ok:false,busy:true})
+     if(JSON.parse(body.toString()||'{}').install&&await busyForInstall())return json({ok:false,busy:true})
      restarting=true;contexts().forEach(c=>c.desk.freeze());profiles.close()
      json({ok:true})
      setImmediate(()=>shutdown(0));return
@@ -665,6 +693,10 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   }
   if(dev)saveCopy('개발 사무실',dev.snapshot)
  }
+ const poll=watchNotices(()=>main.gateway,contexts)
+ const notices=setInterval(()=>poll().catch(()=>health.record('feed')),5000)
+ notices.unref()
+ server.once('close',()=>clearInterval(notices))
  const daily=setInterval(snap,3600000);daily.unref()
  server.once('listening',snap)
  server.once('close',()=>{void windows.close();clearInterval(daily);upkeep?.close();main.sync?.close?.();profiles.close();desk.close();for(const c of offices.values()){c.desk.close();c.dev.close()}})

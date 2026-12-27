@@ -72,7 +72,10 @@ export function installed(){
  throw Error('Edge 또는 Chrome 설치를 확인하세요.')
 }
 // A new empty profile, no account cookies. Only Node can fetch the two exact URLs per source.
-async function browse(plan,get,exe,extra){
+export function renderSnapshot(html,width,exe=installed(),extra=[]){
+ return browse({},null,exe,extra,{html,width})
+}
+async function browse(plan,get,exe,extra,snapshot){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-news-'))
  const child=spawn(exe,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--disable-extensions','--disable-sync','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+dir,...extra,'about:blank'],{windowsHide:true,stdio:'ignore'})
  let failed=false,ws,seq=0,session,timer
@@ -106,7 +109,7 @@ async function browse(plan,get,exe,extra){
    if(msg.method==='Fetch.requestPaused'){
     const {requestId,request,resourceType}=msg.params
     const allowed=resourceType==='Document'&&request.url===expected&&request.method==='GET'
-    const reply=allowed?call('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'},{name:'Content-Security-Policy',value:"default-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-same-origin"}],body}):call('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'})
+    const reply=allowed?call('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/html; charset=utf-8'},{name:'Content-Security-Policy',value:snapshot?"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; sandbox allow-same-origin":"default-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-same-origin"}],body}):call('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'})
     reply.catch(()=>{})
    }
    const p=pending.get(msg.id)
@@ -128,6 +131,20 @@ async function browse(plan,get,exe,extra){
     if(await evaluate('location.href==='+JSON.stringify(url)+' && document.readyState==="complete"'))return
    }
    throw Error('페이지 응답 지연')
+  }
+  if(snapshot){
+   await call('Emulation.setDeviceMetricsOverride',{width:snapshot.width,height:840,deviceScaleFactor:1,mobile:false})
+   expected='https://preview.invalid/'
+   body=Buffer.from(snapshot.html).toString('base64')
+   await call('Page.navigate',{url:expected})
+   for(let n=0;n<60;n++){
+    await sleep(50)
+    if(await evaluate('location.href==="https://preview.invalid/" && document.readyState==="complete"')){
+     const overflow=await evaluate('Math.max(0,document.documentElement.scrollWidth-innerWidth)')
+     return {overflow,png:(await call('Page.captureScreenshot',{format:'png'})).data}
+    }
+   }
+   throw Error('프리뷰 시간 초과')
   }
   const rows=[],missing=[],visited=[]
   if(plan.kind==='web')return await explore(plan,visit,evaluate)

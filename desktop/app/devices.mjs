@@ -17,7 +17,10 @@ async function ts(args){
 }
 export async function connect(env,home,session,enable=false,cli=ts){
  const file=path.join(home,'private-origin.txt')
- if(env.gateway?.server.listening)return env.origin
+ if(env.gateway?.server.listening){
+  if(!await env.gateway.verify())throw Error('개인망 연결과 공개 설정을 확인하세요.')
+  return env.origin
+ }
  let origin
  if(enable){
   const state=JSON.parse(await cli(['status','--json']))
@@ -36,8 +39,29 @@ export async function connect(env,home,session,enable=false,cli=ts){
   origin=fs.readFileSync(file,'utf8').trim()
  }
  const g=gateway(origin,session,path.join(home,'devices.json'))
+ let revision=0
+ const verify=g.verify=async()=>{
+  const seq=++revision
+  try{const status=await inspectPrivate(origin,cli);if(seq!==revision)return false;g.block(!status.safe);return status.safe}
+  catch{if(seq===revision)g.block(true);return false}
+ }
+ g.block(true)
+ if(!await verify()&&enable)throw Error('개인망 전용 연결을 확인하지 못했습니다.')
  await new Promise((ok,fail)=>g.server.once('error',fail).listen(39179,'127.0.0.1',ok))
+ const timer=setInterval(verify,60000);timer.unref();g.server.once('close',()=>clearInterval(timer))
  env.gateway=g;env.origin=origin
  if(enable)fs.writeFileSync(file,origin)
  return origin
+}
+export async function inspectPrivate(origin,cli=ts){
+ const state=JSON.parse(await cli(['status','--json']))
+ const version=String(state.Version||'').match(/^\d+\.\d+\.\d+/)?.[0]||'확인 불가'
+ const name=state.Self?.DNSName?.replace(/\.$/,'')
+ if(!origin)return {version,safe:false,message:'개인망 연결 전'}
+ const host=new URL(origin).host
+ const status=JSON.parse(await cli(['serve','status','--json']))||{}
+ const exposed=Object.entries(status.AllowFunnel||{}).some(([key,on])=>on&&key===host)
+ const proxy=status.Web?.[host]?.Handlers?.['/']?.Proxy
+ const safe=!exposed&&state.BackendState==='Running'&&origin==='https://'+name+':18443'&&proxy==='http://127.0.0.1:39179'&&status.TCP?.['18443']?.HTTPS===true
+ return {version,safe,message:exposed?'공개 공유 감지 · 연결 차단':safe?'개인망 전용 경로 확인':'Serve 주소와 연결 상태 확인 필요'}
 }

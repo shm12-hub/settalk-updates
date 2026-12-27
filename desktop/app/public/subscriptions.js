@@ -67,7 +67,7 @@ async function inspectPanel(root){
  finally{root.busy=false;b.disabled=false;paintService(root)}
 }
 async function testSeat(a,b){
- if(!confirm(a.name+'에게 전체 채팅으로 답장 테스트를 1회 요청할까요? AI 구독 사용량이 차감될 수 있어요.'))return
+ if(!await inlineCheck(a.name+'에게 전체 채팅으로 답장 테스트를 1회 요청할까요? AI 구독 사용량이 차감될 수 있어요.'))return
  b.disabled=true
  try{
   await api('send',{text:'@'+a.name+' 연결 테스트입니다. 이름과 함께 한 줄로 답해주세요.',testSeat:a.id,expectedOffice:state.officeCode})
@@ -124,6 +124,7 @@ function showSubscriptions(){
  const root=$('pcPanel'),room=state.officeCode
  if(!isDesktopPC){put(root,'p','구독 설정은 집 PC에서 열어 주세요.');return}
  put(root,'strong',state.title+' · '+room)
+ if(devMode)activityButton(root,'모델 비교 · MCP 관리',()=>{openProjectDesk();$('desk').querySelector('.projectTools').open=true})
  put(root,'p','등록 직원 '+team.length+'명 · 대화 '+state.log.length+'건')
  if(devMode)put(root,'p','개발실 직원은 따로 등록됩니다. 기존 PC의 CLI 로그인은 그대로 사용할 수 있어요.')
  else if(!team.length&&!state.log.length)put(root,'p','기존 사무실은 설정에서 백업 파일을 불러오세요.')
@@ -133,7 +134,7 @@ function showSubscriptions(){
  put(setup,'summary','CLI 설치 및 로그인')
  for(const [op,label] of [['install-codex','Codex 설치'],['login-codex','ChatGPT 로그인'],['install-agy','Antigravity 설치'],['login-agy','Google 로그인']]){
   const b=put(setup,'button',label,'option')
-  b.onclick=async()=>{if(!confirm(label+'을 진행할까요?'))return;b.disabled=true;try{await pcCall(op);note.textContent='완료했어요.';await inspectPanel(root)}catch(e){note.textContent=e.message}finally{b.disabled=false}}
+  b.onclick=async()=>{if(!await inlineCheck(label+'을 진행할까요?'))return;b.disabled=true;try{await pcCall(op);note.textContent='완료했어요.';await inspectPanel(root)}catch(e){note.textContent=e.message}finally{b.disabled=false}}
  }
  const guide=put(setup,'a','Antigravity 설치가 안 되면 공식 사이트 열기 ↗')
  guide.href='https://antigravity.google/';guide.target='_blank';guide.rel='noopener noreferrer'
@@ -175,7 +176,7 @@ function showSubscriptions(){
      else pending.push(a)
     }
     if(!root.isConnected||!modal.open||state.officeCode!==room)return
-    if(pending.length&&!confirm(pending.map(x=>x.name).join(', ')+' 직원을 이 PC로 옮길까요? 이전 PC의 해당 직원 연결은 해제됩니다. 대화와 조직 정보는 유지됩니다.')){note.textContent='이전을 취소했어요.';return}
+    if(pending.length&&!await inlineCheck(pending.map(x=>x.name).join(', ')+' 직원을 이 PC로 옮길까요? 이전 PC의 해당 직원 연결은 해제됩니다. 대화와 조직 정보는 유지됩니다.')){note.textContent='이전을 취소했어요.';return}
     for(const a of pending){
      if(state.officeCode!==room)throw Error('사무실이 변경됐습니다.')
      note.textContent=a.name+' 연결 중…'

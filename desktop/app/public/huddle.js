@@ -16,7 +16,7 @@ function publicationRecords(body,p,save){
   const button=put(list,'button',old?'주소 정정':'게시 주소 기록','option')
   button.onclick=async()=>{
    if(!field.value||!field.reportValidity())return field.focus()
-   if(!confirm(p.steps[i].name+'에 게시한 글이 맞나요?\n'+field.value))return
+   if(!await inlineCheck(p.steps[i].name+'에 게시한 글이 맞나요?\n'+field.value))return
    button.disabled=true
    try{await save({id:p.id,index:i,url:field.value,previous:versions[i],confirm:true})}catch(e){err(e)}finally{button.disabled=false}
   }
@@ -168,7 +168,7 @@ function publicationRecords(body,p,save){
    if(external.length){
     const recipients=teams.map((t,i)=>steps[i]+' → '+name(t.person)).join('\n')
     const materials=[title.value||'소재 조사',focus.value,src.value,guide.value,account.value,...Object.values(handles).map(x=>x.value)].filter(Boolean).join('\n')
-    if(!confirm('단계별 책임자\n'+recipients+'\n외부 수신자'+(cover.checked?' 및 대체 배정 후보':'')+' · '+external.map(a=>a.name).join(', ')+'\n전달 범위 · 업무 지침, 단계별 결과와 다음 자료\n'+materials+'\n업무를 전달할까요? 게시하지 않습니다.'))return
+    if(!await inlineCheck('단계별 책임자\n'+recipients+'\n외부 수신자'+(cover.checked?' 및 대체 배정 후보':'')+' · '+external.map(a=>a.name).join(', ')+'\n전달 범위 · 업무 지침, 단계별 결과와 다음 자료\n'+materials+'\n업무를 전달할까요? 게시하지 않습니다.'))return
    }
    await submit('company',{op:'start',sources:sources.checked,extraLimit:Number(extra.value),teams,cover:cover.checked,ids:teams.map(t=>t.person),mode,selection:chooseTopic.value,focus:focus.value,account:account.value,handles:Object.fromEntries(Object.entries(handles).map(([key,node])=>[key,node.value])),guide:guide.value,title:title.value.trim()||'소재 조사 중',source:src.value,urls:['','','']})
    open()
@@ -224,7 +224,7 @@ function publicationRecords(body,p,save){
    }
   }
 
-  if(waiting)action(panel,'프로젝트 중지',async()=>{if(confirm('대기 중인 요청을 취소하고 보관할까요?')){await submit('company',{op:'archive',id:p.id,cancel:true});open()}})
+  if(waiting)action(panel,'프로젝트 중지',async()=>{if(await inlineCheck('대기 중인 요청을 취소하고 보관할까요?')){await submit('company',{op:'archive',id:p.id,cancel:true});open()}})
   return waiting
  }
 
@@ -352,7 +352,7 @@ function publicationRecords(body,p,save){
     }
     put(results,'p','출처, 가격 기준일, 제휴 고지와 AI 표시를 확인하세요. 승인은 게시와 별개입니다.')
     action(results,'최종 승인',async()=>{
-     if(!confirm('세 채널의 최종 원고를 확인하고 승인할까요?'))return
+     if(!await inlineCheck('세 채널의 최종 원고를 확인하고 승인할까요?'))return
      await submit('company',{op:'approve',id:p.id,version:p.version});open()
     },true)
    }
@@ -370,7 +370,7 @@ function publicationRecords(body,p,save){
    if(p.flow?.repeat)action(body,'다음 프로젝트 자동 시작 취소',async()=>{await submit('company',{op:'stop-repeat',id:p.id});open()})
    if(p.flow?.repeatError)put(body,'p',p.flow.repeatError)
    if(p.approved&&!p.posted)action(body,p.flow?'게시 완료 · 성과 분석 요청':'직접 게시 완료 기록',async()=>{
-    if(!confirm('각 채널에 링크를 넣고 모두 게시했나요?'))return
+    if(!await inlineCheck('각 채널에 링크를 넣고 모두 게시했나요?'))return
     await submit('company',{op:'posted',id:p.id,records,postUrl:url?.value,repeat:!!repeat?.checked});open()
    },true)
    if(p.posted){
@@ -384,7 +384,7 @@ function publicationRecords(body,p,save){
    body.append(manage)
    results.id='hResults'
    action(manage,p.posted?'보관하기':'프로젝트 중지',async()=>{
-    if(!confirm(p.flow&&Object.values(p.flow).some(j=>j?.status==='업무함 대기')?'대기 중인 요청과 다음 자동 시작을 취소하고 보관할까요?':'이 프로젝트를 닫고 결과를 보관할까요?'))return
+    if(!await inlineCheck(p.flow&&Object.values(p.flow).some(j=>j?.status==='업무함 대기')?'대기 중인 요청과 다음 자동 시작을 취소하고 보관할까요?':'이 프로젝트를 닫고 결과를 보관할까요?'))return
     await submit('company',{op:'archive',id:p.id,cancel:!p.posted});open()
    })
   }
@@ -420,7 +420,7 @@ function publicationRecords(body,p,save){
      const reason=input(options,'수정 지시',1200,true)
      action(options,'담당 팀에 반려',async()=>{
       if(!reason.value.trim())throw Error('수정할 내용을 입력하세요.')
-      if(!confirm('이 단계와 관련된 후속 결과를 다시 작성할까요?'))return
+      if(!await inlineCheck('이 단계와 관련된 후속 결과를 다시 작성할까요?'))return
       await submit('room-return',{project:p.id,index:i,request:t.request,reason:reason.value});open()
      })
     }
@@ -429,7 +429,7 @@ function publicationRecords(body,p,save){
     const read=assign(options,i,t)
     action(options,'재배정하고 다시 요청',async()=>{
      const cfg=read()
-     if(!confirm('이 단계와 후속 결과를 다시 작성할까요?'))return
+     if(!await inlineCheck('이 단계와 후속 결과를 다시 작성할까요?'))return
      await submit('company',{op:'retry',id:p.id,index:i,source:source?.value,...cfg});open()
     })
    }
@@ -473,7 +473,7 @@ function publicationRecords(body,p,save){
     criteria.placeholder='예) 기존 데이터 유지, 오류 시 복구, 테스트 방법 포함'
     const preset=put(body,'div','','devPresets')
     for(const [title,text] of [['기능 개발','요구사항별 동작, 예외 처리, 기존 기능 영향, 테스트 방법을 제시하세요.'],['버그 수정','재현 조건, 원인과 근거, 최소 수정안, 재발 방지 테스트를 제시하세요.'],['코드 검토','심각도와 위치, 재현 방법, 수정 제안과 미검증 항목을 구분하세요.']]){
-     action(preset,title,()=>{if(!criteria.value||confirm('입력한 완료 기준을 교체할까요?'))criteria.value=text})
+     action(preset,title,()=>{const old=criteria.value;criteria.value=text;if(old)officeNotice('완료 기준을 바꿨습니다.',()=>{if(criteria.value===text)criteria.value=old})})
     }
     const lead=choose(body,'개발 총괄',all,all.some(a=>a.id===state.devLead)?state.devLead:'')
     lead.children[0].textContent='직접 배정 · 기존 4단계'
@@ -551,7 +551,7 @@ function publicationRecords(body,p,save){
     const next=choose(more,'담당자',pool,pool.find(a=>a.id===t.owner)?.id||pool[0]?.id)
     action(more,'다시 요청',()=>send('retry',next.value))
    }else action(body,'개발 직원 연결',()=>{modal.close();showSubscriptions()})
-   action(body,'업무 중단',async()=>{if(confirm('남은 단계를 중단할까요? 받은 답변은 기록에 남아요.'))await send('cancel')})
+   action(body,'업무 중단',async()=>{if(await inlineCheck('남은 단계를 중단할까요? 받은 답변은 기록에 남아요.'))await send('cancel')})
   }
   put(body,'small','입력한 자료로 수정안을 만듭니다. 실제 파일 수정, 테스트 실행, 배포는 하지 않아요. 비밀번호와 키는 제외하세요.')
   if(state.devHistory?.length){
@@ -584,7 +584,7 @@ function publicationRecords(body,p,save){
    for(const a of people){
     const box=fold(memory,a.name+' · '+a.lessons.length+'건')
     for(const x of a.lessons)put(box,'p',x.stage+' · '+x.title+' · '+x.text)
-    action(box,'메모 지우기',async()=>{if(confirm(a.name+'의 참고 메모만 지울까요?')){await submit('clear-lessons',{id:a.id});open()}})
+    action(box,'메모 지우기',async()=>{if(await inlineCheck(a.name+'의 참고 메모만 지울까요?')){await submit('clear-lessons',{id:a.id});open()}})
    }
   }
   action($('hRoom'),'팀 채팅 열기',()=>{openChat();conversations.listRooms()})
