@@ -73,4 +73,12 @@ try{
  g.revoke()
  assert.equal((await post('/local/room-feed')).status,403)
  console.log('PASS tablet scopes, pairing, origin, PC isolation and revocation')
-}finally{g.server.close();pc.close();main.close();dev.close();fs.rmSync(dir,{recursive:true,force:true})}
+}finally{
+ // Wait for the PC close listener to release the desk database before unlinking on Windows.
+ for(const server of [g.server,pc]){
+  if(!server.listening)continue
+  await new Promise(resolve=>{server.close(resolve);server.closeAllConnections()})
+ }
+ main.close();dev.close()
+ await fs.promises.rm(dir,{recursive:true,force:true,maxRetries:6,retryDelay:120})
+}

@@ -103,4 +103,7 @@ try{
  await fire('notificationclick');assert.equal(opened,origin+'/office.html?manage=1')
  await toggle();assert(!g.subscribed());assert(!subscription);await fire('push');assert.equal(alerts.length,1)
  console.log('PASS simulated mobile consent, denial, subscribe once, masked background alert, open app and unsubscribe')
-}finally{g?.server.close();fs.rmSync(home,{recursive:true,force:true})}
+}finally{
+ if(g?.server.listening)await new Promise(resolve=>g.server.close(resolve))
+ await fs.promises.rm(home,{recursive:true,force:true,maxRetries:6,retryDelay:120})
+}
