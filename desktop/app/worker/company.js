@@ -1,3 +1,4 @@
+import {pcSeat} from './staff-models.js'
 import {remember} from './initiative.js'
 import {channelDefaults} from './channels.js'
 import {initPipeline,advancePipeline,pipelineAction,waitingForResearch,channelJob} from './pipeline.js'
@@ -254,7 +255,7 @@ export function advance(s){
    else if(m.chat?.status==='working')status('작성 중')
    continue
   }
-  const cli=['codex','agy'].includes(a.provider)
+  const cli=pcSeat(a.provider)
   if(cli&&(!available(a)||a.chatVersion!==1)){status('접속 대기');continue}
   const n=notice(p,i)
   const material=deps.map(j=>p.steps[j].name+'\n'+p.steps[j].text.slice(0,Math.floor(2900/deps.length))).join('\n')

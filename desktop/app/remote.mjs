@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto'
 import http from 'node:http'
 import {randomBytes} from 'node:crypto'
 const secret=()=>randomBytes(32).toString('hex')
-export function gateway(origin,session,file,request){
+export function gateway(origin,session,file,request,localPort=39178){
  const u=new URL(origin)
  if(u.origin!==origin||u.protocol!=='https:'||u.username||u.password)throw Error('개인 HTTPS 주소를 확인하세요.')
  let code='',until=0,extended=false,role='',label='',blocked=false
@@ -61,7 +61,7 @@ export function gateway(origin,session,file,request){
    res.setHeader('Set-Cookie','__Host-settalk='+token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000')
    res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({ok:true}));return
   }
-  const headers={'x-remote-device':'1',host:'127.0.0.1:39178'}
+  const headers={'x-remote-device':'1',host:'127.0.0.1:'+localPort}
   for(const k of ['content-type','content-length','x-settalk-action'])if(req.headers[k])headers[k]=req.headers[k]
   const valid=cookie&&(req.method==='GET'||req.headers.origin===origin)&&!req.headers['x-guest']
   const key=valid&&['manage:','view:','work:',''].map(p=>p+hash(cookie)).find(k=>devices.get(k)>Date.now())
@@ -106,7 +106,7 @@ export function gateway(origin,session,file,request){
    headers['x-remote-device']='managed'
    for(const k of ['x-settalk-office','x-settalk-space'])if(req.headers[k])headers[k]=req.headers[k]
   }else if(req.headers['x-settalk-office']||req.headers['x-settalk-space'])return reject()
-  const proxy=http.request({hostname:'127.0.0.1',port:39178,path:req.url,method:req.method,headers},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res)})
+  const proxy=http.request({hostname:'127.0.0.1',port:localPort,path:req.url,method:req.method,headers},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res)})
   proxy.on('error',()=>res.destroy());req.pipe(proxy)
  })
  server.once('close',()=>{blocked=true;for(const task of active.values())task.abort()})

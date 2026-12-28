@@ -3,7 +3,7 @@ function staffRank(a){
  const initialAgents=team.filter(a=>a.kind==='guest')
  const gem=initialAgents.find(a=>a.provider==='agy'&&/neon/.test(a.config?.model))||initialAgents.find(a=>a.provider==='agy')
  const gpt=initialAgents.find(a=>a.provider==='codex')
- return previous[a.id]?.rank||(a.kind!=='guest'?'직원':a===gem&&!Object.values(previous).some(t=>t.rank==='총괄이사')?'총괄이사':a===gpt&&!Object.values(previous).some(t=>t.rank==='운영이사')?'운영이사':!['codex','agy'].includes(a.provider)&&!a.chatVersion?'팀장':'직원')
+ return previous[a.id]?.rank||(a.kind!=='guest'?'직원':a===gem&&!Object.values(previous).some(t=>t.rank==='총괄이사')?'총괄이사':a===gpt&&!Object.values(previous).some(t=>t.rank==='운영이사')?'운영이사':!isPCStaff(a.provider)&&!a.chatVersion?'팀장':'직원')
 }
 // One settings form shared by the directory, company menu and office.
 const workAreas=[4,8,1,2,6]
@@ -133,7 +133,7 @@ function staffHub(focusId){
    put(duty,'strong',devMode?'개발 담당':'수익 파이프라인 담당')
    put(duty,'small',mandate)
   }
-  const pref=isDesktopPC&&a.kind==='guest'&&['agy','codex'].includes(a.provider)
+  const pref=isDesktopPC&&a.kind==='guest'&&isPCStaff(a.provider)
    ?seatModelPicker(put(body,'div',''),a,card)
    :a.config&&a.catalog?.length?controls(put(body,'div','','crewGrid'),{...a,name:a.provider==='agy'?'Gemini':a.provider==='codex'?'GPT':a.name}):null
   const guide=make(body,'개인 업무지침 · 하네스','textarea')
@@ -144,7 +144,7 @@ function staffHub(focusId){
   guide.oninput()
   const memory=isDesktopPC&&a.kind==='guest'?secretaryUI.memories(body,a,setDirty):null
   const actions=put(body,'div','','crewActions')
-  if(isDesktopPC&&a.kind==='guest'&&['codex','agy'].includes(a.provider)&&!connected(a))button(actions,'이 PC에서 연결',()=>connectHire(a))
+  if(isDesktopPC&&a.kind==='guest'&&isPCStaff(a.provider)&&!connected(a))button(actions,'이 PC에서 연결',()=>connectHire(a))
   if(isDesktopPC&&a.kind==='guest'&&['browser','dot'].includes(a.provider))button(actions,'업무함 재연결',async()=>{
    try{
     const base=devMode?location.origin:(await localAction('devices')).origin||location.origin
@@ -367,7 +367,7 @@ const crewClock=(()=>{
   const [room,k,status]=String(e.data).split('|')
   if(['codex','agy'].includes(k)&&status&&!status.includes(':'))readiness.set(room+k,status)
  })
- const local=a=>['codex','agy'].includes(a.provider)
+ const local=a=>isPCStaff(a.provider)
  const eligible=a=>a.kind==='guest'&&(local(a)||(!a.chatVersion&&['dot','browser'].includes(a.provider)))
  const pending=a=>transfers.get(a.id)>Date.now()
  const ready=a=>['로그인 확인됨','이 기기에서 실행 중'].includes(readiness.get(state.officeCode+a.provider))
@@ -447,7 +447,7 @@ function employeeMenu(anchor,a){
  put(menu,'strong',a.name)
  put(menu,'small','업무함 · '+(connected(a)?'연결됨':'연결 대기')+(state.off?' · 새 업무 접수 중지됨':''))
  put(menu,'small','최근 답장 · '+(a.lastReplyAt?chatDate(a.lastReplyAt):'기록 없음'))
- if(isDesktopPC&&['codex','agy'].includes(a.provider)){
+ if(isDesktopPC&&isPCStaff(a.provider)){
   put(menu,'small','실행 준비는 연결 상태에서 별도로 확인할 수 있어요.')
   put(menu,'button','AI 연결 상태').onclick=()=>{close();showSubscriptions()}
  }

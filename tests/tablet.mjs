@@ -8,13 +8,15 @@ import {storage,create} from '../desktop/app/server.mjs'
 import {gateway} from '../desktop/app/remote.mjs'
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tablet-'))
 const main=storage(dir),dev=storage(path.join(dir,'dev'),'settalk-development')
-const session=crypto.randomUUID(),pc=create(main,session,()=>{},dev)
+const session=crypto.randomUUID(),pc=create(main,session,()=>{},dev,{dynamicPort:true})
 const origin='https://127.0.0.1:39910',file=path.join(dir,'devices.json')
-let g=gateway(origin,session,file)
+let g
 try{
- pc.listen(39178,'127.0.0.1');await once(pc,'listening')
+ pc.listen(0,'127.0.0.1');await once(pc,'listening')
+ const port=pc.address().port
+ g=gateway(origin,session,file,undefined,port)
  g.server.listen(39910,'127.0.0.1');await once(g.server,'listening')
- const local='http://127.0.0.1:39178'
+ const local='http://127.0.0.1:'+port
  const stream=await fetch(local+'/local/live',{method:'POST',headers:{origin:local,'x-office':session,'x-settalk-space':'development'},body:'{}',signal:AbortSignal.timeout(6000)})
  assert.match(stream.headers.get('content-type'),/text\/event-stream/)
  const reader=stream.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -56,7 +58,7 @@ try{
  assert.equal((await post('/local/quit')).status,403)
  assert.equal((await post('/local/room-feed',{}, {origin:'https://example.invalid'})).status,403)
  await new Promise(done=>g.server.close(done))
- g=gateway(origin,session,file)
+ g=gateway(origin,session,file,undefined,port)
  g.server.listen(39910,'127.0.0.1');await once(g.server,'listening')
  const resumed=await post('/api/state',{},space)
  assert.equal(resumed.status,200);assert((await resumed.json()).devOffice)
@@ -84,8 +86,8 @@ try{
  console.log('PASS tablet scopes, pairing, origin, PC isolation and revocation')
 }finally{
  // Wait for the PC close listener to release the desk database before unlinking on Windows.
- for(const server of [g.server,pc]){
-  if(!server.listening)continue
+ for(const server of [g?.server,pc]){
+  if(!server?.listening)continue
   await new Promise(resolve=>{server.close(resolve);server.closeAllConnections()})
  }
  main.close();dev.close()

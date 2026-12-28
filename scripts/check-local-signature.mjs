@@ -1,3 +1,4 @@
+import {releaseAssets} from '../build-tools/make-stable.mjs'
 // Offline rehearsal only. No repository manifests or installation files are changed.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -6,7 +7,7 @@ import assert from 'node:assert/strict'
 import {createHash,createPrivateKey,createPublicKey,sign} from 'node:crypto'
 import {gzipSync} from 'node:zlib'
 import {execFileSync} from 'node:child_process'
-import {verifyStage,repo} from '../desktop/app/stable.mjs'
+import {verifyStage,repo,readRelease} from '../desktop/app/stable.mjs'
 const input=process.env.SETTALK_LOCAL_KEY
 if(!input)throw Error('로컬 서명 키 경로가 없습니다.')
 const key=createPrivateKey(fs.readFileSync(input))
@@ -40,6 +41,16 @@ try{
  const envelope=JSON.stringify({payload:payload.toString('base64'),signature:sign(null,payload,key).toString('base64')})
  for(const name of ['stable.json','desktop/signed.json'])fs.writeFileSync(path.join(dir,name),envelope,{mode:0o600})
  const result=execFileSync(process.execPath,[path.resolve('scripts/verify-release.mjs')],{cwd:dir,encoding:'utf8'})
+ const bundle=Buffer.from(envelope)
+ const {index:manifest,url}=releaseAssets(bundle,key,createPublicKey(key))
+ assert(manifest.length<=50000)
+ assert.equal((await readRelease(manifest,async link=>{assert.equal(link,url);return bundle})).v.tag,tag)
+ assert.equal((await readRelease(manifest,()=>assert.fail(),tag)).v.tag,tag)
+ assert.equal((await readRelease(bundle,()=>assert.fail())).v.tag,tag)
+ await assert.rejects(readRelease(manifest,async()=>Buffer.concat([bundle,Buffer.from(' ')])),/해시/)
+ fs.writeFileSync(path.join(dir,'stable.json'),manifest)
+ execFileSync(process.execPath,[path.resolve('scripts/verify-release.mjs')],{cwd:dir})
+ console.log('LOCAL ONLY signed index',manifest.length,'bytes, offline asset, legacy, tamper and no redownload')
  assert(verifyStage(app,tag))
  fs.appendFileSync(path.join(app,'public/office.html'),' ')
  assert.throws(()=>verifyStage(app,tag))

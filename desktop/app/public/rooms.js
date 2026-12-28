@@ -294,7 +294,7 @@ const conversations=(()=>{
   const recipients=[...ids].map(id=>team.find(a=>a.id===id))
   if(recipients.some(a=>!a))throw Error('참여자를 다시 확인하세요.')
   const file=text.match(/\[파일: ([^\n]+)\]/)?.[1]
-  if(!file&&recipients.every(a=>['codex','agy'].includes(a.provider)))return true
+  if(!file&&recipients.every(a=>isPCStaff(a.provider)))return true
   return await inlineCheck('받는 직원 · '+recipients.map(a=>a.name+' ('+a.provider+')').join(', ')+'\n전달 자료 · '+(file||'메시지만')+'\n'+text.slice(0,240)+(text.length>240?'…':'')+'\n대화 기록에 남습니다. 전송할까요?')
  }
  function newRoom(spot=''){
@@ -374,7 +374,7 @@ const conversations=(()=>{
       const next=await localAction('room-feed',{rev:extra.rev})
       if(before===generation){
        if(!next.unchanged){
-        extra=next;companionNotices(next).catch(()=>{});extraOffices=extra.offices||[];officeTitles=extra.titles||[];officePicker();paint();if($('reports'))fillReports()
+        extra=next;companionNotices(next).catch(()=>{});extraOffices=extra.offices||[];officeTitles=extra.titles||[];officePicker();paint();updateApproval();if($('reports'))fillReports()
        }
        notice(extra.warnings?.join(' · ')||'')
       }

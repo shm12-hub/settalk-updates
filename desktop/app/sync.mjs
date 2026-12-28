@@ -1,3 +1,4 @@
+import {pcSeat} from './worker/staff-models.js'
 import {sessionStore} from './session-store.mjs'
 import {checkPoll,SyncConflict,syncDelay} from './sync-policy.mjs'
 import fs from 'node:fs'
@@ -78,7 +79,7 @@ export function project(s){
  }
  for(const m of messages.slice(-15))if(m.status==='실패'&&!m.project&&m.issue)alerts.push({title:m.recipient+' · 요청 실패',detail:m.issue})
  const sections={
- staff:{title:s.title,off:s.off,team:s.team.filter(a=>a.kind==='guest').map(a=>({id:a.id,name:a.name,role:a.role,parent:s.org[a.id]?.parent,rank:s.org[a.id]?.rank,ready:!!(a.worker&&Date.now()-a.last<60000&&(!['codex','agy'].includes(a.provider)||a.config&&a.chatVersion===1)),online:Date.now()-a.last<60000,lastReplyAt:a.lastReplyAt}))},
+ staff:{title:s.title,off:s.off,team:s.team.filter(a=>a.kind==='guest').map(a=>({id:a.id,name:a.name,role:a.role,parent:s.org[a.id]?.parent,rank:s.org[a.id]?.rank,ready:!!(a.worker&&Date.now()-a.last<60000&&(!pcSeat(a.provider)||a.config&&a.chatVersion===1)),online:Date.now()-a.last<60000,lastReplyAt:a.lastReplyAt}))},
  talk:s.log.filter(m=>!m.to).slice(-35).map(m=>({public:true,mine:m.from==='me',name:m.name,text:mobileText(m.text).slice(0,1400),time:m.time})),
  room:s.huddle.messages.slice(-30).map(m=>({employee:m.from==='me'&&!m.group&&!m.project&&!m.devTask&&!m.parent?m.to:null,topic:m.prep||(m.fork?'위임':m.parent?'질문':m.phase),by:m.by,to:m.recipient,status:m.status,issue:m.issue,handoff:m.covered?m.covered+' · '+(m.handoff||'연결 대기')+' → '+m.recipient:'',text:mobileText(m.body).slice(0,1400),reply:mobileText(m.reply).slice(0,2100),replyAt:m.replyAt,time:m.time})),
  work:{alerts,ready:!!s.pipelineDefaults?.teams?.length,pilot:p&&{assist:p.assist,sourceCount:p.evidence?.rows.length,summary:messages.findLast(m=>m.project===p.id&&m.prep==='경영실 취합'&&m.reply)?.reply.slice(0,500),id:p.id,title:p.title,steps:p.steps.map(output),version:reviewable(p)?p.version:undefined,approved:p.approved,posted:p.posted,waiting:Object.values(p.flow||{}).filter(x=>x?.status&&x?.id&&x.status!=='완료').map(j=>[j.name,j.issue||j.status])}}

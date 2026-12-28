@@ -422,7 +422,7 @@ const secretaryUI=(()=>{
   }
   const a=office.staff.find(x=>x.id===owner)
   if(a){
-   const planner=choice(field('계획 담당'),[[owner,'본인 · '+a.name],...office.staff.filter(x=>x.id!==owner&&['codex','agy'].includes(x.provider)&&x.model).map(x=>[x.id,x.name+' · '+x.model])],r?.planner||owner,'계획 담당')
+   const planner=choice(field('계획 담당'),[[owner,'본인 · '+a.name],...office.staff.filter(x=>x.id!==owner&&isPCStaff(x.provider)&&x.model).map(x=>[x.id,x.name+' · '+x.model])],r?.planner||owner,'계획 담당')
    const models=field('계획 모델')
    let model
    function load(){
@@ -674,7 +674,7 @@ const secretaryUI=(()=>{
   let manual=false,saving=false,savedAttempt
   function update(){
    const groups=(current?.people||[]).filter((_,i)=>+scope.value===2||+scope.value===i)
-   const staff=groups.flatMap(p=>p.staff).filter(a=>['agy','codex'].includes(a.provider)&&a.model)
+   const staff=groups.flatMap(p=>p.staff).filter(a=>isPCStaff(a.provider)&&a.model)
    const ready=new Set(staff.filter(a=>a.online).map(a=>a.id)).size
    const office=officeId?state.title:scope.selectedOptions[0].text
    const extra=[$('deskAssist').checked&&'협업',merge.checked&&'통합',$('deskFormat').value==='json'&&'JSON',($('deskCriteria').value.trim()||$('deskMust').value.trim())&&'조건 있음'].filter(Boolean)
@@ -693,7 +693,7 @@ const secretaryUI=(()=>{
   function defaults(){
    const space=+scope.value
    const group=current?.people.filter((p,i)=>space===2||i===space)||[]
-   const eligible=a=>a.model&&['agy','codex'].includes(a.provider)
+   const eligible=a=>a.model&&isPCStaff(a.provider)
    plan.checked=!!current?.people.some((p,i)=>(space===2||i===space)&&p.staff.some(a=>eligible(a)&&a.id===(current.chiefs?.[i]||current.chief)))
    review.value=group.length&&group.every(p=>p.staff.filter(eligible).length>1)?'1':'0'
    merge.checked=space===2&&plan.checked
@@ -853,7 +853,7 @@ const secretaryUI=(()=>{
   const t=j.tasks[i]
   show(op==='assign'?'담당자 선택':'수정 요청','<div id="deskChange"></div>')
   const box=$('deskChange')
-  const value=op==='assign'?choice(box,current.people[t.space].staff.filter(a=>t.phase!==3||!t.authors.includes(a.id)&&(!j.isolate||['codex','agy'].includes(a.provider)&&a.model)&&(!j.strict||a.model&&t.model&&a.model!==t.model)).map(a=>[a.id,a.name+' · '+a.role]),'','담당자'):el(box,'textarea')
+  const value=op==='assign'?choice(box,current.people[t.space].staff.filter(a=>t.phase!==3||!t.authors.includes(a.id)&&(!j.isolate||isPCStaff(a.provider)&&a.model)&&(!j.strict||a.model&&t.model&&a.model!==t.model)).map(a=>[a.id,a.name+' · '+a.role]),'','담당자'):el(box,'textarea')
   if(op==='assign')value.selectedIndex=0
   else{value.maxLength=700;value.rows=4;el(box,'small','이 결과를 사용한 후속 단계도 다시 진행해요.')}
   button(box,'적용',()=>run({op,id:j.id,index:i,rev:j.rev,person:value.value,text:value.value},()=>modal.close()),'primary full')

@@ -8,7 +8,20 @@ const key=fs.readFileSync('build-tools/baseline-4.0.3/official.pem')
 const env=JSON.parse(fs.readFileSync('stable.json'))
 const body=Buffer.from(env.payload,'base64')
 assert(verify(null,body,key,Buffer.from(env.signature,'base64')))
-const v=JSON.parse(gunzipSync(body,{maxOutputLength:90000000}))
+let v=JSON.parse(gunzipSync(body,{maxOutputLength:90000000}))
+if(v.format==='release-index-v1'){
+ assert(fs.statSync('stable.json').size<=50000)
+ assert.equal(v.repo,'shm12-hub/settalk-updates')
+ assert.equal(v.base,'4.0.3')
+ assert.equal(v.url,'https://github.com/'+v.repo+'/releases/download/'+v.tag+'/settalk-signed.json')
+ const asset=fs.readFileSync('desktop/signed.json')
+ assert.equal(sha(asset),v.sha256)
+ const signed=JSON.parse(asset),raw=Buffer.from(signed.payload,'base64')
+ assert(verify(null,raw,key,Buffer.from(signed.signature,'base64')))
+ const release=JSON.parse(gunzipSync(raw,{maxOutputLength:90000000}))
+ assert.equal(release.tag,v.tag)
+ v=release
+}
 assert.equal(v.repo,'shm12-hub/settalk-updates')
 assert.equal(v.base,'4.0.3')
 const version=JSON.parse(fs.readFileSync('desktop/app/package.json')).version

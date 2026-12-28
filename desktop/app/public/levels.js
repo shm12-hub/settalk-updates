@@ -313,7 +313,7 @@ function detail(id,back=boardHome){
     const field=put(root,'label',review?'검토자 교체':'담당자 변경')
     const sel=put(field,'select','')
     sel.add(new Option('다른 직원 선택',''))
-    for(const a of team.filter(a=>a.kind==='guest'&&![c.assignee,c.author,c.reviewer].includes(a.id)&&(!review||['agy','codex'].includes(a.provider))))sel.add(new Option(a.name+' · '+a.role,a.id))
+    for(const a of team.filter(a=>a.kind==='guest'&&![c.assignee,c.author,c.reviewer].includes(a.id)&&(!review||isPCStaff(a.provider))))sel.add(new Option(a.name+' · '+a.role,a.id))
     put(root,'button','선택한 직원에게 재배정','option').onclick=async ()=>{
      if(!sel.value)return sel.focus()
      if(await inlineCheck(sel.selectedOptions[0].text+'에게 현재 단계만 맡길까요? 이전 결과를 유지하며 AI 호출이 발생할 수 있습니다.'))run('assign',sel.value)
@@ -360,7 +360,7 @@ function detail(id,back=boardHome){
    try{
     const view=await localAction('secretary',{op:'view'})
     if(!root.isConnected)return
-    const available=view.people[Number(devMode)].staff.filter(a=>a.online&&a.model&&['codex','agy'].includes(a.provider))
+    const available=view.people[Number(devMode)].staff.filter(a=>a.online&&a.model&&isPCStaff(a.provider))
     const load=a=>state.cards.filter(x=>x.assignee===a.id&&x.stage!=='done').length
     available.sort((a,b)=>Number(a.busy)-Number(b.busy)||Number(byId(b.id)?.level===c.level)-Number(byId(a.id)?.level===c.level)||load(a)-load(b))
     const author=available.find(a=>a.id!==c.reviewer)

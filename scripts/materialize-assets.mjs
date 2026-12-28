@@ -18,7 +18,7 @@ for(const directory of manifest.destinations){
 }
 // Preserve the signed baseline. Refuse to overwrite a locally edited shared asset.
 for(const [file,digest] of Object.entries(JSON.parse(fs.readFileSync(path.join(root,'assets/shared.json'))))){
- const bytes=fs.readFileSync(path.join(root,'desktop/app/public',file))
+ const bytes=file==='art.js'?gunzipSync(fs.readFileSync(path.join(root,'assets/art.js.gz'))):fs.readFileSync(path.join(root,'desktop/app/public',file))
  if(sha(bytes)!==digest)throw Error('Shared asset changed: '+file)
  for(const relative of ['web/public','build-tools/baseline-4.0.3/public']){
   const dest=path.join(root,relative,file)

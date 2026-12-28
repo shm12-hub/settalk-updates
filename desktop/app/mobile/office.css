@@ -52,3 +52,8 @@ nav button:nth-child(4){order:-2}nav button:nth-child(5){order:-1}
  .reading pre{white-space:pre-wrap;font:inherit;line-height:1.75}
  .reading button{min-height:44px;margin:4px}
 }
+
+dialog{width:min(90vw,390px);border:1px solid #8886;border-radius:8px;color:CanvasText;background:Canvas;padding:18px}
+dialog::backdrop{background:#0c142866}
+dialog p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45dvh;overflow:auto}
+dialog button{margin:6px 6px 0 0}

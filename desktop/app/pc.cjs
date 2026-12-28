@@ -1,3 +1,24 @@
+const {extraSeats,extraSeat,pcSeat,extraCatalog}=require('./worker/staff-models.js')
+const {respond,executable,adapters,limitedStream}=require('./providers/index.mjs')
+async function adapterAnswer(provider,config,prompt,request,hooks={}){
+ extraCatalog(config)
+ const signal=AbortSignal.any([AbortSignal.timeout(150000),...(hooks.signal?[hooks.signal]:[])])
+ progress.set(request,'응답 대기')
+ try{
+  const text=await respond({provider:extraSeats[provider],model:config.model},prompt,{signal,request:hooks.request,run:hooks.run})
+  hooks.log?.('답변',text)
+  return text
+ }catch(e){throw Object.assign(e,{category:reason(e)})}
+ finally{progress.delete(request)}
+}
+async function checkSeat(k){
+ const name=extraSeats[k],port=adapters[name]
+ if(typeof port!=='number')return executable(name)
+ const r=await fetch('http://127.0.0.1:'+port+'/v1/models',{signal:AbortSignal.timeout(5000),redirect:'error'})
+ if(!r.ok){await r.body?.cancel();throw Error('로컬 모델 목록 연결 실패')}
+ const list=JSON.parse(await limitedStream(r.body)).data
+ if(!Array.isArray(list)||!list.length)throw Error('실행할 로컬 모델을 먼저 불러오세요.')
+}
 /* SetTalk • Node 20+. Open a fresh terminal and run node settalk-codex.cjs.
    All credentials stay on the host. An invitation is held in memory until exit. */
 const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
@@ -28,11 +49,11 @@ function binary(provider='codex'){
 function reason(err){
  const raw=String(err?.message||err)
  if(err?.code==='ENOENT'||/CLI를 설치/.test(raw))return 'missing'
- if(/429|quota|rate.limit|usage.limit|할당량/.test(raw))return 'quota'
+ if(/사용량 한도|429|quota|rate.limit|usage.limit|할당량/.test(raw))return 'quota'
  if(/401|unauthorized|not logged|authenticat|sign in|login required/.test(raw))return 'auth'
  if(/model.*(invalid|not found|unsupported)|모델을 확인/.test(raw))return 'model'
- if(/timeout|timed out|ETIMEDOUT/.test(raw))return 'timeout'
- if(/ECONNRESET|ENOTFOUND|EAI_AGAIN|network error/.test(raw))return 'network'
+ if(/시간이 초과|timeout|timed out|ETIMEDOUT/.test(raw))return 'timeout'
+ if(/연결 상태|ECONNRESET|ENOTFOUND|EAI_AGAIN|network error/.test(raw))return 'network'
  if(/빈 응답/.test(raw))return 'empty'
  return 'run'
 }
@@ -102,11 +123,14 @@ function cleanup(dir){
 }
 async function work(api,execute=run){
  const {id:workerId,provider,task:t,role,name,questions=[],config,off}=await api('state')
- if(!['codex','agy'].includes(provider))throw Error('구독 연결 링크를 확인하세요.')
- const cliArgs=c=>provider==='agy'?geminiArgs(catalog,c):argsFor(catalog,c)
+ if(!pcSeat(provider))throw Error('구독 연결 링크를 확인하세요.')
+ const custom=extraSeat(provider)
+ if(custom)execute=(choice,text,dir,probe,timeout,key)=>adapterAnswer(provider,choice,text,key)
+ const cliArgs=c=>custom?c:provider==='agy'?geminiArgs(catalog,c):argsFor(catalog,c)
  if(off||!config)return
  const {model,effort}=config
- if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
+ if(custom)extraCatalog(config)
+ else if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
  const catalog=[{model,efforts:[effort]}]
  const question=questions.filter(q=>q.chat?.status==='waiting').sort((a,b)=>(a.time||0)-(b.time||0))[0]
  if(question){
@@ -116,7 +140,8 @@ async function work(api,execute=run){
    const q=await api('chat-start',ref)
    try{
     let args
-    if(ref.id.startsWith('desk-')&&q.planConfig){
+    if(custom&&q.planConfig){extraCatalog(q.planConfig);args=q.planConfig}
+    else if(ref.id.startsWith('desk-')&&q.planConfig){
      const {model,effort}=q.planConfig
      if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('계획 모델 설정 오류')
      const supported=await (provider==='agy'?googleList():discover())
@@ -137,7 +162,8 @@ async function work(api,execute=run){
  if(t.accepted){console.log(name+' · 이전 실행이 수락 상태입니다. 같은 업무를 중복 실행하지 않습니다.');return}
  const chosen=t.config||config
  let args
- if(chosen.model===model&&chosen.effort===effort)args=cliArgs(chosen)
+ if(custom){extraCatalog(chosen);args=chosen}
+ else if(chosen.model===model&&chosen.effort===effort)args=cliArgs(chosen)
  else{
   const supported=await (provider==='agy'?googleList():discover())
   if(!supported.some(c=>c.model===chosen.model&&c.efforts.includes(chosen.effort)))throw Error('업무 모델과 추론 설정을 확인하세요.')
@@ -343,10 +369,11 @@ async function local(op,d){
   for(const [key,row] of activeSeats)if(row.room===room)ids.push(key)
   return {ids}
  }
- if(!['codex','agy'].includes(k))throw Error('서비스를 확인하세요.')
+ if(!pcSeat(k))throw Error('서비스를 확인하세요.')
  if(op==='models')return {catalog:await (k==='agy'?googleList():discover())}
  if(op==='check'){
-  try{await testLogin(k)}catch(e){throw Error(k==='agy'?'셋톡 앱에서 Google 로그인 후 개인 구독과 추가 크레딧 설정을 확인하세요.':'셋톡 앱에서 ChatGPT로 로그인하세요.')}
+  if(extraSeat(k))await checkSeat(k)
+  else try{await testLogin(k)}catch(e){throw Error(k==='agy'?'셋톡 앱에서 Google 로그인 후 개인 구독과 추가 크레딧 설정을 확인하세요.':'셋톡 앱에서 ChatGPT로 로그인하세요.')}
   fs.mkdirSync(savedDir,{recursive:true,mode:0o700});fs.accessSync(savedDir,fs.constants.W_OK)
   ready.set(room+k,Date.now()+180000);return {ok:true}
  }
@@ -366,7 +393,7 @@ async function local(op,d){
  const row={id,room,provider:k,ticket:d.ticket}
  const api=endpoint(row.ticket)
  if(d.fresh){
-  const catalog=await (k==='codex'?discover():googleCheck())
+  const catalog=extraSeat(k)?extraCatalog((await api('state')).config):await (k==='codex'?discover():googleCheck())
   const first=catalog.find(x=>x.model==='gpt-6.2-sol')||catalog[0]
   await api('enter',{connector:k,chatVersion:1,catalog,config:{model:first.model,effort:first.efforts.includes('medium')?'medium':first.efforts[0]}})
  }
@@ -380,13 +407,14 @@ function resume(){
  for(const f of fs.readdirSync(savedDir))if(/^[a-f0-9-]{36}\.json$/.test(f)){
   try{
    const row=protectedSeats.read(path.join(savedDir,f))
-   if(row.id+'.json'===f&&['agy','codex'].includes(row.provider)&&/^[a-f0-9]{64}\.[a-f0-9-]{72}$/.test(row.ticket))runSeat(row)
+   if(row.id+'.json'===f&&pcSeat(row.provider)&&/^[a-f0-9]{64}\.[a-f0-9-]{72}$/.test(row.ticket))runSeat(row)
   }catch{}
  }
 }
 module.exports={googleText,codexText,stage:key=>progress.get(key),get concurrency(){return concurrency},binary,setConcurrency,acquire,workingIds,queueState,inspect,busy:()=>children.size>0||executing.size>0,local,resume,activeSeats,reason,googleModels,geminiArgs}
 
 module.exports.projectAsk=async function(person,prompt,request,hooks){
+ if(extraSeat(person.provider))return adapterAnswer(person.provider,person.config,prompt,request,hooks)
  const {model,effort}=person.config
  if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(model)||!levels.concat('auto').includes(effort))throw Error('모델 설정 오류')
  const catalog=[{model,efforts:[effort]}]

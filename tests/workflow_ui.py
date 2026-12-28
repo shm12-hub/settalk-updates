@@ -27,6 +27,13 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         # Newer Chromium reports this inherited cross-document CSS cancellation.
         navigation_warning = 'Transition was aborted because of invalid state. ViewTransition opt-in disabled'
         page.on('pageerror', lambda error: errors.append(str(error)) if str(error) != navigation_warning else None)
+        # Exercise the built studio's private helpers without exposing them in production.
+        from pathlib import Path
+        bundle=Path('desktop/app/public/studio.js').read_text()
+        hook='function reviewLines('
+        assert bundle.count(hook)==1
+        bundle=bundle.replace(hook,'Object.assign(window,{reviewLines,staticReview});'+hook)
+        page.route('**/studio.js*',lambda r:r.fulfill(body=bundle,content_type='text/javascript'))
         page.add_init_script("if(window===window.top)localStorage.personalStarted='yes'")
         page.goto('http://127.0.0.1:39178/choose.html#local='+token)
         page.locator('#choices button').nth(1).click()

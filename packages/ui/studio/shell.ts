@@ -47,6 +47,8 @@ export function mount(html:string,initial:string,open:Open){
  document.getElementById('studioNav')?.setAttribute('aria-current','page')
  const top=element(desk,'div','','studioTop')
  element(top,'strong','개발 작업실')
+ const dock=element(top,'button','사옥과 함께 보기','option studioDock')
+ dock.onclick=()=>{dock.textContent=host.classList.toggle('docked')?'넓게 보기':'사옥과 함께 보기'}
  const jump=(title:string,id:string)=>{
   const button=element(top,'button',title,'option')
   button.onclick=()=>{leave();document.getElementById(id)?.click()}

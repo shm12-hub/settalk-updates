@@ -24,23 +24,14 @@
    const level=Number(sign.plate.dataset.level)
    if(workAreas.includes(level)&&inside(e,sign.plate.getBoundingClientRect()))return {level,sign:sign.plate}
   }
-  const ray=vec((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height,0).unproject(camera)
-  const dir=camera.getWorldDirection(vec())
-  const point=y=>ray.clone().addScaledVector(dir,(y-ray.y)/dir.y)
-  const floor=point(.05),desk=point(1.04)
-  if(staffRank(drag.person)!=='팀장'){
-   for(const v of teamViews.values()){
-    const hit=Math.abs(floor.x-v.cx)<=v.halfW&&Math.abs(floor.z-v.cz)<=v.halfD
-    if(hit)return {lead:visibleTeam[v.lead]}
-   }
-   for(const v of teamViews.values()){
-    const [x,z]=homes[v.lead]
-    if(Math.abs(desk.x-x)<=2.7&&Math.abs(desk.z-z)<=1.85)return {lead:visibleTeam[v.lead]}
-   }
+  const x=e.clientX-rect.left,y=e.clientY-rect.top
+  if(staffRank(drag.person)!=='팀장')for(const v of teamViews.values()){
+   if(Math.abs(x-screenX(v.x))<=v.w*unit/2&&Math.abs(y-screenY(v.y))<=16*unit)return {lead:visibleTeam[v.lead]}
   }
-  const zone=floorZones.find(([,l,r,b,f])=>floor.x>=l&&floor.x<=r&&floor.z>=b&&floor.z<=f)
-  if(!zone)return null
-  const level=zone[0]
+  if(x<screenX(150)||x>screenX(537))return null
+  const zones=signs.filter(s=>s.plate.dataset.level&&Math.abs(y-screenY(hqY(s.f)-15))<=18*unit)
+  if(zones.length!==1)return null
+  const level=Number(zones[0].plate.dataset.level)
   if(level===drag.person.level)return null
   return {level,sign:signs.find(s=>Number(s.plate.dataset.level)===level)?.plate}
  }
@@ -55,8 +46,7 @@
   drag.mark?.classList.add('placementTarget')
   if(!v)return
   const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>{
-   const p=vec(v.cx+a*v.halfW,.06,v.cz+b*v.halfD).project(camera)
-   return (p.x+1)*50+'% '+(1-p.y)*50+'%'
+   return screenX(v.x+a*v.w/2)+'px '+screenY(v.y+b*16)+'px'
   })
   carpet.style.clipPath='polygon('+corners.join(',')+')'
   carpet.hidden=false

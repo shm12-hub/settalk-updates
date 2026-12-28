@@ -32,6 +32,24 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#choices button').nth(1).click()
         page.wait_for_selector('.zoneLabel')
         assert 'space=development' in page.url
+        for mode in ('dark','light'):
+            page.evaluate('mode=>document.documentElement.dataset.theme=mode',mode)
+            page.wait_for_function("mode=>document.documentElement.dataset.mode===mode",arg=mode)
+            assert page.locator('body>header').bounding_box()['height']==44
+            assert page.locator('body>header nav').bounding_box()['width']==44
+        page.click('#toggleChat')
+        divider=page.locator('.splitter')
+        divider.press('ArrowLeft')
+        page.wait_for_function("()=>Math.abs(document.getElementById('chatSide').getBoundingClientRect().width-420)<0.5")
+        divider.press('ArrowRight')
+        page.click('#toggleChat')
+        page.select_option('#hqLight','22')
+        page.select_option('#hqSeason','3')
+        page.select_option('#teamZoom','floor:6')
+        page.wait_for_function('()=>zoom===2.25')
+        page.click('#reset')
+        page.wait_for_function('()=>zoom===1')
+        print('PASS HQ theme, header, rail, keyboard divider, night, winter and floor zoom')
         page.emulate_media(reduced_motion='reduce')
         page.wait_for_selector('html[data-motion=off]',state='attached')
         assert page.evaluate("paused&&getComputedStyle($('officeMenu')).transitionDuration==='0s'")
@@ -42,11 +60,8 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.reload()
         page.wait_for_selector('.zoneLabel')
         assert page.evaluate("!paused&&officeMotion.mode==='on'")
-        assert page.evaluate('''async()=>{
-          const old=drawKey,y=people[0].face.rotation.y
-          await new Promise(resolve=>setTimeout(resolve,1000))
-          return old!==drawKey&&y!==people[0].face.rotation.y
-        }''')
+        old, seconds = page.evaluate('[drawKey,elapsed]')
+        page.wait_for_function("([key,t])=>drawKey!==key&&elapsed>t&&cv.getContext('2d')!==null&&cv.width===640",arg=[old,seconds])
         def wait_camera():
             assert page.evaluate('''async()=>{
               const until=performance.now()+6000

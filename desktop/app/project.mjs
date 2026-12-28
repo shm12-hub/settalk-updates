@@ -94,7 +94,7 @@ function compiler(kind){
   }
  }
 }
-export async function validate(map,test,control,runner=''){
+export async function validate(map,test,control,runner='',project){
  const tempDir=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-check-'))
  const cwd=path.join(tempDir,'input')
  const lines=[]
@@ -151,10 +151,21 @@ export async function validate(map,test,control,runner=''){
   }
   if(runner){
    const gate=control||{command:async()=>{},signal:new AbortController().signal,log:()=>{}}
-   try{lines.push(await isolatedCheck(runner,cwd,gate))}
+   try{
+    check(project?.swarm&&project.base===await gitBase(project.root),'Git 기준 변경')
+    const context=path.join(tempDir,'context')
+    fs.mkdirSync(context)
+    for(const [name,text] of Object.entries(await checkContext(project.root,map))){
+     if(text===null)continue
+     const file=path.join(context,name)
+     fs.mkdirSync(path.dirname(file),{recursive:true})
+     fs.writeFileSync(file,text,{flag:'wx'})
+    }
+    lines.push(await isolatedCheck(runner,context,gate))
+   }
    catch(e){
     if(e.denied||gate.signal.aborted)throw e
-    throw Object.assign(Error('격리 검사 실패 · Docker 및 settalk-checks:local 이미지와 선택 파일 확인'),{runner:true})
+    throw Object.assign(Error('기본 검사 후 추가 검사 미완료 · Docker 실행 상태, settalk-checks:local 이미지, Git과 의존성을 확인하세요. PC에서 자동 대체 실행하지 않습니다.'),{runner:true})
    }
   }
   if(manual.length)lines.push('자동 검사 미완료 · 직접 확인 필요\n'+manual.join('\n'))
@@ -173,6 +184,29 @@ async function localGit(root,...args){
  const hook=process.platform==='win32'?'NUL':'/dev/null'
  try{return (await exec('git',['-c','core.hooksPath='+hook,'-c','core.fsmonitor=false','-c','submodule.recurse=false','-c','push.recurseSubmodules=no',...args],{cwd:root,env,windowsHide:true,timeout:20000})).stdout}
  catch{throw Error('로컬 Git 저장소와 HEAD, 작업 트리 상태를 확인하세요.')}
+}
+// Never mount the live repository, .git, secrets or host node_modules.
+export async function checkContext(root,overlay){
+ const names=(await localGit(root,'ls-files','-z','--cached')).split('\0').filter(allowed)
+ check(names.length<=4000,'추가 검사 파일 수 초과')
+ const result=Object.create(null)
+ let bytes=0
+ for(const name of names){
+  if(Object.hasOwn(overlay,name))continue
+  const content=guard(read(root,name))
+  if(content===null)continue
+  bytes+=Buffer.byteLength(content)
+  check(bytes<=24000000,'검사 용량 초과')
+  result[name]=content
+ }
+ return Object.assign(result,overlay)
+}
+const treeWrites=new Map()
+async function worktree(root,...args){
+ const prior=treeWrites.get(root)||Promise.resolve()
+ const next=prior.catch(()=>{}).then(()=>localGit(root,'worktree',...args))
+ treeWrites.set(root,next)
+ try{return await next}finally{if(treeWrites.get(root)===next)treeWrites.delete(root)}
 }
 async function gitBase(root){
  check(!(await localGit(root,'rev-parse','--show-prefix')).trim(),'Git 최상위 폴더를 선택하세요.')
@@ -193,10 +227,10 @@ async function workerTree(j,t,r,active,control){
  check(await gitBase(j.root)===j.base,'시작 후 HEAD가 변경되었습니다.')
  verifySnapshot(j,j.before)
  active()
- const temp=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-worker-')),root=path.join(temp,'tree')
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-worker-')),root=path.join(temp,'tree-'+randomUUID())
  let added=false
  try{
-  await localGit(j.root,'worktree','add','--detach','--no-checkout',root,j.base)
+  await worktree(j.root,'add','--detach','--no-checkout',root,j.base)
   added=true
   for(const [file,text] of Object.entries(j.before))if(text!==null){
    check(allowed(file),'선택 범위 오류')
@@ -216,7 +250,7 @@ async function workerTree(j,t,r,active,control){
   const branch=await reviewBranch(candidate,()=>{active();return true})
   return {...branch,report:verification.report,manual:verification.manual,patch:patchFor(candidate),files:proposal,summary:String(data.summary||'').slice(0,800)}
  }finally{
-  try{if(added)await localGit(j.root,'worktree','remove','--force',root)}
+  try{if(added)await worktree(j.root,'remove','--force',root)}
   finally{fs.rmSync(temp,{recursive:true,force:true,maxRetries:3})}
  }
 }
@@ -421,7 +455,7 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
     if(!j.after)continue
     if(!j.checked){
      event('검증 · 임시 폴더')
-     const v=await validate(j.after,j.test,ctl,j.runner)
+     const v=await validate(j.after,j.test,ctl,j.runner,j)
      await ctl.ready();active();j.report=v.report
      if(v.runnerFailure)throw Error(v.report)
      if(!v.pass&&!v.manual?.length){reject(v.report);continue}
@@ -577,7 +611,7 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
    branching=true
    try{
     verifySnapshot(job,job.before)
-    const result=await validate(job.after,job.test,null,job.runner)
+    const result=await validate(job.after,job.test,null,job.runner,job)
     verifySnapshot(job,job.before)
     job.recheckFailed=!result.pass&&!result.manual?.length
     job.manual=result.manual||[]

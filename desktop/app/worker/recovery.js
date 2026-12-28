@@ -1,3 +1,4 @@
+import {pcSeat} from './staff-models.js'
 import {available} from './board.js'
 export const issues=new Map([
  ['auth','로그인 만료 · PC에서 다시 로그인하세요.'],
@@ -15,7 +16,7 @@ export function recover(s,m,code){
  const p=s.pilot,t=p?.steps[m.index]
  if(!p||p.id!==m.project||p.archived||p.approved||s.off||!t?.crew||t.request!==m.id||m.covered||m.parent||m.consulted||!['초안','교차 검토'].includes(m.phase)||!['timeout','offline','network','empty'].includes(code))return false
  const a=s.team.find(x=>x.id===m.to)
- if(!['agy','codex'].includes(a?.provider))return false
+ if(!pcSeat(a?.provider))return false
  const eligible=new Set(p.steps.flatMap(x=>[x.crew?.writer,x.crew?.reviewer]))
  const exclude=new Set([t.id,m.to,m.from,...Object.values(t.authors||{})])
  const pool=s.team.filter(x=>eligible.has(x.id)&&!exclude.has(x.id)&&x.provider===a.provider&&x.chatVersion===1&&available(x))

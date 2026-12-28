@@ -1,0 +1,720 @@
+/* rooms */
+#roomBar,#roomBar .roomTabs,#groupPeople{display:flex;align-items:center;gap:6px;min-width:0}
+#roomBar{position:static;flex:none;margin:4px 10px 8px;padding:4px;background:#ddeafa88;border-radius:16px;overflow:hidden}
+#roomBar .roomTabs{flex:1;overflow:auto;scrollbar-width:thin}
+#roomBar button,#groupPeople button.roomChoice,.bubbleRow button{flex:none;white-space:nowrap;padding:7px 11px;min-height:32px;border-radius:12px;font-size:13px;color:#365478;background:#ffffff96}
+#roomBar button.selected,#groupPeople button[aria-pressed=true]{background:#235bb6;color:white;box-shadow:0 2px 6px #224e9130}
+#roomBar[hidden],#roomThread[hidden],aside.inRoom :is(#compose,#log,#streamText,#replyWatch,#incoming,#demoInvite){display:none!important}
+#roomThread{min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden;color:#1f3550}
+#roomMeta,#roomSend{padding:8px 16px;overflow-wrap:anywhere}
+#roomMeta{max-height:32%;overflow:auto}#roomMeta details{font-size:13px;white-space:pre-wrap}#roomMeta summary{cursor:pointer}
+#roomMeta small,.roomRow small,.bubbleRow small,.waitingRoom{display:block;color:#526980;font-size:12px;margin:4px 0}
+#roomLines{flex:1;min-height:0;overflow:auto;padding:0 16px 10px;overscroll-behavior:contain}
+.bubbleRow{display:flex;align-items:flex-start;flex-direction:column;margin:12px 0;overflow-wrap:anywhere}
+.bubbleRow.self{align-items:flex-end}
+.bubbleRow :is(p,details){max-width:92%;background:#fff;box-shadow:0 2px 8px #224e9110;border-radius:4px 17px 17px 17px;padding:11px 14px;font-size:14px;line-height:1.6;white-space:pre-wrap;margin:0}
+.bubbleRow.self> :is(p,details){background:#d5e9ff;border-radius:17px 4px 17px 17px}
+.bubbleRow details p{padding:0;background:transparent;box-shadow:none;max-width:100%}
+.bubbleRow details[open] summary{font-size:0}
+.bubbleRow details[open] summary:after{content:'접기';font-size:12px;color:#235bb6}
+#groupPeople{flex-wrap:wrap;margin:12px 0}
+#groupCost{display:block;margin:10px 0}
+#modal .roomRow{display:grid;gap:2px;width:100%;text-align:left;margin:9px 0;padding:14px;overflow-wrap:anywhere}
+#modal .roomRow span{font-size:13px}
+#modal .aiGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px;margin:10px 0 14px}
+#modal .aiGrid .serviceRow{margin:0;min-width:0}
+#modal .aiGrid .serviceRow button{padding:10px;min-width:0;overflow-wrap:anywhere}
+#modal .mono{display:grid;place-items:center;color:#174882;background:#d9eaff;font-weight:800;border-radius:10px}
+#modal summary,.bubbleRow summary{cursor:pointer}
+@media all{
+ @keyframes stRise{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
+ @keyframes stFade{from{opacity:0}to{opacity:1}}
+ #picker:not([hidden]),#toolsFold[open] #chatTools,.newBubble,body.chatting aside,#modal details[open]>:not(summary){animation:stRise .22s cubic-bezier(.2,.8,.2,1)}
+ #modal{opacity:0;scale:.964;translate:0 9px;transition:opacity .15s ease-out,scale .18s ease-out,translate .18s ease-out,display .18s allow-discrete,overlay .18s allow-discrete}
+ #modal[open]{opacity:1;scale:1;translate:0 0;transition:opacity .18s ease-out,scale .36s cubic-bezier(.18,.88,.32,1.12),translate .34s cubic-bezier(.2,.87,.28,1)}
+ #modal::backdrop{opacity:0;transition:opacity .18s ease,display .18s allow-discrete,overlay .18s allow-discrete}
+ #modal[open]::backdrop{opacity:1}
+ @starting-style{#modal[open]{opacity:0;scale:.954;translate:0 12px}#modal[open]::backdrop{opacity:0}}
+ .workspace:not(.wide) aside{animation:stRise .32s cubic-bezier(.2,.87,.28,1)}
+ #roomBar .roomTabs{scroll-behavior:smooth}
+ .workspace button:not(.seat,.zoneLabel){transition:background-color .18s,color .18s,box-shadow .2s,scale .3s cubic-bezier(.2,.9,.3,1.35)}
+ .workspace button:not(.seat,.zoneLabel):active{scale:.962;transition-duration:.085s}
+}
+html[data-motion=off] .workspace *,html[data-motion=off] #modal::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+#modal #presets:not([hidden]){display:block}
+#modal #presets>details{padding:10px 4px}
+#modal #presets>details[open] .serviceRow{margin:8px 0}
+#modal #presets .aiGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#modal #presets .aiGrid .serviceRow{padding:0}
+#modal #presets .aiGrid button{gap:9px}
+#modal #presets .aiGrid button span{white-space:normal}
+@media(max-width:600px){#modal #presets .aiGrid .aiMark{width:28px;height:28px}#modal #presets .aiGrid button{font-size:13px;padding:7px;gap:5px}#modal #presets .aiGrid button small{font-size:11px}}
+/* secretary */
+#deskPane{display:flex;flex-direction:column;min-height:0;flex:1;overflow:hidden;padding:5px 12px;color:#203653;font-size:14px}
+
+.deskRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.deskRow strong{margin-right:auto}
+#deskPane .deskRow button{min-height:34px;padding:7px 11px;font-size:13px;border-radius:14px}
+#deskPane .deskRow select,#deskPane textarea{flex:1;min-width:0;max-width:100%;padding:9px;border:1px solid #cddff4;background:#ffffffc9;border-radius:12px;margin:0;color:#19314e;font:inherit}
+#deskPane label{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}
+#deskPane input[type=checkbox]{width:17px;height:17px;accent-color:#2364cf;margin:0}
+#deskFeed{overflow:auto;min-height:0;flex:1;padding:10px 1px;overscroll-behavior:contain}
+#deskPane small{font-size:12px;color:#516a84;display:block;margin:5px 0;line-height:1.5}
+#deskPane .deskCard{display:block;overflow-wrap:anywhere;padding:12px 14px;border:1px solid #fff;background:#ffffffbb;border-radius:18px;margin-bottom:10px;box-shadow:0 3px 8px #2b43680a}
+#deskPane .deskCard:first-child{background:linear-gradient(125deg,#fff,#e6f1ff)}
+#deskPane progress{display:block;margin:10px 0 4px;height:6px;width:100%;accent-color:#2776d9}
+#deskPane p{margin:8px 0;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+#deskPane summary{cursor:pointer;padding:6px 0;color:#245dad;font-weight:600}
+#deskPane .deskWarn,#deskPane #deskNotice{color:#974814}
+.deskFoot{padding:6px 0 10px;border-top:1px solid #d6e4f1;max-height:50%;overflow:auto}
+#deskPane textarea{resize:none}
+html[data-motion=on] #deskPane details[open]>p{animation:stRise .2s ease-out}
+#roomBar button.needsAction:after{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff913d;margin:0 0 4px 4px}
+#deskOptions .deskRow{margin:6px 0}
+#deskOptions .deskRow select{flex:1 1 108px}
+#deskOptions .deskFields{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#deskPane .deskFields label{display:grid;gap:4px}
+#deskPane .deskFields textarea{box-sizing:border-box;width:100%;height:auto;min-height:58px;resize:vertical;line-height:1.35}
+#deskPane #deskHint{overflow-wrap:anywhere}
+#deskPane .deskCard:first-child{background:#fff}
+#deskSettings details{margin-block:10px;max-height:28dvh;overflow:auto}
+#deskSettings details p{font-size:13px;overflow-wrap:anywhere}
+#skillBox{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+#skillBox small,#skillBox details{color:#49627d;font-size:13px;line-height:1.55}
+#skillBox summary{cursor:pointer;padding:6px 0}
+#skillBox .skillList{overflow:auto;max-height:44dvh}
+#skillBox .skillList details{margin:0 0 9px;padding:0 6px;border-bottom:1px solid #dce6ef;white-space:pre-wrap}
+#skillBox .deskRow label{display:flex;align-items:center;gap:9px;flex:1;min-width:0;margin:0}
+#skillBox input[type=checkbox]{width:18px;height:18px;flex:none;margin:0;accent-color:#2364cf}
+#skillBox select,#skillBox textarea,#skillBox input:not([type=checkbox]){display:block;width:100%;min-width:0;box-sizing:border-box;padding:9px;border-radius:12px;border:1px solid #cddff4;margin-top:5px;font:inherit}
+#skillBox button{width:auto;padding:9px 13px}
+#skillBox .primary{margin-left:auto}
+#deskSelected{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;padding:4px 8px;color:#2154a3}
+#deskSelected[hidden]{display:none}
+#intakeMode,.orderReceipt{background:#e3efff;color:#15559c;font-size:12px;padding:5px 9px;border-radius:10px;max-width:100%;width:auto;min-height:28px}
+
+#intakeMode[aria-pressed=false]{background:#ebedf0;color:#485667}
+#repeatBox{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+#repeatBox details{padding:8px 0;border-bottom:1px solid #dae3f0}
+#repeatBox summary{font-weight:650;cursor:pointer}
+#repeatBox small{display:block;margin:9px 0;line-height:1.5;color:#44617d}
+#repeatBox textarea,#repeatBox input,#repeatBox select{font:inherit;border:1px solid #cad9ef;border-radius:10px;padding:9px;box-sizing:border-box;min-width:0;margin-top:8px}
+#repeatBox textarea{width:100%}
+#repeatBox .deskRow>*{flex:1 1 95px}
+#deskPane .deskFoot{max-height:60%}
+#deskSettings select{width:100%;max-width:100%}
+#individualBox{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+#individualBox label{display:block;margin:0;font-weight:600}
+#individualBox select,#individualBox textarea{display:block;width:100%;max-width:100%;min-width:0;font:inherit;font-weight:400;box-sizing:border-box;margin:5px 0 0;padding:9px;border:1px solid #cad9ef;border-radius:10px;background:white;color:#213957}
+#individualBox input[type=checkbox]{width:17px;height:17px;vertical-align:middle;margin:0 8px 0 0}
+#individualBox small{display:block;line-height:1.5;color:#465f7d}
+#individualBox .individualStatus{display:grid;gap:6px;background:#edf4ff;padding:12px;border-radius:14px}
+#individualBox button{margin:0;width:100%}
+#individualBox .integration{padding:12px;background:#f1f6fb;border-radius:14px}
+#individualBox .integration summary{cursor:pointer;font-weight:700}
+#individualBox .integration[open]>*+*{margin-top:10px}
+#individualBox .integration input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box;border:1px solid #cfdae7;border-radius:10px;padding:10px;background:white;color:#152d45}
+#individualBox .integration strong{display:block}
+#policyBox{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+#policyBox label{font-size:14px;font-weight:650}
+#policyBox :is(select,textarea){display:block;width:100%;max-width:100%;box-sizing:border-box;padding:10px 12px;margin-top:6px;font-size:14px;font-family:inherit;font-weight:400;line-height:1.55;color:#162e4b;background:#fff;border:1px solid #cddbea;border-radius:12px;resize:vertical}
+#policyBox small{line-height:1.55;color:#49627d}
+#policyBox small[role=status]{color:#116745;background:#e8f7ef;padding:9px 12px;border-radius:12px}
+#policyBox details{background:#edf4fc;border-radius:12px;padding:12px}
+#policyBox summary{cursor:pointer;font-weight:650}
+#policyBox details p{white-space:pre-wrap;max-height:28vh;overflow:auto;line-height:1.6}
+#policyBox .primary{position:sticky;bottom:0;margin:0}
+
+#modal:has(#individualBox){width:min(760px,95vw);max-width:95vw;scroll-padding-block:64px 108px}
+#modal:has(#individualBox)>.row:first-child{position:sticky;top:0;background:#fbfdff;z-index:3;padding-block:8px}
+#individualBox .setupGroup,#individualBox .saveRule{display:grid;gap:10px;min-width:0;padding:14px;border:1px solid #dce6f3;border-radius:16px;background:white}
+#individualBox .setupGroup>strong,#individualBox .saveRule small{color:#17579f;font-weight:700}
+#individualBox .setupGroup label{min-width:0;font-size:14px;line-height:1.5}
+#individualBox .setupGroup label:has(input){display:flex;align-items:center;min-height:30px;cursor:pointer}
+#individualBox .setupGroup input[type=checkbox]{flex:none;accent-color:#1869cf}
+#individualBox .saveRule{position:sticky;bottom:0;box-shadow:0 -6px 16px #23406b10;background:#f7fbff;z-index:2;align-items:center}
+#individualBox .saveRule button{min-height:42px}
+#individualBox .readPreview strong{margin-top:12px}
+
+@media(min-width:821px){
+ #individualBox{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #individualBox>*:not(.setupGroup){grid-column:1/-1}
+ #individualBox .setupGroup{align-content:start}
+ #individualBox .saveRule{grid-template-columns:minmax(0,1fr) auto auto}
+ #individualBox .saveRule button{width:auto;padding-inline:20px}
+}
+#deskList .usagePanel{padding:12px;background:#f3f7fc;border-radius:14px}
+#deskList .usagePanel summary{cursor:pointer;font-weight:700;color:#1557a2}
+#deskList .trend{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:8px}
+#deskList .trend>div{display:flex;align-items:end;gap:3px;height:54px}
+#deskList .trend>div{grid-column:1/-1;border-bottom:1px solid #b4cde6}
+#deskList .trend span{flex:1;background:#88b6ec;border-radius:4px 4px 0 0}
+#deskList .trend span:last-child{background:#1768ce}
+#deskList .limitAlert{display:block;color:#a3420b;background:#fff1db;border-radius:10px;padding:8px}
+#modal:has(#individualBox) #error:not(:empty){position:sticky;bottom:75px;background:#fff0ec;color:#922511;padding:10px;z-index:4;border-radius:12px}
+@media(max-width:820px){#modal:has(#individualBox) #error:not(:empty){bottom:140px}}
+
+/* One composer with optional routing controls */
+#routeCard summary{cursor:pointer;line-height:1.6;padding:8px 2px;color:#385675}
+#deskHint{flex:1;min-width:0;font-weight:500}
+#deskPane #deskWarning:empty,#deskPane #deskNotice:empty{display:none}
+#deskPane #deskWarning{color:#92400e}
+#deskAdvanced{margin:10px 0;padding:10px;border-radius:12px;background:#edf4fb}
+#deskAdvanced summary{cursor:pointer;font-size:13px}
+#deskPane #deskAdvanced label{flex-direction:row-reverse}
+.workspace #deskPane .deskCompose #deskText{width:100%;min-height:62px;resize:vertical;padding:12px;line-height:1.5;box-sizing:border-box}
+#deskPane .deskActions{margin-top:6px;justify-content:flex-end}
+#deskPane .deskActions button{margin:0;min-height:42px;flex:1 1 0;width:auto;min-width:0;text-align:center;justify-content:center}
+#deskPane .deskActions [hidden]{display:none}
+#deskPane .deskActions #deskSave{border:1px solid #cddff4;background:#f6f9ff;color:#294d78}
+#routeCard details{margin:8px 0}
+
+
+#deskPane #deskOptions{overflow:auto;min-height:0;padding:10px 2px}
+#deskPane :is(#deskOptions,.deskFoot,#deskFeed,#deskCustom)[hidden]{display:none!important}
+#deskPane #deskOptions .deskFields{margin:12px 0}
+#deskPane .deskReceipt:not(:empty){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;color:#17634e;font-size:13px}
+#deskPane .deskIntro{padding:24px 6px;max-width:420px}
+#deskPane .deskIntro strong{font-size:18px}
+#deskPane .deskIntro p{color:#506783;font-size:14px;line-height:1.6}
+#deskPane #deskCustom{white-space:normal;font-size:12px}
+#deskPane #deskSave{font-size:13px;border:0;background:transparent;color:#37567a}
+#deskPane #deskSend{flex:1.35}
+#liveTools details summary,#workShortcuts summary{cursor:pointer;padding:10px;color:#385675}
+#liveTools details[open]{flex-basis:100%}
+#liveTools details button{margin:3px}
+#deskPane .deskAnswer{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+/* compact */
+/* Size the two panels from the actual header, including window zoom. */
+body.workspace{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;grid-template-columns:minmax(0,1fr);overflow:hidden}
+body.workspace>main{height:auto;min-height:0;min-width:0;grid-template-rows:minmax(0,1fr)}
+body.workspace>header{min-width:0;max-width:100%}
+body.workspace>main>aside{min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;container-type:inline-size;container-name:chatbox;scrollbar-width:thin}
+.workspace aside>.chatHead{flex:none;gap:4px}
+.workspace #channel{min-width:0;overflow-wrap:anywhere;line-height:1.2}
+.workspace #channel img{max-width:28px;height:auto}
+.workspace :is(#log,#roomLines,#deskFeed,#roomThread,#deskPane,#roomBar,#compose,#roomSend,#streamText,#replyWatch){min-width:0;box-sizing:border-box}
+.workspace #log,.workspace #roomLines,.workspace #deskFeed{min-height:64px;flex:1 1 0;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;overscroll-behavior:contain}
+.workspace #roomThread,.workspace #deskPane{flex:1 1 0;min-height:min(238px,60dvh);overflow:auto}
+.workspace :is(#roomMeta,#roomSend,#compose,#replyWatch,.deskFoot){flex:none}
+.workspace #roomMeta{max-height:min(120px,22dvh);overflow:auto}
+.workspace #roomMeta strong{display:block;font-size:15px;white-space:normal}
+.workspace :is(#roomSend button,.bubbleRow p,.bubbleRow summary,#log article p,#log article strong,#deskFeed strong,.deskCard button,#chatTools button){overflow-wrap:anywhere;word-break:normal;white-space:normal;min-width:0;max-width:100%}
+.workspace :is(.bubbleRow p,#log article p){white-space:pre-wrap}
+.workspace :is(#roomSend button,#chatTools button){height:auto;min-height:30px}
+.workspace :is(#roomMeta small,#deskFeed strong,#roomSend button){display:block}
+.workspace #roomSend button{width:100%;border-radius:12px;background:#e5effe;color:#1954a2}
+.workspace #roomSend:empty{padding:0}
+.workspace #roomBar{overflow-x:auto;scrollbar-width:thin}
+.workspace #roomBar .roomTabs{scroll-behavior:auto;overscroll-behavior-inline:contain}
+#roomBar .roomCompact{display:none}
+.workspace .deskFoot{max-height:min(50%,225px);overflow:auto;padding-bottom:max(7px,env(safe-area-inset-bottom))}
+.workspace #deskPane .deskCompose textarea{width:0;flex:1 1 0;min-height:44px}
+.workspace #deskPane .deskRow{min-width:0}
+.workspace #deskPane #deskScope{flex:1 1 100px}
+.workspace #compose #picker{left:0;right:0;max-height:min(220px,36dvh)}
+.workspace #compose #msg{display:block;max-width:100%;overflow:auto}
+.workspace #toolsFold[open] #chatTools{max-height:min(140px,23dvh);overflow:auto}
+.workspace #replyRows{max-height:min(145px,18dvh)}
+@media(min-width:821px) and (max-width:1100px){
+ body.workspace:not(.wide)>main{grid-template-columns:minmax(0,1fr) clamp(328px,33vw,370px)}
+}
+@media(max-width:820px){
+ body.workspace:not(.chatting)>main>aside{display:none}
+ body.workspace:not(.chatting)>main>section{flex:1;min-height:0;height:auto}
+ body.workspace.chatting>main>section{display:none}
+ body.workspace.chatting>main>aside{display:flex;flex:1;margin:0}
+ .workspace #expand{display:none}
+}
+@container chatbox (max-width:600px){
+ .workspace #roomBar{gap:4px;margin:4px 7px;padding:3px}
+ .workspace #roomBar button{padding:5px 8px;font-size:12px}
+ .workspace #roomBar .roomTabs{display:none}
+ .workspace #roomBar .roomCompact{display:block;min-width:0;flex:1 1 0;width:0;font:inherit;font-size:13px;border:0;border-radius:9px;background:#fff;color:#20466e;height:32px;padding:0 4px}
+ .workspace #roomBar .roomCompact.selected{background:#235bb6;color:white}
+ .workspace aside>.chatHead{min-height:46px;padding:0 9px}
+ .workspace #channel{font-size:16px}
+ .workspace #compose{padding:8px;margin:4px 9px max(9px,env(safe-area-inset-bottom))}
+ .workspace #log,.workspace #roomLines{padding:0 10px 10px}
+ .workspace #deskPane{padding:5px 8px}
+ .workspace #deskPane .deskRow button{font-size:12px;padding:7px 8px}
+ .workspace #roomMeta,.workspace #roomSend{padding:6px 10px}
+ .workspace #log article{gap:6px}
+ .workspace #log article img{width:30px;height:30px}
+}
+@media(max-height:600px){
+ body.workspace>header{height:44px}
+ body.workspace>header nav button{height:34px}
+ .workspace aside>.chatHead{min-height:36px;padding:0 8px}
+ .workspace #replyWatch{padding:3px;margin:0 8px}
+ .workspace #roomBar{margin:2px 7px;padding:2px}
+ .workspace #roomBar button{min-height:29px}
+ .workspace.chatting #compose,.workspace #compose{padding:5px 8px;margin:2px 8px max(5px,env(safe-area-inset-bottom))}
+ .workspace.chatting #msg,.workspace #msg{height:32px;min-height:0}
+ .workspace #compose button{height:30px}
+ .workspace #toolsFold{margin:0}
+ .workspace #deskPane .deskFoot{max-height:none}
+ .workspace #deskPane .deskFoot textarea{height:40px}
+ .workspace #deskPane #deskOptions[open]{max-height:70px;overflow:auto}
+ .workspace #roomMeta{max-height:64px}
+}
+@media(max-width:600px){
+ .workspace header>.brand{font-size:0;gap:0}
+ .workspace header nav #openBoard{display:none}
+ .workspace header nav button{padding:0 5px}
+ #crew .crewTools{flex-wrap:wrap}
+ #crew .crewTools input{flex:1 1 100%}
+}
+#modal:has(#hireForm,#hireConnect,#hireResult){width:min(410px,95vw);max-height:90dvh;overflow:auto}
+#hireForm,#hireResult,#hireConnect{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:14px}
+#modal #hireForm label,#modal #hireResult label{margin:0;min-width:0;display:grid;gap:5px;font-size:13px;font-weight:650;color:#3d5776}
+#modal #hireForm :is(input,select),#modal #hireResult input{margin:0;display:block;width:100%;min-width:0;padding:11px;font-size:15px}
+#hireForm .hirePair{display:grid;grid-template-columns:minmax(0,1fr) minmax(86px,.65fr);gap:10px}
+#modal #hireForm p,#modal #hireResult p{margin:0;font-size:13px}
+#hireNote{font-size:14px;color:#9a301c}
+#hireNote:empty,#hirePending:empty{display:none}
+#hirePending{margin-top:18px}
+#modal :is(#hirePending,#hireResult,#hireConnect) button{white-space:normal;overflow-wrap:anywhere}
+#hireResult strong{display:block;overflow-wrap:anywhere}
+#modal #hireSubmit:disabled{opacity:.6}
+
+@media(max-height:450px){
+ .workspace #log .empty{margin:4px auto}
+ .workspace #log .empty:before,.workspace #log .empty h3{display:none!important}
+ .workspace #roomThread,.workspace #deskPane{min-height:0}
+ .workspace #deskPane .deskFoot{max-height:60%}
+ .workspace #deskPane #deskFeed{min-height:42px}
+ .workspace #deskHint{font-size:11px}
+ .workspace #deskPane .deskFoot:focus-within{max-height:75%}
+ .workspace #compose{position:sticky;bottom:0;z-index:2;background:#f4f8ff}
+}
+.workspace .deskCard,.workspace #deskPane .deskFoot{min-width:0}
+#modal .crewTools input{min-width:0}
+.workspace #deskPane>div.deskRow{flex:none}
+
+/* Keep the staff search readable when the dialog is narrow. */
+.workspace #crew .crewTools{flex-wrap:wrap}
+.workspace #crew .crewTools input{flex:1 1 165px;min-width:0}
+.workspace #menuList button,.workspace #deskManage button{min-height:44px}
+.workspace #deskPane #deskHead{min-width:0;overflow-wrap:anywhere}
+
+/* Chat sidebar and conversation list */
+.workspace header #reportTab,.workspace header #toggleChat{align-items:center;justify-content:center;color:#345274;background:transparent;padding:8px;flex:none;border-radius:12px}
+.workspace header #reportTab{display:inline-flex!important}
+.workspace header #toggleChat svg{display:block;width:21px;height:21px}
+.workspace header #toggleChat[aria-expanded=true],.workspace header #reportTab:hover{background:#e3efff;color:#155ab7}
+.workspace #expand,.workspace #roomBar[hidden],.workspace .docTray[hidden],.workspace #toolsFold:has(#chatTools[hidden]){display:none!important}
+.workspace #chatSide #roomBar:not([hidden]){display:block;overflow:auto;flex:1 1 0;min-height:0;margin:0;padding:8px;background:transparent;border-radius:0}
+#chatSide #roomBar .newChat{width:100%;background:#e5f0ff;color:#1657a7;margin:2px 0 8px;min-height:38px}
+#chatSide #roomBar .talkItem{display:grid;width:100%;grid-template-columns:40px minmax(0,1fr) auto;gap:4px 9px;align-items:center;text-align:left;padding:12px 8px;background:transparent;white-space:nowrap}
+#chatSide #roomBar .talkItem:hover,#chatSide #roomBar .talkItem:focus-visible{background:#e9f2ff}
+#chatSide .talkFace{grid-row:1/3;display:grid;place-items:center;background:#e6effd;color:#21599b;font-size:13px;width:40px;height:40px;border-radius:16px}
+#chatSide .pendingTalk .talkFace{background:#2166cc;color:white}
+#chatSide .talkItem strong,#chatSide .snippet{min-width:0;display:block;overflow:hidden;text-overflow:ellipsis}
+#chatSide .talkItem strong{color:#182f48;font-size:15px}
+#chatSide .snippet{grid-column:2/4;font-size:13px;color:#53687c;font-weight:400}
+#chatSide .talkItem small{font-size:10.5px;color:#597185;margin:0}
+#chatSide .chatContent{display:block;min-width:0;max-width:100%;text-align:left}
+#chatSide .chatLong,#chatSide .docOpen{display:block;margin:6px 0;border-radius:15px;background:#eef4fb;color:#203853;padding:10px 13px;white-space:normal;line-height:1.55;overflow-wrap:anywhere;max-width:100%}
+#chatSide .chatLong summary{cursor:pointer;font-weight:600}
+#chatSide .chatOriginal{background:transparent;font-size:11px;color:#54677f;padding:2px 0;cursor:pointer}
+#chatSide .chatOriginal pre,#filePreview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:46vh;overflow:auto}
+#filePreview strong{overflow-wrap:anywhere}
+#chatSide .docOpen{color:#135ca8;font-size:13px}
+#compose .docTray button,.docTray button{max-width:82%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+#chatSide #compose .clipButton{padding:4px;font-size:16px}
+#chatSide #log time{white-space:nowrap;font-size:11px}
+#officeTime{white-space:pre-line;text-align:center;letter-spacing:0}
+@media(max-width:1100px){#officeTime{font-size:11px;padding:4px 6px}.workspace .toolbar #count{display:none}}
+@media(max-width:600px){.workspace header #reportTab{padding:4px}.workspace .toolbar{flex-wrap:wrap;height:auto}.workspace #title{max-width:48%}}
+@media(min-width:821px){.workspace:not(.wide) #chatSide{animation:showSide .39s cubic-bezier(.22,1,.32,1)}}
+@keyframes showSide{from{opacity:0;transform:translateX(34px)}to{opacity:1;transform:translateX(0)}}
+#chatSide #roomSend:has(.groupReply){display:block;padding:6px}
+#chatSide .groupReply{display:block;width:100%;padding:8px 11px;background:#f3f7fc;border-radius:16px}
+#chatSide .groupReply textarea{display:block;margin:0;width:100%;max-width:100%;background:transparent;border:none;resize:vertical;min-height:42px;padding:5px;font:inherit}
+#chatSide .groupActions{display:flex;align-items:center;justify-content:space-between}
+#chatSide .groupActions button{flex:0 0 auto;width:auto;min-height:32px;padding:6px 12px}
+#chatSide #roomBar .inboxSwitch{position:sticky;top:0;z-index:1;display:flex;padding:3px;gap:3px;background:#e9eff7;border-radius:13px;margin-bottom:9px}
+#chatSide #roomBar .inboxSwitch button{flex:1 1 0;background:transparent;border-radius:10px;color:#496178;font-weight:600}
+#chatSide #roomBar .inboxSwitch [aria-pressed=true]{background:#fff;color:#154d97;box-shadow:0 1px 4px #19375018}
+#chatSide .inboxSwitch .hasUnread:after{content:'';display:inline-block;background:#ec555b;width:6px;height:6px;margin:0 0 5px 4px;border-radius:50%}
+#chatSide #compose #toolsFold{position:static;margin:0;display:block}
+#chatSide #toolsFold summary,#chatSide #compose .clipButton,#chatSide .groupActions .clipButton{display:grid;place-items:center;box-sizing:border-box;width:34px;height:34px;min-height:0;list-style:none;border:0;background:transparent;cursor:pointer;color:#516881;padding:0;border-radius:11px;flex:none}
+#chatSide #toolsFold summary{font:400 23px/1 system-ui}
+#chatSide #toolsFold summary::-webkit-details-marker{display:none}
+#chatSide #toolsFold[open] summary,#chatSide .clipButton:hover{background:#e1edfc}
+#chatSide #compose #toolsFold #chatTools{position:absolute;left:0;bottom:49px;background:white;z-index:8;border:1px solid #e2e9f4;box-shadow:0 7px 24px #142d4d26;border-radius:14px;padding:8px;max-width:100%;max-height:min(190px,36dvh);overflow:auto;gap:4px;margin:0}
+#chatSide #compose #chatTools #intakeMode{height:34px;font-size:13px}
+#chatSide #compose #intakeMode[aria-pressed=true]{background:#e1eeff;color:#124b98}
+#chatSide #compose #send.aiSend{width:auto;min-width:54px;padding:0 8px;display:flex;gap:5px;align-items:center;justify-content:center}
+#chatSide #compose #send.aiSend:before{content:'AI';font-size:12px;font-weight:700}
+#chatSide .replyLine{grid-template-columns:minmax(0,1fr) auto}
+#chatSide #pinRoom{display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:10px;flex:none}
+#chatSide #pinRoom[hidden]{display:none}
+#chatSide #pinRoom[aria-pressed=true]{background:#e1eeff;color:#1757ba}
+#chatSide #pinRoom[aria-pressed=true] svg{fill:#a0cbff}
+#chatSide img.talkFace{object-fit:contain;display:block}
+/* workspace */
+/* Shared navigation and workspace surfaces */
+body.workspace{--accent:#195cce;--ink:#172d4c;--edge:#dce5f2;--muted:#50627b;background:radial-gradient(ellipse at 90% 94%,#d3eee9,transparent 48%),radial-gradient(ellipse at 0 4%,#d7e6ff,transparent 54%),#eef3fc;color:var(--ink)}
+body.workspace>header{height:66px;gap:8px;padding:0 clamp(14px,2vw,32px);background:#ffffffdb;box-shadow:0 2px 16px #254c7e08;border-bottom:1px solid #fff;z-index:var(--z-header)}
+.workspace>header .brand{font-size:22px;gap:8px}
+.workspace .brand svg{width:33px;height:33px}
+body.workspace>header nav{margin-left:clamp(10px,2vw,34px);gap:4px}
+body.workspace>header nav :is(#people,#chatTab,#home,#openBoard,#deskNav){position:relative;display:inline-flex!important;align-items:center;justify-content:center;height:40px;gap:7px;padding:0 14px;font-size:15px;font-weight:600;border:0;box-shadow:none;border-radius:12px;background:none;color:#4b5d77}
+body.workspace>header nav button svg{display:block;width:19px;height:19px}
+body.workspace>header nav :is(#people,#chatTab,#home,#openBoard,#deskNav):hover{background:#f0f4fb}
+body.workspace>header nav :is(#people,#chatTab,#home,#openBoard,#deskNav).active{background:#e5efff;color:var(--accent);font-weight:750}
+#openBoard[data-total]:not([data-total=""]):after{content:attr(data-total);border-radius:10px;padding:2px 5px;background:#d34442;color:white;font-size:11px}
+body.workspace>header :is(#officeMenu,#reportTab,#toggleChat,.findCommand){border:0;background:none;box-shadow:none;color:#425773;min-width:38px;height:38px;padding:8px;gap:6px;border-radius:11px}
+body.workspace>header #officeMenu{display:inline-flex;align-items:center}
+body.workspace>header .findCommand{background:#f1f5fb;padding:0 12px;font-size:13px}
+.findCommand kbd{font:500 11px system-ui;border:1px solid var(--edge);background:white;border-radius:5px;padding:2px 5px;margin-left:9px}
+body.workspace>header :is(#officeMenu,#reportTab,#toggleChat,.findCommand):hover,body.workspace>header #toggleChat[aria-expanded=true]{color:var(--accent);background:#e5efff}
+body.workspace .toolbar{padding:16px 0 7px;gap:10px;min-height:58px;height:auto}
+body.workspace .toolbar #title{font-size:21px;overflow:hidden;text-overflow:ellipsis;max-width:32%;min-width:0}
+.workspace #title:focus-within{outline:2px solid #4789e6;border-radius:6px}
+.workspace .toolbar #officeTime,.workspace .toolbar #count{background:none;box-shadow:none;border:none;font-size:13px;color:#4b607b;padding:3px;white-space:nowrap}
+.workspace .toolbar #count{display:flex;gap:6px}
+.workspace #count:empty{display:none}
+.workspace #count:not(.hasOnline):before{background:#8492a5}
+.workspace #count:before{content:'';width:7px;height:7px;border-radius:50%;background:#24937e}
+body.workspace .toolbar :is(#quickHire,#levels button){height:38px;padding:0 14px;background:#ffffffdb;box-shadow:0 2px 6px #2a47740d;border:1px solid #fff;color:#244f84;font-size:14px;border-radius:12px;white-space:nowrap}
+body.workspace .toolbar #levels .projectLink{background:#236adc;color:white;border:0;box-shadow:0 4px 10px #235ac521}
+body.workspace .toolbar :is(#quickHire,#levels button):hover{filter:brightness(.96)}
+body.workspace #tools3,body.workspace .zoom{background:#ffffffe6;border:1px solid white;border-radius:15px;box-shadow:0 4px 18px #18376412}
+.workspace footer{color:#425974}
+body.workspace>main>#chatSide{background:#ffffffeb;border:1px solid white;box-shadow:0 8px 35px #193f7210}
+.workspace #chatSide>.chatHead{min-height:56px;padding:6px 16px;border-bottom:1px solid #e5ebf3}
+.workspace #channel{font-size:18px}
+#chatSide #roomBar .inboxSwitch{background:#eaf0f9;padding:4px}
+#chatSide #roomBar .roomSearch,#modal #actionBox input{width:100%;margin:0 0 10px;font-size:14px;padding:11px 14px;border:1px solid var(--edge);color:var(--ink);border-radius:12px;background:#f7f9fd}
+
+#chatSide #roomBar .talkItem{padding:13px 10px;gap:5px 11px;border-radius:13px}
+#chatSide #roomBar .talkItem .snippet{color:#5d7089}
+#chatSide #roomBar .talkItem .talkFace{border-radius:14px}
+#chatSide #roomBar .newChat,#deskPane .deskDirect{background:#e7f0ff;color:#164fae}
+#chatSide #roomBar .newChat:hover{background:#d9e8ff}
+.workspace :is(#deskPane,#compose) textarea:focus{outline:0}
+.workspace #compose:focus-within{box-shadow:0 0 0 2px #78a8f5}
+.workspace #deskPane textarea:focus{outline:2px solid #78a8f5}
+.workspace #deskPane>.deskRow:first-child{padding:6px 0;gap:4px}
+.workspace #deskHead{font-size:13px;overflow-wrap:anywhere}
+.workspace #deskPane>.deskRow:first-child button{font-size:13px;padding:7px 8px}
+.workspace #modal{background:#fbfcff;border:1px solid #ffffffeb;box-shadow:0 24px 80px #162f5630;max-height:92dvh}
+.workspace #modal::backdrop{background:#14284946;backdrop-filter:blur(5px)}
+.workspace #modal>.row:first-child h2{font-size:20px;color:var(--ink)}
+.workspace #modal #close{background:#eaf0f8;color:#425470;width:34px;height:34px;border-radius:12px}
+.workspace #modal:has(#actionBox){width:min(480px,94vw)}
+#modal #menuList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#modal #menuList button{justify-content:flex-start;align-items:center;gap:10px;font-weight:600;font-size:14px;min-width:0;padding:14px 12px;white-space:normal;overflow-wrap:anywhere;border-radius:14px;background:white;border:1px solid var(--edge)}
+#modal #menuList button svg{color:#2b68bc}
+#modal #menuList button:is(:hover,:focus-visible){background:#eaf2ff;border-color:#84aeef}
+#modal :is(input,select,textarea):not([type=checkbox],[type=radio]):focus{outline:2px solid #75a6f1;outline-offset:1px}
+#modal #addCrew,#modal #hireSubmit{background:#236adc;color:white}
+#modal #crew .crewFoot{background:#f8fbff}
+#modal :is(.crewCard,.option){border:1px solid #e2e9f4;background:white}
+.workspace .searchEmpty{padding:20px 12px;text-align:center;color:#566a84;line-height:1.65;word-break:keep-all}
+.workspace button:disabled{cursor:default;opacity:.55}
+@media(max-width:1100px){
+ body.workspace>header nav :is(#people,#chatTab,#home,#openBoard,#deskNav){padding:0 10px;font-size:14px}
+ .findCommand span,.findCommand kbd,.workspace .toolbar #count{display:none}
+ body.workspace>header .findCommand{padding:8px}
+}
+@media(min-width:821px) and (max-width:1100px){
+ body.workspace>header nav :is(#people,#chatTab,#home,#openBoard,#deskNav){padding:0 8px}
+ .workspace:not(.wide) .toolbar #officeTime{display:none}
+ body.workspace>header{gap:3px}
+}
+@media(max-width:820px){
+ body.workspace{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+ body.workspace>header{height:50px;gap:4px;padding:0 12px;backdrop-filter:none;-webkit-backdrop-filter:none}
+ body.workspace>header>.sp{display:block}
+ body.workspace>header .brand{font-size:19px}
+ body.workspace>header .brand svg{width:28px;height:28px}
+ body.workspace>header nav{position:fixed;inset:auto 0 0;margin:0;display:grid;grid-template-columns:repeat(5,1fr);height:calc(62px + env(safe-area-inset-bottom));padding:5px 6px calc(5px + env(safe-area-inset-bottom));gap:2px;background:#fafdff;border-top:1px solid var(--edge);box-shadow:0 -4px 20px #24436b09}
+ body.workspace>header nav :is(#people,#chatTab,#home,#openBoard,#deskNav){width:100%;padding:3px;height:52px;flex-direction:column;gap:4px;font-size:12px}
+ #openBoard[data-total]:not([data-total=""]):after{position:absolute;right:4px;top:0}
+ body.workspace .toolbar{flex-wrap:wrap;gap:6px;padding:9px 0 2px;min-height:44px}
+ body.workspace .toolbar #title{font-size:17px;max-width:44%}
+ body.workspace .toolbar :is(#quickHire,#levels button),body.workspace .toolbar #levels .projectLink{padding:0 9px;height:34px;font-size:12px}
+ .workspace #chatSide>.chatHead{min-height:46px}
+ body.workspace>main>#chatSide{border:0;border-radius:0}
+ #chatSide #roomBar .roomSearch,#modal #actionBox input{font-size:16px}
+}
+@media(max-width:600px){.workspace .toolbar #officeTime{display:none}#modal #menuList button{font-size:13px;padding:11px 8px;gap:7px}}
+@media(max-width:600px){#modal #menuList{grid-template-columns:1fr}}
+@media(max-height:520px) and (max-width:820px){
+ body.workspace{padding-bottom:42px}
+ body.workspace>header{height:42px}
+ body.workspace>header nav{height:42px;padding:3px}
+ body.workspace>header nav :is(#people,#chatTab,#home,#openBoard,#deskNav){height:36px;flex-direction:row}
+}
+#tools3 #pause.motionStopped{background:#e1ecff;color:#1558bd;border-radius:12px}
+#motionMode{display:block;width:100%;padding:10px;margin:6px 0 12px}
+@keyframes stActivate{from{scale:.94}60%{scale:1.025}to{scale:1}}
+@keyframes stOfficeIn{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+body.workspace>header nav{isolation:isolate}
+@media(min-width:821px){body.workspace>header nav{position:relative}}
+body.workspace>header nav::before{content:'';position:absolute;top:0;left:0;z-index:-1;pointer-events:none;width:var(--pill-width,0);height:var(--pill-height,0);transform:translate3d(var(--pill-x,0),var(--pill-y,0),0);border-radius:13px;background:#e1edff;box-shadow:inset 0 1px 2px #ffffffa8}
+body.workspace>header nav :is(#people,#chatTab,#home,#openBoard,#deskNav).active{background:transparent}
+html[data-motion=on] .workspace nav::before{transition:transform .39s cubic-bezier(.23,1,.32,1),width .32s cubic-bezier(.23,1,.32,1),height .25s ease}
+html[data-motion=on] .workspace nav button.active svg{animation:stActivate .32s ease-out}
+html[data-motion=on] #chatSide #roomBar .talkItem{transition:background-color .22s,scale .28s cubic-bezier(.22,1,.32,1)}
+html[data-motion=on] #chatSide #roomBar .talkItem:active{scale:.975}
+html[data-motion=on] .workspace .map{animation:stOfficeIn .42s cubic-bezier(.2,.8,.2,1)}
+html[data-motion=on] .workspace #menuList button:hover{translate:0 -2px}
+html[data-motion=on] .workspace .crewCard[open] .crewGrid{animation:stRise .24s ease-out}
+.workspace #chatSide #compose>#intakeMode{display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:5px 9px;min-height:30px;height:auto;background:#e8edf5;color:#435571;margin:0 0 6px;font-size:13px}
+.workspace #chatSide #compose>#intakeMode[aria-pressed=true]{color:#194da6;background:#e3eeff}
+.workspace #chatSide #compose>#intakeMode:after{content:'⇄';font-size:15px}
+
+@media(max-width:600px){
+ .workspace footer{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;padding:4px 0 9px}
+ .workspace footer span{white-space:nowrap;gap:3px;flex:none;font-size:11px}
+ .workspace footer>.sp{display:none}
+ .workspace footer .zoom{order:-1;margin-left:auto;flex:none}
+ .workspace footer:before{content:'';order:-1;flex:0 0 calc(100% - 106px)}
+}
+@media(max-width:600px){.workspace footer span{font-size:10px}}
+
+/* Keep motion on the compositor. Layout and scroll positions stay in place. */
+@keyframes stPanelIn{from{opacity:.3;translate:26px 0}to{opacity:1;translate:0 0}}
+@keyframes stBubbleIn{from{opacity:.25;translate:0 14px;scale:.965}to{opacity:1;translate:0 0;scale:1}}
+html[data-motion=on]{
+ --settle:cubic-bezier(.19,.89,.27,1);
+ --spring:cubic-bezier(.23,.96,.32,1.14);
+}
+html[data-motion=on] .workspace:not(.wide) #chatSide{animation:stPanelIn .42s var(--settle)}
+html[data-motion=on] #roomLines .newBubble{animation:stBubbleIn .4s var(--settle);transform-origin:left bottom}
+html[data-motion=on] #roomLines .newBubble.self{transform-origin:right bottom}
+html[data-motion=on] #modal[open]{transition:opacity .23s ease-out,scale .42s var(--spring),translate .4s var(--settle)}
+html[data-motion=on] #modal[open]::backdrop{transition:opacity .26s ease-out}
+html[data-motion=on] .workspace :is(input,textarea,select){transition:border-color .22s,background-color .22s,box-shadow .24s}
+html[data-motion=on] .workspace :is(.talkFace,.crewCard summary img,header button svg,nav button svg,#tools3 button svg){transition:scale .34s var(--spring)}
+html[data-motion=on] .workspace #menuList button{transition:translate .28s var(--settle),scale .32s var(--spring),background-color .2s,border-color .2s}
+html[data-motion=on] .workspace #menuList button:active{scale:.965;transition-duration:.09s}
+@media(hover:hover){
+ html[data-motion=on] .workspace :is(.talkItem:hover .talkFace,.crewCard summary:hover img,header button:hover svg,nav button:hover svg,#tools3 button:hover svg){scale:1.08}
+}
+html[data-motion=off] .workspace *::before,html[data-motion=off] .workspace *::after{animation:none!important;transition:none!important}
+
+/* Native same-origin office navigation where supported. */
+@view-transition{navigation:auto}
+@keyframes stArrive{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes stLeave{to{opacity:0;transform:scale(.99)}}
+html[data-motion=on]::view-transition-new(root){animation:stArrive .38s cubic-bezier(.2,.85,.24,1) both}
+html[data-motion=on]::view-transition-old(root){animation:stLeave .18s ease-out both}
+html[data-motion=off]::view-transition-group(*),html[data-motion=off]::view-transition-old(*),html[data-motion=off]::view-transition-new(*){animation:none!important}
+#pcPanel .authState,#pcPanel .pcUser small{font-size:13px;color:#8c5315;font-weight:650}
+#pcPanel [data-ok=true],#pcPanel .pcUser small[data-ok=true]{color:#097155}
+#pcPanel .pcUser{flex-wrap:wrap;gap:6px 10px}
+#pcPanel .pcUser span{flex:1 1 118px;overflow-wrap:anywhere}
+#pcPanel .testSeat,#chatSide #rollCall,#chatSide #rollResult button{font-size:12px;white-space:nowrap;width:auto;height:auto;min-height:30px;background:#e4eeff;color:#174d9f;border-radius:10px;padding:6px 9px}
+
+#chatSide #rollResult{flex:none;max-height:35%;overflow:auto;border-radius:14px;background:#eff5ff;margin:5px 10px;padding:12px;font-size:14px;color:#213958;overflow-wrap:anywhere}
+#chatSide #rollResult small{display:block;margin-top:4px;color:#516988}
+#chatSide #rollResult p{margin:6px 0;line-height:1.45}
+#chatSide #rollResult button{margin:4px 4px 0 0;background:white}
+#pcPanel .pcUser .recentPC{flex-basis:100%;margin:0;color:#52647b;font-size:12px;font-weight:400}
+
+#pcPanel .authState[data-ok=true]{color:#097155}
+/* Presence always has a label or tooltip alongside the color. */
+#seats .seat .signal.idle,.personState .signal.idle{background:#16a34a;box-shadow:0 0 0 2px #16a34a20}
+#seats .seat .signal:is(.doing,.cooperating),.personState .signal:is(.doing,.cooperating){background:#dc2626;box-shadow:0 0 0 2px #dc262625}
+#pcPanel .pcUser small[data-presence=online],#chatSide [data-presence=online],#crew .personState[data-presence=online] small{color:#15803d}
+#pcPanel .pcUser small[data-presence=busy],#chatSide [data-presence=busy],#crew .personState[data-presence=busy] small{color:#dc2626}
+#pcPanel [data-pc-person]:is([data-presence=online],[data-presence=busy])::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px}
+#chatSide #roomBar .talkItem small[data-presence=busy]{color:#dc2626}
+#chatSide #roomBar .talkItem small[data-presence=online]{color:#15803d}
+#areaEditor{display:grid;gap:12px}
+#areaEditor p{margin:0 0 4px;font-size:14px;line-height:1.55;color:#50627a}
+#areaEditor .areaRow{display:grid;align-items:center;grid-template-columns:9px minmax(68px,auto) minmax(0,1fr);gap:10px;margin:0;font-weight:600;font-size:14px}
+#areaEditor .areaRow i{width:9px;height:9px;border-radius:50%}
+#areaEditor .areaRow input{min-width:0;width:100%;margin:0;padding:10px 12px;font-size:16px}
+#areaEditor .areaActions{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+#areaEditor .areaActions button{padding:10px 16px}
+#crew .areaEditLink{width:100%;margin:6px 0 10px;color:#174d9f;background:#eef5ff;padding:9px}
+#zones .zoneLabel[data-level]{max-width:min(11em,21%);overflow:hidden;text-overflow:ellipsis}
+
+footer span:has(i.idle){color:#15803d}
+footer span:has(i.doing){color:#dc2626}
+footer span i.idle{background:#16a34a}
+footer span i.doing{background:#dc2626}
+#areaEditor .areaRow:has(button){grid-template-columns:9px minmax(58px,auto) minmax(0,1fr) auto}
+#areaEditor .areaRow button{width:auto;min-height:36px;padding:6px 10px;font-size:13px}
+
+#roomPages{border:1px solid #c5d8eb;background:#ffffffde;color:#174d85;font:inherit;cursor:pointer}
+#settingsTabs,.jobFilters,.devPresets{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+#settingsTabs{background:#edf2fa;border-radius:16px;padding:5px}
+#settingsTabs button{flex:1 1 auto;padding:10px 6px;background:none;box-shadow:none;border:none;font-size:14px;color:#475c75}
+#settingsTabs button[aria-pressed=true]{background:#fff;color:#1658c0;box-shadow:0 2px 7px #22456613}
+#modal :is(#officePrefs,#workPrefs,#pcPrefs)[hidden]{display:none!important}
+#modal :is(#officePrefs,#workPrefs,#pcPrefs):not([hidden]){display:grid;gap:10px}
+#modal .jobFilters button,#modal .devPresets button{padding:8px 10px;font-size:13px;border-radius:12px}
+#modal .jobFilters [aria-pressed=true]{background:#155dcc;color:white}
+#deskList .roomRow{display:grid;width:100%;gap:6px;height:auto;margin:9px 0;padding:14px;text-align:left;overflow-wrap:anywhere;white-space:normal}
+#deskList .roomRow small{color:#52637b}
+.devStatus{border:1px solid #d1e4ff;background:#f1f7ff;display:grid;gap:9px;padding:16px;border-radius:16px;margin:12px 0}
+.devStatus progress{accent-color:#1868d4;width:100%}
+
+
+body.workspace>header nav #deskNav{color:#1656a8;background:#e9f2ff}
+body.workspace>header #reportTab{white-space:nowrap;font-size:13px;font-weight:650}
+#workShortcuts{display:grid;gap:8px}
+#modal:has(#desk,#board,#reports,#newWorkEntry,#workShortcuts,#hRoom){background-image:none;background-color:#f8fafc}
+#desk h3{padding-top:14px;border-top:1px solid #dce3ec;font-size:15px}
+#desk #crewPick{display:grid;gap:6px}
+#desk .projectCandidates{display:grid;max-height:240px;overflow:auto}
+#desk label.projectCandidate{display:flex;align-items:center;gap:8px;padding:6px 8px;min-height:44px;margin:0;border-bottom:1px solid #e2e8ef;cursor:pointer}
+#desk label.projectCandidate[hidden]{display:none}
+#desk .projectCandidate:has(:checked){background:#e9f2ff}
+#desk .projectCandidate img{width:31px;height:31px;object-fit:cover;border-radius:50%}
+#desk .projectCandidate small{display:block;color:#53647a;overflow-wrap:anywhere}
+#reports .inboxTabs{display:flex;gap:8px;margin-bottom:12px}
+#reports .inboxTabs button{min-height:40px;padding:7px 12px}
+#reports .inboxTabs [aria-pressed=true],body.workspace>header .updateReady{background:#e4eeff;color:#174986}
+#modal:has(#desk)>.row:first-child{position:sticky;top:0;z-index:3;background:#f8fafc}
+#desk .projectFooter{position:sticky;bottom:0;z-index:2;background:#f8fafc;padding:3px 0}
+.employeeMenu small{display:block;color:#435872;max-width:240px;line-height:1.45}
+#staffWindow{display:grid;gap:12px;overflow-wrap:anywhere;min-width:0}
+#staffWindow :is(label,input,textarea,select){display:block;width:100%;min-width:0;box-sizing:border-box;font:inherit}
+#staffWindow :is(input,textarea,select){margin-top:6px;border:1px solid #cdd7e2;border-radius:10px;padding:10px;background:white;color:#19344f}
+#staffWindow .browserButtons{display:flex;flex-wrap:wrap;gap:6px}
+#staffWindow p,#staffWindow small{margin:0;color:#495f75;line-height:1.55;font-size:13px}
+#staffWindow .browserList{max-height:32vh;overflow:auto}
+#staffWindow button{white-space:normal;overflow-wrap:anywhere}
+
+#modal:has(#liveWork){width:min(1220px,96vw);max-width:96vw;box-sizing:border-box}
+#liveTools,#rulesHub{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+#liveTools small{margin-left:auto;color:#237369}
+#liveWork{display:grid;grid-template-columns:minmax(180px,23%) minmax(0,1fr) minmax(0,1.25fr);gap:12px;color:#182e49}
+#liveWork section{position:static;display:flex;flex-direction:column;align-items:stretch;gap:10px;overflow:auto;min-width:0;height:64dvh;padding:15px;background:#f4f7fb;border:1px solid #dae3ef;border-radius:16px;overflow-wrap:anywhere}
+#liveWork section>*{flex-shrink:0}
+#liveWork article{border-left:3px solid #80a9e4;padding:6px 10px}
+#liveWork small{display:block;color:#506681;margin:4px 0}
+#liveWork button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#liveWork button[aria-pressed=true],#liveWork .liveNow{background:#e0edff;color:#1759ae}
+#liveWork pre,.taskCode{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:10px;background:white;line-height:1.65;font-size:14px}
+.taskCode{background:#1e3047;color:#f4f8ff;text-align:left}
+#liveWork p{white-space:pre-wrap;line-height:1.6}
+@media(max-width:1100px){#liveWork{grid-template-columns:1fr 1fr}#liveWork section:first-child{grid-column:1/-1;height:auto;max-height:19dvh}#liveWork section{height:48dvh}}
+@media(max-width:600px){#liveWork{display:block}#liveWork section{height:auto;max-height:44dvh;margin-bottom:10px}#liveTools button{padding:8px;font-size:13px}}
+
+body.workspace>header nav #automationNav{display:inline-flex;align-items:center;min-height:36px;border:none;box-shadow:none;border-radius:10px;padding:6px 10px;background:none;color:#354e70;font-size:14px;font-weight:650}
+body.workspace>header nav #automationNav:hover{background:#e4eeff}
+@media(max-width:1100px){body.workspace>header nav #automationNav{display:none}}
+#rulesHub select{max-width:100%}
+#crew details>div{overflow-wrap:anywhere}
+#taskWorkspace{position:fixed;inset:0 0 0;z-index:var(--z-workspace);overflow:auto;padding:0 clamp(12px,3vw,52px) 22px;background:#eef4fc;color:#1e3655;overscroll-behavior:contain}
+#taskWorkspace #liveWork section{box-sizing:border-box;height:calc(100dvh - 174px);min-height:235px}
+#taskWorkspace #liveTools{padding:5px 0}
+#taskWorkspace button{cursor:pointer}
+.officeNotice,.inlineCheck{color:#1b3554;background:#fff;padding:14px;border:1px solid #bdd4ef;box-shadow:0 8px 28px #274c7530;border-radius:15px;overflow-wrap:anywhere;z-index:var(--z-toast)}
+.officeNotice{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;display:flex;align-items:center;gap:10px}
+#modal .officeNotice,#modal .inlineCheck{position:sticky;bottom:0;left:0;transform:none;max-width:100%;width:auto}
+.inlineCheck p{white-space:pre-wrap;max-height:36dvh;overflow:auto}
+.inlineCheck button{margin:3px}
+@media(max-width:1100px){#taskWorkspace #liveWork section{height:48dvh;min-height:0}#taskWorkspace #liveWork section:first-child{height:auto}}
+@media(max-width:600px){#taskWorkspace #liveWork section{height:auto;max-height:45dvh}}
+/* Settings and sound remain in More, including keyboard search. */
+body.workspace>header :is(#sound,#settings){display:none!important}
+
+.elapsed::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:.5em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){.elapsed::before{animation:deskSpin 1s linear infinite}}
+@keyframes deskSpin{to{transform:rotate(360deg)}}
+/* tokens */
+
+ #modal:has(#desk){width:min(840px,94vw);max-width:94vw}#desk{font-size:14px;line-height:1.55}
+ #desk pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eff4fa;color:#152e49;padding:12px;border-radius:12px;max-height:320px;overflow:auto}
+ #desk label{display:block;margin:6px 0}#desk input[type=checkbox]{width:auto;margin-right:8px}
+ #desk input:not([type=checkbox]),#desk textarea,#desk select{display:block;width:100%;box-sizing:border-box}
+ #desk details{margin:10px 0}#desk summary{cursor:pointer;font-weight:650}
+ #desk .files{max-height:175px;overflow:auto;padding:8px;border:1px solid #9db3cc;border-radius:12px}
+ #desk output{color:#b43228;white-space:pre-wrap}#desk button{margin:5px 0}
+
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark}}
+body.workspace #tools3{flex-wrap:wrap;max-width:calc(100% - 10px)}
+body.workspace #tools3 .zoom{display:flex;box-shadow:none;border:none;background:transparent}
+#taskWorkspace .workFilters,.workTabs{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+#taskWorkspace .workFilters{margin:6px 0 10px}
+.workFilters input{flex:1;min-width:105px}
+.workFilters :is(select,input){width:auto;padding:8px;border:1px solid var(--border);border-radius:10px}
+.workTabs button[aria-pressed=true]{background:#1762ce;color:white}
+#runInfo:not(.showDiff) .diffPane,#runInfo.showDiff>:not(.diffPane),#desk [hidden]{display:none}
+#desk .patchLine{display:flex;text-align:left;gap:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 monospace;border:0;width:100%;border-radius:0;color:var(--success);background:color-mix(in srgb,currentColor 8%,var(--surface))}
+#desk .patchLine[data-sign="-"]{color:var(--danger)}
+.patchLine b{width:7em;flex:none;border-right:1px solid var(--border)}
+#inlineCheck{position:fixed;inset:0;transform:none;margin:auto;width:min(420px,90vw);height:fit-content;max-height:85dvh;border-radius:18px;overflow:auto;z-index:var(--z-popover)}
+#inlineCheck::backdrop{background:#07112666}
+#inlineCheck p{overflow-wrap:anywhere}
+#taskWorkspace #liveWork section{height:calc(100dvh - 223px)}
+@media(max-width:1100px){#taskWorkspace #liveWork section{height:46dvh}}
+@media(max-width:600px){#taskWorkspace #liveWork section{height:auto}.workFilters input{max-width:43vw}}
+html[data-mode=dark] body.workspace{--ink:#e8f1ff;--accent:#91c0ff;--muted:#b9cbe1;--edge:#3c5067;background:var(--bg);color:var(--ink)}
+html[data-mode=dark] body.workspace :is(header,nav,main>section,footer,aside,.toolbar,#tools3,#modal,#taskWorkspace,#liveWork section,.employeeMenu,#inlineCheck,#deskPane,#log,.officeNotice,#roomBar,#compose,#liveTools,article,details,.tile,.deskCard,.talkItem,.deskCompose,.deskActions){background:var(--surface);color:var(--ink);border-color:var(--border);box-shadow:none}
+html[data-mode=dark] body.workspace :is(button:not(.primary),input,select,textarea,pre,.option,.taskCode,.bubble,.deskRow,#menuList button,.deskReceipt,.boardColumn){background:var(--surface-subtle);color:var(--ink);border-color:var(--border)}
+html[data-mode=dark] body.workspace :is(button.primary,button[aria-pressed=true],button:hover){background:#265ca9;color:white}
+html[data-mode=dark] body.workspace :is(#modal,#taskWorkspace,#deskPane,aside,header,.toolbar,footer,.employeeMenu) :is(h1,h2,h3,h4,summary,p,strong,label,b,span){color:inherit}
+html[data-mode=dark] body.workspace :is(small,time,#liveWork small,#liveTools small){color:var(--muted)}
+html[data-mode=dark] body.workspace :is(input,textarea)::placeholder{color:var(--muted)}
+html[data-mode=dark] body.workspace #modal #desk .patchLine{color:var(--success)}
+html[data-mode=dark] body.workspace #modal #desk .patchLine[data-sign="-"]{color:var(--danger)}
+.projectTools,.projectActions:not(:empty){margin:14px 0;padding:12px;border:1px solid var(--border);border-radius:12px}
+.projectTools details{padding:10px 0}.projectTools img{display:block}.modelComparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#desk .modelComparison pre{max-height:350px;overflow:auto}
+#desk .projectActions textarea{width:100%;box-sizing:border-box}
+@media(max-width:600px){.modelComparison{grid-template-columns:1fr}}
+/* studio */
+body.workspace>header nav #studioNav{display:inline-flex;align-items:center;min-height:36px;color:var(--accent);background:var(--surface-subtle);border:0;border-radius:12px}
+body.workspace>header nav #studioNav[aria-current]{background:#195bcc;color:white}
+#projectStudio{position:fixed;inset:0;z-index:var(--z-workspace);background:var(--bg);color:var(--ink);overflow:hidden;letter-spacing:-.02em}
+#projectStudio #desk{height:100%;display:grid;grid-template-columns:clamp(188px,19vw,312px) minmax(0,1fr) clamp(275px,25vw,450px);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top top top" "rail center side";gap:1px;background:var(--border)}
+#projectStudio #desk>div{min-width:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;scrollbar-width:thin;padding:18px;background:var(--surface)}
+#projectStudio #desk .studioTop{grid-area:top;display:flex;align-items:center;padding:6px 18px;gap:8px;flex-wrap:wrap}
+.studioTop strong{margin-right:auto;font-size:17px}
+#projectStudio #desk .studioRail{grid-area:rail;background:var(--bg)}
+#projectStudio #desk .studioCenter{grid-area:center;padding:20px clamp(16px,3.5vw,68px) 50px}
+#projectStudio #desk .studioSide{grid-area:side;background:var(--bg)}
+#projectStudio :is(h3,summary,strong){color:var(--ink)}
+#projectStudio h3{margin:12px 0;font-size:15px}
+#projectStudio small,#projectStudio code{display:block;color:var(--muted);font-size:12px}
+#projectStudio #desk :is(button,select,input,textarea){max-width:100%;min-width:0;line-height:1.45;white-space:normal}
+#projectStudio #desk :is(select,input:not([type=checkbox]),textarea){padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--ink)}
+#projectStudio #desk #codeGoal{font-size:16px;padding:16px;min-height:112px;resize:vertical}
+#projectStudio #desk button:not(.patchLine){padding:8px 12px;border-radius:10px;font-weight:600}
+#projectStudio #desk button:not(.primary,.patchLine,[aria-pressed=true]){background:var(--surface-subtle);color:var(--ink);border:1px solid var(--border)}
+#projectStudio #desk button:disabled{opacity:.52}
+#projectStudio #desk :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#projectStudio #desk .studioSession{display:grid;width:100%;text-align:left;gap:4px}
+#projectStudio #desk .studioSession[aria-current]{box-shadow:inset 3px 0 var(--accent)}
+#projectStudio #desk .studioSession span{overflow-wrap:anywhere;min-width:0}
+#projectStudio #desk .studioFlow,#projectStudio #desk :is(.studioConsole,.projectTools,.projectActions:not(:empty),.studioAdvanced){padding:14px;background:var(--surface);border:1px solid var(--border);border-radius:14px}
+#projectStudio #desk .studioConsole pre{background:#101b2a;color:#d6ecff;font:12px/1.65 ui-monospace,monospace;max-height:36dvh}
+#projectStudio #desk .studioMessages p{white-space:pre-wrap}
+#projectStudio #desk .projectFooter{position:sticky;bottom:-2px;background:var(--surface);padding:8px 0}
+#projectStudio #desk .projectFooter button{width:100%;padding:12px}
+#projectStudio #desk #newWork>summary{display:none}
+#projectStudio #desk output{display:block;color:var(--danger)}
+#projectStudio #desk .projectCandidates{max-height:210px;overflow:auto}
+#projectStudio #desk .projectCandidate{display:flex;align-items:center;gap:8px}
+#projectStudio #desk .projectCandidate img{width:34px;height:34px;object-fit:contain}
+@media(max-width:1100px){
+ body.workspace>header nav #studioNav{display:none}
+ #projectStudio #desk{grid-template-columns:minmax(0,1fr) 290px;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"top top" "rail rail" "center side"}
+ #projectStudio #desk .studioRail{padding:8px 14px;max-height:25dvh}
+ #projectStudio #desk .studioRail>:is(h3,.studioSessions){display:none}
+ #projectStudio #desk .studioRail details{margin:4px 0}
+}
+@media(max-width:800px){
+ #projectStudio #desk{display:flex;flex-direction:column;overflow:auto}
+ #projectStudio #desk>div{overflow:visible;flex:none;padding:12px}
+ #projectStudio #desk .studioRail{max-height:none}
+ #projectStudio #desk .studioCenter{padding:12px}
+ #projectStudio #desk .studioTop{padding:6px 10px;gap:4px}
+ #projectStudio #desk .studioTop strong{font-size:14px}
+ #projectStudio #desk .studioTop button{padding:7px;font-size:12px}
+ #projectStudio #desk .studioSide:has(.projectActions:not(:empty)){order:-1}
+ #projectStudio #desk :is(.studioTop,.studioRail){order:-2}
+ #projectStudio #desk .projectFooter{position:static}
+}

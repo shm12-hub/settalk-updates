@@ -165,3 +165,37 @@
   if(!modal.open&&!e.isComposing&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();menu(true)}
  })
 })()
+;(()=>{
+ const head=document.querySelector('body>header'),main=document.querySelector('body>main')
+ const move=matchMedia('(min-width:821px)')
+ const align=()=>{
+  if(move.matches)head.querySelector('.brand').after($('title'),$('count'),$('officeTime'))
+  else document.querySelector('.toolbar').prepend($('title'),$('count'),$('officeTime'))
+ }
+ align();move.addEventListener('change',align)
+ for(const b of head.querySelectorAll('nav button')){
+  const label=b.getAttribute('aria-label')||b.textContent.trim()||b.title
+  if(!label)continue
+  b.setAttribute('aria-label',label);b.dataset.tip=label
+  if(!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin',icon(b.id==='studioNav'?'desk':'clock'))
+ }
+ if($('companyBtn')){
+  $('companyBtn').title='출퇴근 · 회사 관리'
+  $('companyBtn').setAttribute('aria-label','출퇴근 · 회사 관리')
+ }
+ const split=put(main,'div','','splitter')
+ split.tabIndex=0;split.setAttribute('role','separator');split.setAttribute('aria-label','채팅 폭')
+ split.setAttribute('aria-orientation','vertical')
+ const set=w=>{
+  const value=Math.max(380,Math.min(460,w))
+  document.body.style.setProperty('--dock',value+'px')
+  split.setAttribute('aria-valuenow',value)
+ }
+ split.setAttribute('aria-valuemin',380);split.setAttribute('aria-valuemax',460)
+ set(410)
+ split.onpointerdown=e=>split.setPointerCapture(e.pointerId)
+ split.onpointermove=e=>{if(split.hasPointerCapture(e.pointerId))set(main.getBoundingClientRect().right-e.clientX)}
+ split.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();set(+split.getAttribute('aria-valuenow')+(e.key==='ArrowLeft'?10:-10))}
+ }
+})()

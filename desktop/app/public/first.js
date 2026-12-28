@@ -1,13 +1,14 @@
 function firstRun(){
  show('셋톡 시작하기','<div id="firstRun"></div>')
  const box=$('firstRun')
- const message=put(box,'p','기존 사무실을 이 PC에서 이어서 사용할 수 있어요.')
+ const message=put(box,'p','처음이라면 새 사무실을 시작하세요. 이전 PC의 백업도 가져올 수 있어요.')
  message.setAttribute('aria-live','polite')
- const main=put(box,'button','기존 사무실 가져오기','primary full')
+ const main=put(box,'button','기존 사무실 가져오기','option')
  const file=put(box,'input','');file.type='file';file.accept='.json';file.hidden=true
  const choose=put(box,'button','백업 파일 직접 선택','option')
  choose.hidden=true;choose.onclick=()=>file.click()
- const fresh=put(box,'button','새 사무실 시작','option')
+ const fresh=put(box,'button','새 사무실 시작','primary full')
+ main.before(fresh)
  fresh.onclick=()=>{localStorage.personalStarted='yes';modal.close()}
  let timer,busy=false,waiting=false
  const clean=()=>clearInterval(timer)
@@ -132,7 +133,7 @@ function updatePanel(panel){
  put(group,'summary','자동 업데이트 · 공식 채널')
  const note=put(group,'p','상태 확인 중…')
  put(group,'p','셋톡을 열 때와 6시간마다 변경된 파일을 받아 서명을 확인합니다. 업데이트 버튼을 누르면 진행 중인 업무를 확인하고 다시 시작합니다.')
- const check=put(group,'button','업데이트 및 재시작','option')
+ const check=put(group,'button','업데이트 및 재시작','primary full')
  const toggle=put(group,'button','자동 업데이트 설정','option')
  let enabled
  async function load(mode){

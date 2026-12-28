@@ -8,19 +8,30 @@ function overlaps(a,b){
  const inside=(a,b)=>{const rel=path.relative(a,b);return !path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+path.sep)}
  return inside(a,b)||inside(b,a)
 }
+const databases=new Map()
 export function projectHub(home,roster,ask,options={}){
- const file=path.join(home,'project-sessions.sqlite')
+ const file=path.resolve(home,'project-sessions.sqlite')
+ let connection,closed=false
  function database(fn){
+  if(closed)throw Error('종료한 사무실입니다.')
+  if(connection)return fn(connection.db)
+  if(databases.has(file)){
+   connection=databases.get(file);connection.users++
+   return fn(connection.db)
+  }
   fs.mkdirSync(home,{recursive:true,mode:0o700})
   const db=new DatabaseSync(file)
   try{
    db.exec(`
+    PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; PRAGMA synchronous=NORMAL;
     CREATE TABLE IF NOT EXISTS sessions(slot TEXT PRIMARY KEY,body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS events(slot TEXT,seq INTEGER,at INTEGER,line TEXT,PRIMARY KEY(slot,seq));
     CREATE TABLE IF NOT EXISTS worktrees(slot TEXT,task INTEGER,branch TEXT,revision TEXT,base TEXT,PRIMARY KEY(slot,task));
    `)
-   return fn(db)
-  }finally{db.close()}
+   connection={db,users:1}
+   databases.set(file,connection)
+  }catch(e){db.close();throw e}
+  return fn(db)
  }
  const slots=new Map(),locks=new Map()
  function create(slot){
@@ -39,10 +50,15 @@ export function projectHub(home,roster,ask,options={}){
     const {events=[],times=[],...body}=j
     db.exec('BEGIN IMMEDIATE')
     try{
+     const prior=db.prepare("SELECT json_extract(body,'$.id') id FROM sessions WHERE slot=?").get(slot)
+     let from=db.prepare('SELECT count(*) n FROM events WHERE slot=?').get(slot).n
+     if(prior?.id!==j.id||from>events.length){
+      db.prepare('DELETE FROM events WHERE slot=?').run(slot)
+      from=0
+     }
      db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?)').run(slot,JSON.stringify(body))
-     db.prepare('DELETE FROM events WHERE slot=?').run(slot)
      const insert=db.prepare('INSERT INTO events VALUES(?,?,?,?)')
-     events.forEach((line,i)=>insert.run(slot,i,times[i]??null,line))
+     for(let i=from;i<events.length;i++)insert.run(slot,i,times[i]??null,events[i])
      db.prepare('DELETE FROM worktrees WHERE slot=?').run(slot)
      const tree=db.prepare('INSERT INTO worktrees VALUES(?,?,?,?,?)')
      const refs=[j.branchInfo,...(j.tasks||[]).map(t=>t.candidate)]
@@ -60,7 +76,8 @@ export function projectHub(home,roster,ask,options={}){
  create('main')
  if(fs.existsSync(file))for(const {slot} of database(db=>db.prepare('SELECT slot FROM sessions WHERE slot != \'main\'').all()))create(slot)
  const list=()=>[...slots].flatMap(([slot,{job:j}])=>j?[{slot,goal:j.goal,status:j.status,at:j.at}]:[]).sort((a,b)=>b.at-a.at)
- return async d=>{
+ const dispatch=async d=>{
+  if(closed)throw Error("종료한 사무실입니다.")
   if(d.op==='busy')return locks.size>0||(await Promise.all([...slots.values()].map(s=>s.run(d)))).some(Boolean)
   if(d.op==='all-live')return Promise.all(list().map(async({slot})=>({...await slots.get(slot).run({op:'live'}),slot})))
   const fresh=d.slot==='new'
@@ -95,4 +112,10 @@ export function projectHub(home,roster,ask,options={}){
    if(fresh&&!slots.get(slot)?.job)slots.delete(slot)
   }
  }
+ dispatch.close=()=>{
+  if(closed)return
+  closed=true
+  if(connection&&!--connection.users){connection.db.close();databases.delete(file)}
+ }
+ return dispatch
 }

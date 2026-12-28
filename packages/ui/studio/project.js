@@ -29,7 +29,7 @@ function openProjectDesk(seed='',slot='main'){
  <label>실행 권한<select id="projectMode"><option value="safe">안전 모드 · 읽기 전용 AI</option><option value="edit">격리 작업 · 파일 수정만</option><option value="ask">격리 작업 · 검사 명령별 승인</option><option value="auto">격리 작업 · 선택한 검사 자동 반복</option></select></label>
  <small id="modeHint" hidden>선택한 파일과 검사만 허용합니다. Codex 세션은 이 PC에 남습니다. 원본 반영과 외부 전송은 별도 승인합니다.</small><label><input type="checkbox" id="swarmMode">직원별 Git 작업 트리 · 실무자별 로컬 브랜치를 만들고 선택한 검사 실행</label><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
  <label id="runnerLabel" hidden>추가 검사 · 오프라인 Docker 이미지 settalk-checks:local 필요<select id="extraRunner"><option value="">기본 검사만</option><option value="npm">npm test</option><option value="build">npm run build</option><option value="types">tsc --noEmit</option><option value="lint">ESLint</option><option value="vitest">Vitest</option><option value="pytest">pytest</option></select></label>
- <p>JS·TS 문법과 JSON 형식을 확인합니다. Python 3과 JDK가 설치되면 Python 문법과 Java 컴파일도 검사합니다. 외부 의존성은 포함되지 않습니다. 테스트에는 선택한 파일만 쓰며 외부 패키지는 설치하지 않습니다. 테스트는 이 PC에서 실행되며 완전히 격리되지 않습니다.</p>
+ <p>JS·TS 문법과 JSON 형식을 확인합니다. Python 3과 JDK가 설치되면 Python 문법과 Java 컴파일도 검사합니다. 외부 의존성은 포함되지 않습니다. 기본 테스트에는 선택한 파일만 쓰며 외부 패키지는 설치하지 않습니다. 테스트는 이 PC에서 실행되며 완전히 격리되지 않습니다.</p>
  </details><div class="projectFooter"><button class="primary full" id="launchCode">전송 범위 확인 후 시작</button></div></details><button class="option" id="getDiagnostics">프로젝트 진단 저장</button></section>`,slot,openProjectDesk)
  const desk=$('desk'),out=desk.querySelector('output'),info=$('runInfo'),form=$('newWork'),lead=$('codeLead')
  if(typeof seed==='string'&&seed){
@@ -340,7 +340,7 @@ function openProjectDesk(seed='',slot='main'){
   const limit=Number($('callLimit').value),review=$('peerReview').checked&&ids.length>1,deep=$('extraRound').checked
   const mcp=$('projectMcp').value?JSON.parse($('projectMcp').value):null
   if(mcp&&mcp.folder!==root)return report(Error('폴더가 바뀌었습니다. MCP 도구를 다시 선택하세요.'))
-  if(!await inlineCheck((mcp?'MCP · '+mcp.name+' / '+mcp.tool+' · 실행마다 승인 필요\n':'')+($('extraRunner').value?'추가 검사 · '+$('extraRunner').selectedOptions[0].text+' (선택한 코드 실행)\n':'')+'선택 직원의 AI 서비스에 요청과 아래 파일의 내용이 전달됩니다. 긴 파일은 필요한 구간부터 조회합니다. 비밀 정보가 없는지 확인하세요. 보완 최대 '+(deep?2:1)+'회 · AI 호출 최대 '+limit+'회. 새 작업은 직전 되돌리기 기록을 대체합니다.\n'+staff.filter(a=>ids.includes(a.id)).map(a=>a.name+' / '+a.model).join(', ')+'\n'+names.join('\n')))return
+  if(!await inlineCheck((mcp?'MCP · '+mcp.name+' / '+mcp.tool+' · 실행마다 승인 필요\n':'')+($('extraRunner').value?'추가 검사 · '+$('extraRunner').selectedOptions[0].text+' (Git 추적 소스와 설정을 임시 복사해 검사)\n':'')+'선택 직원의 AI 서비스에 요청과 아래 파일의 내용이 전달됩니다. 긴 파일은 필요한 구간부터 조회합니다. 비밀 정보가 없는지 확인하세요. 보완 최대 '+(deep?2:1)+'회 · AI 호출 최대 '+limit+'회. 새 작업은 직전 되돌리기 기록을 대체합니다.\n'+staff.filter(a=>ids.includes(a.id)).map(a=>a.name+' / '+a.model).join(', ')+'\n'+names.join('\n')))return
   this.disabled=true
   try{
    out.textContent=''

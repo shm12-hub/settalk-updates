@@ -99,4 +99,5 @@ try{
   assert.deepEqual(methods,['initialize','notifications/initialized','tools/list','tools/call'])
   console.log('PASS loopback HTTP MCP session, no request before consent and one tool call')
  }finally{local.closeAllConnections();local.close()}
+ hub.close();fresh.close();snapshot.close()
 }finally{fs.rmSync(tmp,{recursive:true,force:true})}

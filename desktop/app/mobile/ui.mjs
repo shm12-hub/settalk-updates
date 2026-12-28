@@ -44,7 +44,7 @@ $('exit').onclick=async()=>{
  const prior=api
  api=null
  say('로그아웃 중…')
- try{await prior.logout()}catch{alert('기기에서 로그아웃했지만 서버 세션 종료는 확인하지 못했어요.')}
+ try{await prior.logout()}catch{say('기기에서 로그아웃했지만 서버 세션 종료는 확인하지 못했어요.')}
  location.reload()
 }
 function el(parent,tag,text,cls){const n=document.createElement(tag);n.textContent=text||'';if(cls)n.className=cls;parent.append(n);return n}
@@ -83,12 +83,12 @@ function review(content,r){
  const revise=el(content,'button','수정 요청')
  if(r.canRevise===false){revise.hidden=true;el(content,'small','단계별 수정은 PC 비서실에서 요청하세요.')}
  const submit=(btn,action,text='')=>send('approve',scoped(action,{key:r.key,version:r.version,text},r.office),btn)
- accept.onclick=()=>{
-  if(confirm(r.label+' · '+r.title+'\n이 결과를 승인할까요? 파일 변경이나 배포는 실행되지 않아요.'))submit(accept,'accept')
+ accept.onclick=async()=>{
+  if(await decision(r.label+' · '+r.title+'\n이 결과를 승인할까요? 파일 변경이나 배포는 실행되지 않아요.'))submit(accept,'accept')
  }
- revise.onclick=()=>{
+ revise.onclick=async()=>{
   const limit=r.key.startsWith('desk:')?700:1000
-  const text=prompt('담당자에게 전달할 수정 사항을 입력하세요. (최대 '+limit+'자)')?.trim()
+  const text=(await decision('담당자에게 전달할 수정 사항을 입력하세요. (최대 '+limit+'자)',limit)).trim()
   if(!text)return
   if(text.length>limit)return say('수정 사항은 '+limit+'자 이내로 입력하세요.')
   submit(revise,'revise',text)
@@ -119,14 +119,14 @@ async function send(kind,body,btn){
  }catch(e){if(e.status===409){sessionStorage.removeItem(token);say('이미 접수된 요청입니다.');await refresh()}else say(e.message)}
  finally{inflight.delete(kind);btn.disabled=false}
 }
-form.onsubmit=e=>{
+form.onsubmit=async e=>{
  e.preventDefault()
  const body={text:msg.value.trim(),to:who.value}
  if(!body.text||!body.to)return
  if(body.to==='team'&&/^@(?:전체|all)(?=[\s,!?，。]|$)/i.test(body.text)){
   const people=channel().staff.team.filter(a=>a.ready)
   if(!people.length)return say('답장 가능한 직원이 없어요. PC 연결을 확인하세요.')
-  if(!confirm(people.map(a=>a.name).join(', ')+'에게 각각 답장을 요청할까요? 직원별로 AI 구독 사용량이 차감될 수 있어요.'))return
+  if(!await decision(people.map(a=>a.name).join(', ')+'에게 각각 답장을 요청할까요? 직원별로 AI 구독 사용량이 차감될 수 있어요.'))return
   body.targets=people.map(a=>a.id)
  }
  send('ask',space==='main'?body:scoped('chat',{recipient:body.to,text:body.text,targets:body.targets}),form.querySelector('button'))
@@ -155,7 +155,7 @@ function chatRooms(staff,room,talk){
    el(line,'b',a.name)
    el(line,'small',!q?(last?.reply||last?.text||a.role):(q.result||'전달 대기')+' · '+q.body.text)
    if(a.id!=='team')el(b,'small',a.online?'접속 중':'대기',a.online?'online':'')
-   b.onclick=()=>navigate(3,a.id)
+   b.onclick=async()=>navigate(3,a.id)
   }
   return
  }
@@ -176,10 +176,10 @@ function chatRooms(staff,room,talk){
   const remember=()=>{if(options.isConnected)projectDrafts.set(draftKey(current),{criteria:criteria.value,auditor:auditor.value,open:options.open})}
   options.ontoggle=criteria.oninput=auditor.onchange=remember
   const start=el(head,'button','프로젝트 지시')
-  start.onclick=()=>{
+  start.onclick=async()=>{
    const text=msg.value.trim()
    if(!text){msg.focus();return say('아래 입력창에 프로젝트 목표와 완료 기준을 적고 프로젝트 지시를 누르세요.')}
-   if(confirm(selectedOffice().title+' · '+selected.name+' 총괄로 개발 프로젝트를 시작할까요? 팀 배정과 검토에 AI 사용량이 차감됩니다.\n'+text))
+   if(await decision(selectedOffice().title+' · '+selected.name+' 총괄로 개발 프로젝트를 시작할까요? 팀 배정과 검토에 AI 사용량이 차감됩니다.\n'+text))
     send('ask',scoped('project',{lead:current,text,criteria:criteria.value,auditor:auditor.value}),start)
   }
  }
@@ -206,7 +206,7 @@ function chatRooms(staff,room,talk){
  if(!log.childElementCount)el(log,'p',current==='team'?'팀에 메시지를 보내세요. @이름 또는 @전체로 답변을 요청하세요.':'직원에게 첫 메시지를 보내세요.')
  log.scrollTop=log.scrollHeight
 }
-tabs.forEach((b,i)=>b.onclick=()=>navigate(i))
+tabs.forEach((b,i)=>b.onclick=async()=>navigate(i))
 const filters={office:'',kind:'',query:'',urgent:false,opened:new Set()}
 const reportWidth=globalThis.matchMedia?.('(min-width:760px)')
 if(reportWidth)reportWidth.onchange=()=>{if(tab===4&&view.querySelector('.reportList'))paint()}
@@ -315,13 +315,13 @@ function showInbox(inbox){
       const label=priority==='urgent'?'우선 배정':'일반 순서로 변경'
       const order=el(content,'button',label)
       order.disabled=queued('approve',version)
-      order.onclick=()=>{if(confirm(r.title+' · '+label+'할까요? 진행 중인 호출은 유지됩니다.'))send('approve',scoped(priority,{key:r.key,version},r.office),order)}
+      order.onclick=async()=>{if(await decision(r.title+' · '+label+'할까요? 진행 중인 호출은 유지됩니다.'))send('approve',scoped(priority,{key:r.key,version},r.office),order)}
      }
      const label=action==='resume'?'업무 재개':'새 배정 일시 정지'
      const btn=el(content,'button',label)
      btn.disabled=queued('approve',version)
      if(btn.disabled)btn.textContent='PC에 전달 대기'
-     btn.onclick=()=>{if(confirm(r.title+' · '+label+'할까요? 이미 전달한 요청은 끝날 수 있어요.'))send('approve',scoped(action,{key:r.key,version},r.office),btn)}
+     btn.onclick=async()=>{if(await decision(r.title+' · '+label+'할까요? 이미 전달한 요청은 끝날 수 있어요.'))send('approve',scoped(action,{key:r.key,version},r.office),btn)}
     }
     if(r.version&&inbox.grant)review(content,r)
    }
@@ -414,11 +414,11 @@ function paint(){
      }
     }
    }
-   if(p.version&&!p.approved&&!queued('approve',p.version)){const b=el(n,'button','검수한 원고 승인','primary');b.onclick=()=>{if(confirm('이 버전의 원고를 승인할까요? 자동 게시되지 않습니다.'))send('approve',{id:p.id,version:p.version},b)}}
+   if(p.version&&!p.approved&&!queued('approve',p.version)){const b=el(n,'button','검수한 원고 승인','primary');b.onclick=async()=>{if(await decision('이 버전의 원고를 승인할까요? 자동 게시되지 않습니다.'))send('approve',{id:p.id,version:p.version},b)}}
    if(p.approved)el(n,'strong',p.posted?'게시 완료':'승인 완료')
   }else if(queued('start')){card('소재 조사 요청 전달 대기')}else if(work.ready){
    const n=card('새 프로젝트'),b=el(n,'button','IT 소재 자동 조사 시작','primary')
-   b.onclick=()=>{if(confirm('저장된 팀으로 조사와 초안 작성을 시작할까요?'))send('start',{focus:'IT'},b)}
+   b.onclick=async()=>{if(await decision('저장된 팀으로 조사와 초안 작성을 시작할까요?'))send('start',{focus:'IT'},b)}
   }else el(card('자동 조사 준비'),'p','노트북 협업실에서 팀 배정을 먼저 저장하세요.')
   showCommands()
  }
@@ -491,3 +491,25 @@ globalThis.addEventListener?.('offline',()=>{if(api)$('status').textContent='인
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 // Discard pre-4.3.1 persistent credentials. Sessions live only in this page.
 try{localStorage.removeItem('settalkAuth')}catch{say('브라우저에서 이전 로그인 데이터를 삭제해 주세요.')}
+
+let deciding=false
+async function decision(label,limit=0){
+ if(deciding)return ''
+ deciding=true
+ const session=api,office=space,recipient=current
+ const dialog=document.createElement('dialog')
+ document.body.append(dialog)
+ el(dialog,'p',label)
+ const field=limit?el(dialog,'textarea'):null
+ if(field)field.maxLength=limit
+ try{
+  const answer=await new Promise(resolve=>{
+   el(dialog,'button','취소').onclick=()=>resolve('')
+   el(dialog,'button','확인','primary').onclick=()=>resolve(field?field.value:true)
+   dialog.oncancel=()=>resolve('')
+   dialog.showModal()
+   field?.focus()
+  })
+  return session===api&&office===space&&recipient===current?answer:''
+ }finally{dialog.remove();deciding=false}
+}

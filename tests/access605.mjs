@@ -16,7 +16,7 @@ try{
  assert.deepEqual(store.read(f),row);assert(!fs.readFileSync(f,'utf8').includes(row.ticket))
  assert.deepEqual(store.read(f),row)
 }finally{fs.rmSync(dir,{recursive:true,force:true})}
-if(fs.existsSync('.git'))for(const name of ['desktop/app/README.txt','desktop/app/public/art.js']){
+if(fs.existsSync('.git'))for(const name of ['desktop/app/README.txt','desktop/app/public/cards.js']){
  for(const flag of ['true','false']){
   const data=execFileSync('git',['-c','core.autocrlf='+flag,'cat-file','--filters','--path='+name,'HEAD:'+name])
   assert(data.equals(fs.readFileSync(name)))

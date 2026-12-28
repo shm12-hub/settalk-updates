@@ -145,7 +145,7 @@ function render(){
  msg.maxLength=2000;msg.placeholder=a?a.name+'에게 메시지 보내기':'팀에 메시지 보내기...'
  intakeMode()
 
- let key=JSON.stringify([studioOrder(),visibleTeam.map(a=>[a.id,a.name,a.role,staffRank(a),state.org?.[a.id]?.parent,status(a),duty(a),a.photoRevision]),team.map(b=>[b.id,b.level,b.role,status(b),connected(b),jobFor(b)?.status,jobFor(b)?.delivered]),dm])
+ let key=JSON.stringify([state.areaNames,state.off,studioOrder(),visibleTeam.map(a=>[a.id,a.name,a.role,staffRank(a),state.org?.[a.id]?.parent,status(a),duty(a),a.photoRevision]),team.map(b=>[b.id,b.level,b.role,status(b),connected(b),jobFor(b)?.status,jobFor(b)?.delivered]),dm])
  if(key!==layout){
  layout=key;scene(visibleTeam)
  $('seats').innerHTML=visibleTeam.filter(b=>b.kind!=='owner').map(namePlate).join('')
@@ -201,7 +201,7 @@ async function refresh(){
  catch(e){$('lookup').hidden=false;$('members').innerHTML=icon('users')+'…';$('lookup').textContent='조회 실패 · '+(state?'마지막 확인 정보 표시 중':'사무실 재연결 중');$('compose').inert=true;if(state&&Date.now()-lastSync>60000&&team.some(connected)){state.now+=61000;render()}$('notice').hidden=false;$('notice').textContent=e.message==='Failed to fetch'?'서버 재연결 중…':e.message}
  finally{reading=false;done()}
 }
-const kindLabel=a=>a.provider==='agy'?'Google AI · Antigravity':a.provider==='codex'?'ChatGPT · Codex':a.provider==='gemini'?'Gemini 앱 · 직접 전달':a.provider==='cloud'?'Codex Cloud · 위임':({owner:'관리자',guest:'링크 참여',demo:'데모',hook:'Webhook',ai:'AI 모델'})[a.kind]
+const kindLabel=a=>Object.hasOwn(extraStaffLabels,a.provider)?extraStaffLabels[a.provider]:a.provider==='agy'?'Google AI · Antigravity':a.provider==='codex'?'ChatGPT · Codex':a.provider==='gemini'?'Gemini 앱 · 직접 전달':a.provider==='cloud'?'Codex Cloud · 위임':({owner:'관리자',guest:'링크 참여',demo:'데모',hook:'Webhook',ai:'AI 모델'})[a.kind]
 const isLead=a=>!!a&&a.id===state.leader
 const byLeader=(a,b)=>Number(isLead(b))-Number(isLead(a))
 const levelNames={auto:'기본값',none:'없음',minimal:'최소',low:'낮음',medium:'보통',high:'높음',xhigh:'매우 높음',max:'최대',ultra:'울트라'}
@@ -368,116 +368,126 @@ function start(){
 
 
 
-const T=THREE,world=new T.Scene(),camera=new T.OrthographicCamera(-10,10,8,-8,.1,220)
-const cv=$('office'),roomEl=$('room')
-let renderer
-try{renderer=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}
-catch{
- renderer=softwareOffice(cv,T)
-}
-renderer.setPixelRatio(Math.min(1.65,devicePixelRatio))
-const light=new T.DirectionalLight(0xfff1da,2.04)
-light.position.set(-8,17,10);world.add(light,new T.HemisphereLight(0xfffaff,0xffecd9,1.92))
-const rim=new T.DirectionalLight(0xc6eaff,1.05);rim.position.set(6,5,-8);world.add(rim)
-const pi=Math.PI,vec=(...a)=>new T.Vector3(...a),clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
-function group(parent,x=0,y=0,z=0){let g=new T.Group();parent.add(g);g.position.set(x,y,z);return g}
-const mat=new T.MeshStandardMaterial({roughness:.86}),geos=new Map()
-const dark='#333648',oak='#c48a60',honey='#edbc83',milk='#fff8e8',teal='#70989e',navy='#44526a'
-function rounded(w,h,d,k){
- let key=[w,h,d,k].join()
- if(geos.has(key))return geos.get(key)
- let g=new T.BoxGeometry(w,h,d,k?4:1,k?4:1,k?4:1)
- if(k){
- const p=g.attributes.position,n=g.attributes.normal
- k=Math.min(k,w*.49,h*.49,d*.49)
- let bound=vec(w/2-k,h/2-k,d/2-k),lo=bound.clone().negate()
- for(let i=0;i<p.count;i++){
- const a=vec().fromBufferAttribute(p,i),b=a.clone().clamp(lo,bound),norm=a.sub(b).normalize()
- b.addScaledVector(norm,k);p.setXYZ(i,...b);n.setXYZ(i,...norm)
- }}
- geos.set(key,g);return g
-}
-const ballGeo=new T.SphereGeometry(1,16,12),cylGeo=new T.CylinderGeometry(1,1,1,24)
-function shape(parent,geo,color,x,y,z){
- const m=group(parent,x,y,z);m.userData={geo,color:new T.Color(color)};return m
-}
-function B(p,x,y,z,w,h,d,col,k=.045){return shape(p,rounded(w,h,d,k),col,x,y,z)}
-function S(p,x,y,z,w,h,d,col){let m=shape(p,ballGeo,col,x,y,z);m.scale.set(w,h,d);return m}
-function C(p,x,y,z,w,h,col){let m=shape(p,cylGeo,col,x,y,z);m.scale.set(w,h,w);return m}
-// Batch repeated geometry so moving characters only update instance transforms.
-function batch(root){
- let lists=new Map()
- root.traverse(o=>{let g=o.userData.geo;if(g){if(!lists.has(g))lists.set(g,[]);lists.get(g).push(o)}})
- let groups=[]
- for(let [g,objs] of lists){
- let mesh=new T.InstancedMesh(g,mat,objs.length);mesh.frustumCulled=false;world.add(mesh)
- objs.forEach((o,i)=>mesh.setColorAt(i,o.userData.color));groups.push([mesh,objs])
+const cv=$('office'),roomEl=$('room'),clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
+const roomW=320,roomD=180,teamViews=new Map(),hqSeats=new Map()
+let signs=[],teamSeats=[],paused=false,drawKey='',elapsed=0,life=new OfficeLife()
+const floorFor=n=>({1:4,2:2,7:2,3:5,4:5,5:7,6:3,8:6})[n]||2+(n%4)
+const screenX=x=>width/2+(x-320+panX)*unit
+const screenY=y=>height/2+(y-180-panY)*unit
+let previousReceipts,previousJob,previousCount=0
+function syncMotion(){
+ const events=state.job?.events||[],receipts=state.deliveries||[]
+ if(previousReceipts&&!paused&&!document.hidden&&!state.off){
+  for(const r of receipts)if(!previousReceipts.has(r.key)&&state.now-r.at<6000){
+   life.deliver(r.via||r.from,7,450)
+  }
+  if(state.job?.phase!=='중단')for(const e of events.slice(previousJob===state.job?.id?previousCount:0)){
+   if(state.now-e.time>5000||!['초안','상호 검토','결과 전달','종합'].includes(e.type))continue
+   const h=hqSeats.get(e.target||'me')
+   if(h&&e.from!==e.target)life.deliver(e.from,h.floor,h.x)
+  }
  }
- return {update(){root.updateMatrixWorld(true);for(let [m,objs] of groups){objs.forEach((o,i)=>m.setMatrixAt(i,o.matrixWorld));m.instanceMatrix.needsUpdate=true}},dispose(){for(let [m] of groups){world.remove(m);m.dispose()}}}
+ previousReceipts=new Set(receipts.map(r=>r.key));previousJob=state.job?.id;previousCount=events.length
+ updateApproval()
 }
-function texture(w,h,paint){
- let el=document.createElement('canvas');el.width=w;el.height=h;paint(el.getContext('2d'))
- let t=new T.CanvasTexture(el);t.colorSpace=T.SRGBColorSpace;return t
+function updateApproval(){
+ if(!state)return
+ const n=admin()?approvalCount():0
+ $('reportTab').dataset.pending=n||''
+ $('openBoard').dataset.total=n||''
+ $('reportTab').title=n?'받은함 · 결재 '+n+'건':'받은함'
+ if($('hqApproval'))$('hqApproval').textContent=n?'결재 '+n+'건':'대표실'
+ drawKey=''
 }
-const shadowTex=texture(128,128,g=>{let grad=g.createRadialGradient(64,64,4,64,64,64);grad.addColorStop(0,'#35213ce0');grad.addColorStop(.58,'#38233875');grad.addColorStop(1,'#43253e00');g.fillStyle=grad;g.fillRect(0,0,128,128)})
-const plane=new T.PlaneGeometry()
-function picture(p,x,y,z,w,h,t,opacity=1){
- let m=new T.Mesh(plane,new T.MeshBasicMaterial({map:t,transparent:true,opacity,depthWrite:false}));m.position.set(x,y,z);m.scale.set(w,h,1);p.add(m);return m
+function scene(list){
+ signs=[];teamSeats=[];teamViews.clear();hqSeats.clear();$('zones').replaceChildren()
+ const select=$('teamZoom'),lastValue=select.value
+ select.replaceChildren(new Option('사옥 전체',''))
+ const label=(text,f,x,action)=>{
+  const plate=put($('zones'),'button',text,'zoneLabel')
+  plate.onclick=action;signs.push({plate,f,x});return plate
+ }
+ for(let f=7;f>=1;f--){
+  const areas=workAreas.filter(n=>floorFor(n)===f)
+  const title=f===7?'대표실':f===1?'로비':areas.map(mapLabel).join(' · ')
+  select.add(new Option(f+'F '+title,'floor:'+f))
+  if(f===7)label(title,f,180,()=>{inboxView='approval';reports()}).id='hqApproval'
+  if(f===1)label('AI 연결',f,180,()=>$('people').click())
+  if(f===6)label('라운지',f,500,()=>conversations.listRooms('라운지'))
+  if(f===4)label('회의실',f,500,()=>conversations.listRooms('회의실'))
+  areas.forEach((n,k)=>{
+   const p=label('',f,181+k*300/areas.length,()=>n===8?conversations.enter('secretary'):openBoard(n))
+   labelArea(p,n)
+  })
+  const indices=list.map((a,i)=>i).filter(i=>floorFor(list[i].level)===f)
+  const {pods}=planSeats(list,indices)
+  let k=0
+  for(const pod of pods){
+   const managed=pod.lead!==null,group=managed?[pod.lead,...pod.members]:pod.members
+   const step=248/indices.length,start=215+k*step
+   for(const i of group){
+    const x=f===7?450:Math.round(215+(k++ + .5)*step)
+    hqSeats.set(list[i].id,{x,floor:f,step})
+    if(managed)teamSeats[i]=pod
+   }
+   if(managed){
+    const a=list[pod.lead]
+    teamViews.set(a.id,{lead:pod.lead,x:start+step*group.length/2,w:step*group.length,y:hqY(f)-13})
+    select.add(new Option(a.name+' 팀',a.id))
+   }
+  }
+ }
+ select.hidden=false;select.value=lastValue||''
+ if(select.selectedIndex<0)resetView()
+ if(state.off)life=new OfficeLife()
+ life.sync(hqSeats);updateApproval()
 }
-function shade(p,x,z,w,d,y=.015,op=.35){let m=picture(p,x,y,z,w,d,shadowTex,op);m.rotation.x=-pi/2;return m}
-function flora(p,x,y,z,k=1){
- let a=group(p,x,y,z);a.scale.setScalar(k)
- C(a,0,.34,0,.39,.68,milk);C(a,0,.65,0,.42,.13,'#ec9a73');C(a,0,.72,0,.35,.03,'#5c4037')
- for(let i=0;i<11;i++){
- let b=group(a);b.rotation.y=i*2.4;let h=.94+(i%4)*.17
- let leaf=S(b,.22,h,0,.2,.57,.15,['#368668','#6bb66b','#94c859','#3f9967'][i%4]);leaf.rotation.z=-.85+(i%4)*.16
- }shade(a,0,0,1.6,1.4)
+function focusTeam(){
+ const value=$('teamZoom').value
+ const area=teamViews.get(value)
+ if(!area&&!value)return returnHome()
+ easeCamera({zoom:2.25,panX:320-(area?.x||320),panY:(area?.y??hqY(+value.slice(6))-18)-180})
 }
-function library(p,x,y,z){
- for(let j=0;j<7;j++){let h=.4+.11*(j%3)
- B(p,x+.16*j,y+h/2,z,.145,h,.39,['#729fa9','#e77961','#e8aa52','#7985b7',milk,'#459182','#9d6764'][j],.014)
- B(p,x+.16*j,y+.12,z+.2,.12,.038,.013,milk,0)}
+const paintHQ=headquarters(cv,()=>{drawKey=''})
+let lastFrame=0,viewKey=''
+function frame(now){
+ if(!state||document.hidden){lastFrame=0;return}
+ const dt=lastFrame?Math.min(.25,(now-lastFrame)/1000):0
+ lastFrame=now
+ if(cameraTween){
+  const t=Math.min(1,(now-cameraTween.start)/cameraTween.duration)
+  cameraTween.apply(t*(2-t));if(t===1)cameraTween=null
+ }
+ width=roomEl.clientWidth;height=roomEl.clientHeight
+ if(!width||!height)return
+ const scale=Math.min(width/640,height/360)
+ unit=scale*zoom
+ const pos=[width,height,zoom,panX,panY].join()
+ if(pos!==viewKey)drawKey=''
+ if(!drawKey){
+  viewKey=pos
+  Object.assign(cv.style,{width:640*unit+'px',height:360*unit+'px',left:screenX(0)+'px',top:screenY(0)+'px'})
+  const place=(node,x,y)=>{node.style.left=screenX(x)+'px';node.style.top=screenY(y)+'px'}
+  for(const {plate,x,f} of signs)place(plate,x,hqY(f)-20)
+  for(const b of $('seats').children){
+   const h=hqSeats.get(visibleTeam[b.dataset.i]?.id)
+   if(h){place(b,h.x,hqY(h.floor)+2);b.style.maxWidth=Math.max(22,Math.min(116,h.step*unit-2))+'px'}
+  }
+ }
+ if((paused||state.off)&&drawKey)return
+ const busy=new Set(visibleTeam.filter(a=>['doing','cooperating','calling'].includes(status(a))).map(a=>a.id))
+ if(!paused&&!state.off){life.tick(dt,busy);elapsed+=dt}
+ const hour=$('hqLight').value,season=$('hqSeason').value
+ const light=hour?officeTime((+hour-9)*3600000):officeTime()
+ const month=new Date(Date.now()+32400000).getUTCMonth()
+ paintHQ(light,season?Number(season):Math.floor(((month+10)%12)/3),devMode,state.off,hqSeats,life,elapsed,busy,team.filter(connected).length)
+ drawKey=String(now)
 }
-const initialTime=officeTime()
-const skies=[0,1,2].map(part=>texture(600,300,g=>paintWindow(g,initialTime,part)))
-function updateDaylight(s){
- light.intensity=1.45+.59*s.day
- rim.intensity=.69+.36*s.day
- rim.color.set(s.top).lerp(new T.Color('#deedff'),.6)
+function scheduleHQ(){
+ frame(performance.now())
+ if(cameraTween&&!document.hidden)requestAnimationFrame(scheduleHQ)
+ else setTimeout(scheduleHQ,document.hidden?500:paused?100:83)
 }
-updateDaylight(initialTime)
-let skyMinute=initialTime.minute
-window.addEventListener('office-minute',({detail:s})=>{
- if(s.minute===skyMinute)return
- skyMinute=s.minute
- skies.forEach((t,i)=>{paintWindow(t.image.getContext('2d'),s,i);t.needsUpdate=true})
- updateDaylight(s)
-})
-function desk(x,z,i,base,heading=0){
- let p=group(base,x,0,z)
- p.rotation.y=heading
- shade(p,0,.36,5.5,3.1);shade(p,0,-.28,2.2,1.7)
- B(p,0,1.04,.9,3.34,.16,1.29,honey,.075);B(p,0,.93,.9,3.15,.13,1.15,oak)
- for(let a of [-1.45,1.45]){B(p,a,.48,.9,.13,.96,1.04,milk);shade(p,a,.9,.84,2)}
- B(p,1.01,.5,.93,.68,.8,1.01,milk)
- for(let a of [.35,.69]){B(p,1.01,a,1.45,.63,.3,.05,'#edeeee');B(p,1.01,a+.05,1.49,.2,.04,.04,navy)}
- B(p,0,.59,-.36,1.08,.19,.94,navy,.09);B(p,0,1.13,-.78,1.09,1.17,.23,navy,.11)
- C(p,0,.31,-.36,.09,.51,dark);C(p,0,.1,-.36,.47,.09,navy)
- if(i===undefined)return
- B(p,.57,1.16,1.22,.62,.07,.42,navy);B(p,.57,1.37,1.22,.12,.46,.12,dark)
- B(p,.57,1.67,1.2,1.34,.85,.12,dark,.055);B(p,.57,1.67,1.27,1.23,.73,.055,navy,.038)
- B(p,.57,1.64,1.305,.13,.13,.015,milk);B(p,.57,1.66,1.125,1.24,.74,.035,'#91d9e7')
- B(p,-.15,1.15,.62,.98,.054,.33,navy)
- for(let j=0;j<3;j++)B(p,-.15,1.18,.51+j*.09,.91,.01,.041,'#abb5c2',0)
- C(p,-1.16,1.29,1.04,.147,.34,['#ef764f',teal,'#797eda'][i%3]);C(p,-1.16,1.468,1.04,.123,.01,'#784c37')
- B(p,-.68,1.15,1.25,.48,.06,.4,milk);B(p,-.68,1.19,1.25,.45,.025,.38,['#ec9671','#79abba'][i%2])
- if(i%2===0)flora(p,1.38,1.13,.77,.42)
-}
-let floorZones=[]
-let roomW=24,roomD=16,homes=[],signs=[],hall=0
-// Keep the roster order independent of the physical arrangement.
-let teamSeats=[]
-const teamViews=new Map()
 function planSeats(list,indices){
  const leads=indices.filter(i=>staffRank(list[i])==='팀장')
  const pods=leads.map(lead=>({lead,members:[]}))
@@ -496,583 +506,12 @@ function planSeats(list,indices){
   pod.members.push(i)
  }
  if(free.length)pods.push({lead:null,members:free})
- let width=0,span=0
- for(const p of pods){
-  const n=p.members.length,managed=p.lead!==null
-  p.paired=managed||n>=2&&p.members.every(i=>staffRank(list[i])==='직원'&&list[i].kind!=='chief')
-  p.width=managed?7.65:p.paired?9:n>1?11.7:9
-  const rows=Math.ceil(n/2)
-  p.span=p.paired?(rows&&managed?4.65:0)+Math.max(0,rows-1)*4.35:Math.max(0,rows-1)*5.55
-  p.start=width;width+=p.width;span=Math.max(span,p.span)
- }
- width=Math.max(width,9)
- const positions=[]
- for(const [k,p] of pods.entries()){
-  p.x=pods.length===1?0:p.start+(p.width-width)/2
-  const managed=p.lead!==null,offset=managed?0:(span-p.span)/2
-  p.tint=['#246f78','#815091','#4465a1','#9d623c'][k%4]
-  if(managed)positions.push({i:p.lead,x:p.x,z:0,pod:p})
-  p.members.forEach((i,j)=>{
-   const row=Math.floor(j/2),left=j%2===0
-   if(p.paired){
-    positions.push({i,x:p.x+(left?-1.84:1.84),z:offset+(managed?4.65:0)+row*4.35,heading:left?Math.PI/2:-Math.PI/2,pod:p})
-   }else{
-    const len=Math.min(2,p.members.length-row*2)
-    positions.push({i,x:p.x+(j%2-(len-1)/2)*5.25,z:offset+row*5.55,pod:p})
-   }
-  })
- }
- return {positions,width,span,pods}
-}
-
-function teamDesk(base,x,z,i){
- desk(x,z,i,base)
- const p=group(base,x,0,z)
- // Walnut worktop, inset front panel, brass bar and high-backed chair.
- B(p,0,1.035,.89,5.06,.18,1.52,'#855638',.075)
- B(p,0,.59,1.51,4.69,.84,.16,'#284861',.04)
- B(p,0,.89,1.604,4.5,.045,.03,'#deb573',.008)
- B(p,0,.56,1.62,.93,.23,.05,'#e7c58d',.025)
- for(const side of [-1,1]){
-  B(p,2.17*side,.5,.92,.46,.94,1.25,'#795036',.04)
-  B(p,2.17*side,.5,1.57,.3,.8,.055,'#a27755',.03)
- }
- B(p,0,1.38,-.89,1.32,1.63,.32,'#243950',.13)
- B(p,-1.96,1.19,.92,.69,.09,.79,'#1c5862')
- B(p,-1.96,1.26,.94,.57,.04,.69,'#fff6e8')
- C(p,2.04,1.19,.63,.24,.1,'#c99753')
- C(p,2.04,1.54,.63,.04,.68,'#c99753')
- B(p,1.92,1.94,.63,.59,.29,.42,'#20525a',.08)
- B(p,1.92,1.79,.63,.53,.036,.38,'#fff0b5')
-}
-function createOffice(list){
- const base=furnishing
- const groups=Array.from({length:Math.max(...workAreas)+1},()=>[]);floorZones=[]
- list.forEach((a,i)=>{
-  const level=a.level===3?4:a.level===7?2:a.level
-  groups[level].push(i)
- })
- const plans=groups.map(indices=>planSeats(list,indices))
- const footprint=n=>Math.max(10.6,plans[n].width+1.25)
- const ordered=studioOrder(),rows=[]
- // One contiguous work area, with a shared aisle between adjacent rows.
- const cols=Math.max(8,Math.ceil(Math.sqrt(ordered.length*1.7)))
- const count=Math.ceil(ordered.length/cols)
- for(let i=0;i<count;i++){
-  const ids=ordered.slice(Math.round(i*ordered.length/count),Math.round((i+1)*ordered.length/count))
-  if(i%2)ids.reverse()
-  rows.push({ids,width:ids.reduce((w,n)=>w+footprint(n),0),depth:Math.max(15,...ids.map(n=>plans[n].span+10.6))})
- }
- const lounge=9.6,wing=10.4
- const rear=Math.max(17,plans[5].span+plans[8].span+17)
- const south=rows.reduce((d,row)=>d+row.depth+2,0)
- const R=Math.max(7,footprint(5)/2)
- const counter=2+footprint(8)/2
- roomW=Math.max(50,2*(Math.max(R,counter+footprint(8)/2)+wing+2),...rows.map(row=>row.width))
- roomD=rear+4+south
- const L=-roomW/2,edge=-L,back=-roomD/2,end=-back
- const split=back+rear+2,mid=L+7,commons=back+rear/2+.25
- hall=split
- conversations.dest.loungeX=mid;conversations.dest.loungeZ=commons+.9
- function slab(l,r,from,to){
-  const center=(l+r)/2,len=to-from
-  B(base,center,-.29,(from+to)/2,r-l,.5,len,'#aa7453',.075)
-  B(base,center,-.57,(from+to)/2,r-l-.04,.16,len-.03,'#734935',.04)
-  const strips=Math.min(100,Math.ceil(len/.63)),depth=len/strips
-  for(let j=0;j<strips;j++){
-   let x=l,z=from+depth*(j+.5)
-   for(let k=0;x<r-.01;k++){
-    const w=Math.min(r-x,k?Math.max(5.1,roomW/16):1.7+(j*5%9)*.36)
-    B(base,x+w/2,-.042,z,w-.013,.08,depth-.012,['#edcfaf','#f1d9be','#e8c5a4','#efd2ae'][(k+j*3)%4],.009)
-    x+=w
-   }
-  }
- }
- slab(L,edge,back,end)
- // A continuous oak circulation spine connects the two wings.
- for(const side of [-1,1]){
-  B(base,0,.014,split+side*1.76,roomW-.45,.04,.08,'#ad8055',0)
-  for(const x of [L+.78,edge-.78])flora(base,x,.01,split+side*1.19,.66)
- }
- B(base,0,2,back,roomW+.3,4.22,.32,'#bbd1d3')
- B(base,0,4.16,back,roomW+.42,.15,.44,teal)
- B(base,0,.19,back+.22,roomW,.34,.14,milk)
- for(const x of [L,edge]){
-  B(base,x,1.9,back+2,.28,4,4.2,'#bbd1d3')
-  B(base,x,3.94,back+2,.39,.13,4.35,teal)
-  B(base,x,.3,2,.24,.55,roomD-4,milk)
- }
- const windows=Math.max(4,Math.round(roomW/5)),span=roomW/windows
- for(let j=0;j<windows;j++){
-  const x=L+span*(j+.5)
-  B(base,x,2.45,back+.21,span-.72,2.68,.15,milk)
-  picture(base,x,2.45,back+.31,span-.98,2.4,skies[j===Math.floor(windows/2)?1:j%2*2])
-  for(const u of [-.74,.74])B(base,x+u,2.45,back+.38,.085,2.45,.1,milk)
-  B(base,x,1.15,back+.39,span-.55,.14,.55,honey)
-  for(let k=0;k<3;k++)B(base,x,3.72-.12*k,back+.44,span-.7,.078,.22,milk)
- }
- function cabinet(x,z,n){
-  B(base,x,.57,z,2.45,1.14,.87,oak)
-  B(base,x,1.17,z,2.55,.1,.95,honey)
-  for(const s of [-1,1]){
-   B(base,x+s*.59,.56,z+.45,1.1,.92,.06,milk)
-   B(base,x+s*.27,.7,z+.5,.17,.06,.04,navy)
-  }
-  library(base,x-.87,1.24,z)
-  flora(base,x+.72,1.24,z,.59)
- }
- function partition(x,z,len,n){
-  B(base,x,.51,z,.25,1.03,len,milk)
-  B(base,x,1.08,z,.32,.11,len+.08,levelColors[n])
-  for(let side of [-1,1])B(base,x,1.65,z+side*len*.47,.14,1.26,.14,navy)
-  B(base,x,2.3,z,.12,.105,len,navy)
-  const glass=new T.Mesh(plane,new T.MeshBasicMaterial({color:'#8fcee1',opacity:.25,transparent:true,side:T.DoubleSide,depthWrite:false}))
-  glass.position.set(x,1.68,z);glass.rotation.y=pi/2;glass.scale.set(len,1.12,1);base.add(glass)
- }
- homes=[];teamViews.clear();teamSeats=[];signs=[];$('zones').replaceChildren()
- function zone(n,left,right,z0,z1){
-  const x=(left+right)/2,z=(z0+z1)/2,w=right-left,deep=z1-z0
-  const actual=n
-  if(actual&&actual!==5)floorZones.push([actual,left,right,z0,z1])
-  const color=levelColors[n],indices=groups[n]
-  const rug=['','#bdd6ca','#bdcfdd','#dfcbb3','#c1d3d3','#537083','#e3c6c0','#cfc6de','#d6cee8','#cbe3da'][n]||['#bdd6ca','#dfcbb3','#cfc6de','#c1d3d3'][n%4]
-  B(base,x,.016,z,w-.84,.04,deep-1.4,rug,.02)
-  B(base,x,.042,z1-.55,w-1.15,.015,.09,color,.005)
-  if(z0===back)cabinet(x,back+.83,n)
-  const plate=put($('zones'),'button',levels[n],'zoneLabel')
-  plate.style.background=color
-  if(!actual){plate.textContent='＋ 팀 추가';plate.disabled=!admin()}
-  else if(workAreas.includes(actual))labelArea(plate,actual)
-  else plate.title='사장실 · 보고와 결재'
-  plate.onclick=()=>actual===5?reports():actual===8?conversations.enter('secretary'):openBoard(actual)
-  signs.push({plate,point:z0===back?vec(x,4.02,back+.4):vec(x,.16,z1-.7)})
-  const plan=plans[n]
-  const rowZ=z0===back?z+.2-plan.span/2:z0+(n===8?4.5:6.4)
-  // North-facing row stays fixed while new colleagues fill the seats below.
-  const originZ=plan.pods.some(p=>p.lead!==null)?(z0===back?z0+5.6:rowZ):z+(z0===back?.2:.42)-plan.span/2
-  for(const p of plan.pods){
-   if(p.lead===null)continue
-   const cx=x+p.x
-   teamViews.set(list[p.lead].id,{cx,cz:originZ+p.span/2,depth:p.span+8,halfW:(p.width-.85)/2,halfD:(p.span+4.55)/2,lead:p.lead})
-   B(base,cx,.046,originZ+p.span/2,p.width-.85,.018,p.span+4.55,'#e5ede6',0)
-   for(const side of [-1,1])B(base,cx+side*(p.width-.85)/2,.055,originZ+p.span/2,.075,.015,p.span+4.55,p.tint,0)
-   B(base,cx,.055,originZ+p.span+2.25,p.width-.85,.016,.09,p.tint,0)
-  }
-  for(const {i,x:dx,z:dz,pod,heading=0} of plan.positions){
-   const px=x+dx,pz=originZ+dz,managed=pod.lead!==null
-   teamSeats[i]=managed?pod:null
-   const exit=x+pod.x+(dx<pod.x?-1:1)*(pod.width/2-.54)
-   homes[i]=[px,pz,heading,exit]
-   if(n===5||pod.lead===i)teamDesk(base,px,pz,i)
-   else if(heading){
-    desk(px,pz,i,base,heading)
-    if(heading>0){
-     const center=x+pod.x
-     B(base,center,1.04,pz,.62,.16,3.34,honey,.025)
-     B(base,center,1.25,pz,.10,.36,3.29,managed?pod.tint:color)
-     if(pod.members.at(-1)===i)desk(center+1.84,pz,undefined,base,-pi/2)
-    }
-   }
-   else{
-    desk(px,pz,i,base)
-    B(base,px,.81,pz+1.54,3.06,.34,.09,managed?pod.tint:color,.03)
-    B(base,px,.87,pz+1.601,.62,.08,.04,milk,.01)
-   }
-  }
-  if(!indices.length&&z0===back){
-   const p=group(base,x,0,z)
-   B(p,0,.48,0,3.75,.74,1.62,teal,.18)
-   B(p,0,1,-.65,3.8,1.15,.42,teal,.18)
-   for(const k of [-1,1])B(p,.84*k,.88,.05,1.6,.28,1.08,'#91d8c8',.12)
-   B(p,1.08,1.28,-.26,.66,.66,.31,'#ffbf64',.12).rotation.z=.3
-  }
-  if(n<=2&&w>9&&!indices.length){
-   flora(base,left+1.18,0,z-.65,1.12)
-   cabinet(right-1.93,z+.22,n)
-  }
- }
- // Keep the approach clear. The open counter has no walls or separate floor.
- const door=back+9+plans[5].span
- zone(5,-R,R,back,door)
- for(const side of [-1,1]){
-  partition(side*R,(door+back)/2,door-back,5)
-  B(base,side*(R+1.8)/2,.56,door,R-1.8,1.12,.22,milk)
-  B(base,side*(R+1.8)/2,1.15,door,R-1.8,.11,.25,oak)
-  flora(base,side*(R-.95),0,door-1.1,.72)
- }
- const receptionZ=door+3.35,deskWidth=Math.max(5.8,plans[8].width-2)
- floorZones.push([8,2,2+footprint(8),door+.3,split-1])
- const staff=plans[8].positions
- for(const {i,x,z,heading=0,pod} of staff){
-  const px=counter+x,pz=receptionZ+z
-  homes[i]=[px,pz,heading,counter+pod.x+(x<pod.x?-1:1)*(pod.width/2-.54)]
-  teamSeats[i]=pod.lead===null?null:pod
-  if(pod.lead===i)teamViews.set(list[i].id,{cx:px,cz:pz+pod.span/2,depth:pod.span+8,halfW:(pod.width-.85)/2,halfD:(pod.span+4.55)/2,lead:i})
-  desk(px,pz,i,base,heading)
- }
- if(!staff.length)desk(counter,receptionZ,undefined,base)
- const frontZ=receptionZ+plans[8].span+1.95
- const reception=group(base,counter,0,frontZ)
- B(reception,0,.62,0,deskWidth,1.22,.65,teal,.14)
- B(reception,0,1.29,0,deskWidth+.2,.15,.93,honey,.07)
- B(reception,0,.95,.34,deskWidth-.3,.055,.04,'#efcc8a')
- B(reception,deskWidth/2-.24,.62,-1.28,.5,1.22,2.38,teal)
- B(reception,deskWidth/2-.24,1.29,-1.28,.74,.15,2.46,honey)
- flora(reception,deskWidth/2-.65,1.37,0,.51)
- const tag=put($('zones'),'button','','zoneLabel')
- labelArea(tag,8);tag.style.background=teal;tag.onclick=()=>conversations.enter('secretary')
- signs.push({plate:tag,point:vec(counter,.25,frontZ+1.2)})
- // Shared meeting room.
- const east=edge-wing/2;conversations.dest.east=east
- partition(edge-wing,back+8,15.7,4)
-
-
- B(base,east,.022,back+(rear+.55)/2,wing-.44,.05,rear+.55,'#ccd9de')
- const tableZ=back+8.55;conversations.dest.meeting=tableZ
- B(base,east,1.02,tableZ,2.55,.17,10.56,'#e9bc86',.083)
- for(const a of [-1,1]){
-  B(base,east,.49,tableZ+a*3.52,1.25,.95,.16,navy)
-  for(let k=-2.5;k<=2.5;k++){
-   const chair=group(base,east+a*1.97,0,tableZ+k*1.76)
-   B(chair,0,.57,0,.92,.18,1.02,'#556c85',.085)
-   B(chair,a*.42,1,0,.16,.97,1.04,'#536881',.075)
-   C(chair,0,.31,0,.09,.54,navy);C(chair,0,.074,0,.42,.08,dark)
-   shade(chair,0,0,1.6,1.6,.06)
-   B(base,east+a*.59,1.125,tableZ+k*1.76,.68,.03,.89,k===1.5?'#77a8bb':milk,.01)
-  }
- }
- C(base,east,1.16,tableZ,.16,.12,navy)
- B(base,east,2.43,back+.58,4.32,2.41,.19,navy,.08)
- B(base,east,2.43,back+.7,4.07,2.15,.08,'#223750')
- for(let k=0;k<6;k++){
-  const h=.34+.19*k+.21*Math.sin(k*3.7)
-  B(base,east-1.43+.52*k,1.63+h/2,back+.76,.29,h,.035,k===5?'#5fdfcb':'#639ff9')
- }
- B(base,east-1,3.19,back+.77,1.28,.09,.04,milk)
- B(base,east-1.4,.65,split-1.48,wing-2.8,1.3,.2,milk)
- B(base,east-1.4,1.34,split-1.48,wing-2.8,.1,.26,oak)
- const meeting=put($('zones'),'button','회의실','zoneLabel amenity');meeting.title='회의실 · 12석';meeting.onclick=()=>conversations.listRooms('회의실');signs.push({plate:meeting,point:vec(east,4.02,back+.4)})
- // Channel-specific equipment stands behind the working area, outside the main aisle.
- function studio(n,x,z,w,empty){
-  const p=group(base,x,0,z),accent=levelColors[n]
-  const paper='#fffaf0',ink='#31445c'
-  const bar=Math.min(w-1.54,6.3)
-  B(p,0,.56,0,bar,1,.84,oak);B(p,0,1.1,0,bar+.1,.12,.98,honey)
-  for(let k=-1;k<=1;k++){
-   B(p,k*bar/3,.59,.43,bar/3-.09,.86,.07,milk)
-   B(p,k*bar/3,.79,.48,.38,.06,.05,accent)
-  }
-  if(n===1){
-   for(let k=-2;k<=2;k++){
-    const h=.52+.25*((k+3)%3)
-    B(p,k*.93,1.17+h/2,0,.82,h,.66,k%2?'#efb672':'#d89d61')
-    B(p,k*.93,1.18+h/2,0,.14,h+.03,.69,'#ffdb9e',.015)
-    B(p,k*.93+.14,1.14+h*.7,.35,.34,.19,.025,paper)
-   }
-  }else if(n===2){
-   library(p,-2.32,1.17,0);library(p,-1.33,1.17,0)
-   B(p,.45,1.65,0,1.49,.93,.87,ink,.1);B(p,.45,1.63,.46,1.14,.16,.08,dark)
-   B(p,.45,1.54,.65,.89,.05,.46,paper);B(p,.45,2.16,-.12,1.11,.49,.05,paper)
-   flora(p,2.14,1.16,0,.63)
-  }else{
-   B(p,0,2.03,-.13,4.98,1.86,.13,ink,.09)
-   for(let k=0;k<5;k++){
-    const x=(k-2)*.92
-    B(p,x,2.03,-.035,.83,1.42,.07,paper)
-    B(p,x,2.29,.025,.7,.73,.06,['#ed9989','#74bcb6','#cfacdd','#f5c47c','#82a4d2'][k])
-    for(let j=0;j<2;j++)B(p,x-.05*j,1.74-.16*j,.03,.62-.1*j,.06,.04,ink)
-   }
-  }
-  if(empty){
-   const q=group(p,0,0,2.75)
-   B(q,0,.48,0,3.65,.76,1.62,accent,.18)
-   B(q,0,1,-.65,3.73,1.13,.43,accent,.15)
-   for(const a of [-1,1])B(q,a*.84,.87,.07,1.59,.23,1.02,'#e3f1ef',.1)
-   flora(q,2.45,0,0,.94)
-  }
- }
-
- // Shared cafe between editorial and production. Keep its north entrance open.
- const cafe=group(base,mid,0,commons+.9)
- const loungeTag=put($('zones'),'button','라운지','zoneLabel amenity')
- loungeTag.onclick=()=>conversations.listRooms('라운지');signs.push({plate:loungeTag,point:vec(mid,4.02,back+.4)})
- B(cafe,0,.02,0,lounge-1.1,.055,8.4,'#e3b681',.025)
- C(cafe,0,.06,0,3.32,.048,'#fae4c8')
- for(const side of [-1,1]){
-  const sofa=group(cafe,side*2.38,0,0)
-  sofa.rotation.y=-side*pi/2
-  shade(sofa,0,0,5,2.8,.094)
-  B(sofa,0,.52,0,4.26,.78,1.61,'#226666',.19)
-  B(sofa,0,1.02,-.64,4.26,1.14,.42,'#31827e',.18)
-  for(const k of [-1,1]){
-   B(sofa,k*.91,.9,.07,1.76,.32,1.23,'#64aba1',.14)
-   B(sofa,k*1.99,.94,0,.32,.66,1.59,'#398b85',.13)
-   B(sofa,k*1.42,1.31,-.22,.67,.65,.32,k===side?'#f8be62':milk,.14).rotation.z=k*.2
-  }
-  flora(cafe,side*2.98,.06,3.24,1.1)
- }
- C(cafe,0,.45,0,.54,.78,navy)
- C(cafe,0,.9,0,1.16,.15,oak)
- C(cafe,0,.99,0,1.14,.05,milk)
- flora(cafe,0,1.02,0,.59)
- for(const k of [-1,1])C(cafe,k*.69,1.15,.23,.17,.26,'#b25d38')
- const bar=group(base,mid,0,commons-4.2)
- B(bar,0,.59,0,5.6,1.13,1.28,'#326766',.09)
- B(bar,0,1.21,0,5.82,.14,1.41,honey)
- B(bar,-1.36,1.93,0,1.43,1.29,1.02,navy,.1)
- B(bar,-1.36,1.76,.52,1.16,.71,.05,dark)
- C(bar,-1.36,1.56,.64,.18,.36,milk)
- for(let j=0;j<3;j++)C(bar,.03+j*.47,1.47,.22,.18,.38,milk)
- flora(bar,2.14,1.27,0,.75)
- // Furnish wider offices without separating the team rooms.
- for(const side of [-1,1]){
-  const l=side<0?mid+5.5:Math.max(R,2+footprint(8))+.8
-  const r=side<0?-R-.8:edge-wing-.8
-  const center=(l+r)/2
-  if(r-l<13.4){
-   if(r-l>3.8){cabinet(center,back+1);flora(base,center,0,commons,1.1)}
-   continue
-  }
-  const island=group(base,center,0,commons)
-  B(island,0,.017,0,12.8,.047,9.4,side<0?'#d6dfcc':'#d0dedf')
-  for(const a of [-1,1]){
-   cabinet(center+a*1.31,commons-3.37)
-   flora(island,a*5.28,.05,-3.37,1.24)
-   flora(island,a*5.28,.05,3.28,.88)
-  }
-  if(side<0){
-   // A planted reading court with a curved timber bench.
-   C(island,0,.10,.4,3.45,.15,'#eee8d6')
-   C(island,0,.43,.4,1.79,.7,'#ba8357')
-   C(island,0,.8,.4,1.66,.09,'#648e68')
-   flora(island,0,.83,.4,1.65)
-   for(let i=0;i<12;i++){
-    const a=Math.PI*i/6
-    const seat=group(island,Math.sin(a)*2.3,0,.4+Math.cos(a)*2.3)
-    seat.rotation.y=a
-    B(seat,0,.46,0,1.08,.81,.88,oak,.07)
-    B(seat,0,.91,0,1.12,.12,.94,i%3===0?'#479487':honey,.05)
-   }
-  }else{
-   B(island,0,1,.72,7.3,.18,2.43,honey,.08)
-   for(const a of [-1,1]){
-    B(island,2.83*a,.53,.72,.23,.98,2.21,navy)
-    for(const k of [-1,0,1]){
-     C(island,2.18*k,.45,.72+a*1.95,.49,.8,navy)
-     C(island,2.18*k,.91,.72+a*1.95,.64,.17,teal)
-     B(island,2.18*k,1.12,.72+a*.64,.97,.045,.72,milk)
-    }
-   }
-   flora(island,0,1.13,.72,.48)
-  }
- }
- let top=split+2
- for(const {ids:frontIds,width,depth:front} of rows){
- let start=L
- const end=top+front
- const bayWidth=n=>footprint(n)+(roomW-width)/frontIds.length
- for(const n of frontIds){
-
-  const left=start,right=start+bayWidth(n)
-  if(n!==frontIds[0]){partition(left,top+front*.45,front*.49,n);flora(base,left,0,end-1.12,.7)}
-  zone(n,left,right,top,end)
-  studio(n,(left+right)/2,top+(!groups[n].length?front*.19:1.12),right-left,!groups[n].length)
-  if(!groups[n].length&&n===6){
-   const bench=group(base,(left+right)/2,0,end-front*.28)
-   const paper='#fff9eb'
-   {
-    B(bench,0,1,0,5.1,.2,2.54,honey,.09)
-    for(const a of [-1,1]){
-     B(bench,a*1.94,.53,0,.25,.89,2.1,navy)
-     C(bench,a*1.12,.39,1.85,.43,.65,navy)
-     C(bench,a*1.12,.76,1.85,.55,.18,milk)
-    }
-    for(let j=0;j<4;j++){
-     const card=group(bench,-1.74+j*1.15,1.14,0)
-     card.rotation.y=j%2?.12:-.09
-     B(card,0,0,0,.98,.05,1.56,paper)
-     B(card,0,.04,-.24,.82,.04,.81,['#c87879','#4a8c99','#eab961','#85699d'][j])
-     for(const k of [0,1])B(card,-k*.07,.04,.34+k*.17,.69-k*.14,.04,.063,navy)
-    }
-   }
-  }
-  start=right
- }
- top=end+2
- }
-
-
- for(const a of [-1,1])flora(base,a<0?L+.88:edge-.88,0,back+1.15,1.21)
-}
-
-let furnishing,furniture,people=[],cast,actors,identity='',elapsed=0,paused=!officeMotion.enabled()
-function employee(n,i){
- let root=group(cast),body=group(root),face=group(body,0,2.12,0),f=skin[n],h=hair[n],s=shirt[n],arms=[],legs=[]
- let shadow=shade(root,0,0,1.9,1.2,.061,.45)
- B(body,0,1.18,0,.79,.84,.54,s,.14);B(body,0,.83,0,.75,.19,.51,navy,.075)
- B(body,0,1.46,.244,.32,.29,.075,milk,.02).rotation.z=pi/4
- B(body,0,1.31,.31,.102,.38,.04,n%2?teal:'#b25055')
- B(body,.21,1.25,.285,.19,.126,.04,milk);B(body,.21,1.294,.31,.155,.028,.01,teal)
- B(face,0,0,0,1.04,1,.91,f,.28)
- B(face,0,.33,-.084,1.15,.53,1.05,h,.23)
- B(face,0,.08,-.316,1.114,.79,.56,h,.19)
- if(n===1)S(face,.23,.62,-.25,.33,.34,.33,h)
- if(n===4)B(face,0,-.19,-.39,1.2,1.02,.6,h,.22)
- B(face,-.19,.34,.339,.76,.339,.32,h,.14).rotation.z=.24
- B(face,.341,.35,.32,.43,.34,.33,h,.14).rotation.z=-.3
- if(n===5)for(let a of [-.34,0,.34])S(face,a,.44,.15,.29,.24,.32,h)
- for(let a of [-1,1]){
- B(face,.47*a,.132,.108,.196,.46,.51,h,.093)
- S(face,.515*a,-.089,.05,.104,.146,.113,f)
- S(face,.216*a,-.03,.454,.05,.083,.034,'#211f2c')
- S(face,.31*a,-.181,.429,.081,.036,.024,'#eb9483')
- if([2,3,6].includes(n)){
- for(let j of [-1,1]){
- B(face,.218*a,-.029+j*.136,.488,.38,.034,.041,dark)
- B(face,.218*a+j*.18,-.03,.482,.034,.282,.038,dark)}
- B(face,0,-.012,.49,.084,.036,.036,dark)
- }
- let arm=group(body,a*.48,1.47,0);arms.push(arm)
- B(arm,0,-.235,0,.244,.62,.32,s,.112);S(arm,0,-.592,.03,.128,.149,.14,f)
- let leg=group(body,a*.206,.86,0);legs.push(leg)
- B(leg,0,-.36,0,.317,.75,.37,navy,.076);B(leg,0,-.74,.085,.35,.228,.56,dark,.085)
- }
- B(face,0,-.244,.46,.165,.039,.032,'#994e47')
- if(n===3)B(face,0,-.408,.306,.52,.165,.23,h,.078)
- return {root,body,face,arms,legs,shadow,i,point:vec(),heading:0}
-}
-function scene(all){
- let list=all,key=studioOrder().join(',')+JSON.stringify(list.map(a=>[a.id,a.name,a.level,staffRank(a),state.org?.[a.id]?.parent]))
- if(key===identity&&cast)return
- identity=key;conversations.clear()
- if(cast){furniture.dispose();world.remove(furnishing);furnishing.traverse(o=>{if(o.isMesh)o.material.dispose()});actors.dispose();world.remove(cast);people.forEach(a=>a.shadow.material.dispose())}
- furnishing=group(world)
- createOffice(list)
- const picker=$('teamZoom'),old=picker.value
- picker.replaceChildren(new Option('사무실 전체',''))
- for(const [id,v] of teamViews)picker.add(new Option(list[v.lead].name+' 팀',id))
- picker.hidden=!teamViews.size
- if(old&&teamViews.has(old)){picker.value=old;focusTeam()}
- else if(old)resetView()
- furniture=batch(furnishing);furniture.update();cast=group(world);people=list.map((a,i)=>employee(a.pic,i));actors=batch(cast);elapsed=0
-}
-const ease=x=>(x=clamp(x,0,1),x*x*(3-2*x))
-// Only animate records received while this office is open.
-let motionLog=null,motionJob='',motionCount=0
-const cues=new Map()
-let lastDelivery,relay
-function syncMotion(){
- const log=state.log,job=state.job,now=performance.now()
- const delivery=state.deliveries?.[0]
- if(lastDelivery!==undefined&&delivery&&delivery.key!==lastDelivery&&!paused&&!document.hidden&&state.now-delivery.at<6000){
-  relay={...delivery,start:now}
- }
- lastDelivery=delivery?.key||''
- const fresh=motionLog!==null&&!paused&&!document.hidden
- const events=job?.events||[]
- const recent=e=>state.now-e.time<5000
- if(job?.id!==motionJob||job?.phase==='중단'){
-  for(const [id,c] of cues)if(c.job)cues.delete(id)
- }
- function cue(from,to,work){
-  if(!visibleTeam.some(a=>a.id===from))return
-  const peer=visibleTeam.find(a=>a.id===to&&a.id!==from)
-  if(work&&!peer)return
-  const u=visibleTeam.findIndex(a=>a.id===from),v=peer?visibleTeam.indexOf(peer):-1
-  const walk=work&&u>=0&&v>=0&&homes[u]&&homes[v]&&visibleTeam[u].level===visibleTeam[v].level&&!homes[u][2]&&!homes[v][2]&&homes[u][1]===homes[v][1]&&Math.abs(homes[u][0]-homes[v][0])<6
-  const report=work&&to==='me'&&from!=='me'&&u>=0&&v>=0&&!state.deliveries
-  const c={from,to:peer?.id,job:work,walk,report,start:now,end:now+(report?9600:walk?6600:2600)}
-  cues.set(from,c)
-  if(peer)cues.set(to,c)
- }
- if(fresh){
-  if(job&&job.phase!=='중단')for(const e of events.slice(job.id===motionJob?motionCount:0)){
-   if(recent(e)&&['분담','초안','상호 검토','결과 전달','종합'].includes(e.type))cue(e.from,e.target||'me',true)
-  }
-  for(const m of log)if(!motionLog.has(m.id)&&recent(m)&&m.from!=='me'){
-   const peer=team.find(a=>m.text.toLowerCase().split(/[\s,!?]+/).includes('@'+a.name.toLowerCase()))
-   const source=m.from==='instant-api'?apiSeats.find(a=>m.name.endsWith(a.name))?.id:m.from
-   const hand=m.phase==='draft'&&log.find(x=>x.id===m.replyTo)?.chat?.reviewer
-   cue(source,hand&&hand!==source?hand:m.replyTo?'me':m.to||peer?.id,!!m.replyTo)
-  }
- }
- motionLog=new Set(log.map(m=>m.id));motionJob=job?.id;motionCount=events.length
-}
-function pose(a,time){
- const i=a.i,[x,z]=homes[i],id=visibleTeam[i].id
- const c=cues.get(id),sender=c?.from===id
- const other=c?visibleTeam.findIndex(b=>b.id===(sender?c.to:c.from)):-1
- const side=homes[other]&&homes[other][0]<x?1:0
- const reporting=c?.report&&sender&&!!people[other]
- let meet=(reporting||c?.walk)&&!!people[other]
- const t=c?(time-c.start)/1000:0
- const duration=reporting?9.6:6.6
- let q=meet?Math.min(t,duration-t):0,stand=ease(q/.42),move=ease((q-.42)/(reporting?3.5:1.78))
- let dir=side? -1:1,walk=move>0&&move<1,at=move===1
- const rest=homes[i][2]
- let X=x-.28*Math.sin(rest),Z=z-.28*Math.cos(rest),angle=rest
- if(meet){
- let lane=(x+homes[other][0])/2-dir*.76
- let track=[[x,Z],[lane,Z],[lane,Z+.54]]
- if(reporting){
-  const chief=homes[other],exitX=homes[i][3]
-  track=rest?[[X,Z],[exitX,Z]]:[[x,Z],[x,Z-1.35],[exitX,Z-1.35]]
-  if(z>hall){
-   const lane=roomW*.305
-   const route=Math.sign(exitX)*Math.min(roomW/2-1,Math.abs(exitX)>lane?lane+7:lane-7)
-   track.push([exitX,hall+13.25],[route,hall+13.25],[route,hall])
-  }else track.push([exitX,hall])
-  track.push([chief[0],hall],[chief[0],chief[1]+2.6])
- }
- let steps=track.slice(1).map(([u,v],j)=>Math.hypot(u-track[j][0],v-track[j][1]))
- let d=move*steps.reduce((a,b)=>a+b,0)
- for(let j=0;j<steps.length;j++){
- let [u,v]=track[j],[tx,tz]=track[j+1],r=steps[j]?Math.min(d/steps[j],1):1
- X=u+(tx-u)*r;Z=v+(tz-v)*r;angle=Math.atan2(tx-u,tz-v)+(t>duration/2?pi:0)
- d-=steps[j];if(d<=0)break
- }
- if(!walk)angle=at?(reporting?pi:dir*1.32):rest
- }
- const trip=conversations.move(id,x-.28*Math.sin(rest),z-.28*Math.cos(rest),rest,homes[i][3],elapsed*1000,paused,hall,roomW)
- if(trip){X=trip.x;Z=trip.z;angle=trip.angle;walk=trip.walking;at=!walk;stand=walk?1:0;meet=true}
- const stride=Math.sin((trip?elapsed:t)*9.7),talk=trip?trip.voice:sender&&(!meet||at)
- const gesture=c&&!meet?ease(Math.min(t,2.6-t)/.35):0
- if(people[other])angle+=gesture*dir*.35
- let delta=Math.atan2(Math.sin(angle-a.heading),Math.cos(angle-a.heading))
- a.heading=paused&&meet?a.heading:meet&&stand>0?a.heading+delta*(1-Math.pow(.73,frameStep/32)):angle
- a.root.position.set(X,0,Z);a.body.rotation.y=a.heading
- a.body.position.y=(trip&&at?trip.seat:0)-.176*(1-stand)+(walk?.08*Math.abs(stride):0)
- a.face.rotation.x=talk?.12*Math.sin((trip?elapsed:t)*7)*(meet?1:gesture):0
- a.face.rotation.y=at?.12*dir:people[other]?gesture*dir*.2:0
- for(let j=0;j<2;j++){
-  const sign=j?1:-1
-  a.legs[j].rotation.x=walk?sign*.59*stride:-(1-stand)*1.13
-  a.arms[j].rotation.x=walk?-sign*.69*stride:-(1-stand)*1.28
-  if(!paused&&!c&&['doing','cooperating'].includes(status(visibleTeam[i])))a.arms[j].rotation.x+=Math.sin(elapsed*12+j*3)*.12
-  a.arms[j].rotation.z=sign*.1
-  if(talk&&j===side){
-   const amount=meet?1:gesture
-   a.arms[j].rotation.x+=amount*((meet?-1.48:-.4)+.23*Math.sin((trip?elapsed:t)*7))
-   a.arms[j].rotation.z+=amount*sign*.38
-  }
- }
- // Small independent posture changes, without moving the nameplate or the chair.
- a.point.set(X,2.98+a.body.position.y,Z)
- if(!c&&!trip&&!paused&&!state.off&&status(visibleTeam[i])!=='off'){
-  const cycle=elapsed+i*2.39
-  const breath=Math.sin(cycle*1.82)
-  const glance=Math.sin(cycle*.96)**5
-  a.body.position.y+=.035*breath
-  a.face.rotation.x=.055*breath+.04
-  a.face.rotation.y=.31*glance
-  a.arms[0].rotation.x+=.05*breath
-  a.arms[1].rotation.x-=.045*breath
- }
- a.talk=!!talk;a.at=at
+ for(const [k,p] of pods.entries())p.tint=['#246f78','#815091','#4465a1','#9d623c'][k%4]
+ return {pods}
 }
 let yaw=0,pitch=1.02,panX=0,panY=0,width=0,height=0,unit=1
 function resize(n){
- zoom=clamp(n,.55,Math.max(4.5,roomW/11));$('scale').textContent=Math.round(zoom*100)+'%'
+ drawKey='';zoom=clamp(n,.55,5);$('scale').textContent=Math.round(zoom*100)+'%'
 }
 let cameraTween
 function easeCamera(target,duration=420){
@@ -1085,90 +524,6 @@ function easeCamera(target,duration=420){
  cameraTween={target,start,apply,duration}
 }
 function resetView(){cameraTween=null;if($('teamZoom'))$('teamZoom').value='';yaw=0;pitch=1.02;panX=panY=0;resize(1)}
-function focusTeam(){
- const area=teamViews.get($('teamZoom').value)
- if(!area)return returnHome()
- const w=roomEl.clientWidth,h=roomEl.clientHeight,s=Math.sin(1.02)
- if(!w||!h)return
- const fit=Math.min(Math.max(1,w-16)/(roomW+.85),Math.max(1,h-32)/((roomD+.85)*s+5.15*Math.cos(1.02)))
- easeCamera({yaw:0,pitch:1.02,panX:-area.cx,panY:area.cz*s,zoom:Math.min(w/13,(h-40)/(area.depth*s+3))/fit})
-}
-function view(){
- const w=roomEl.clientWidth,h=roomEl.clientHeight
- if(!w||!h)return false
- if(w!==width||h!==height){width=w;height=h;renderer.setSize(w,h,false)}
- let a=Math.abs(Math.cos(yaw)),b=Math.abs(Math.sin(yaw))
- unit=Math.min(Math.max(1,w-16)/((roomW+.85)*a+(roomD+.85)*b),Math.max(1,h-32)/(((roomD+.85)*a+(roomW+.85)*b)*Math.sin(pitch)+5.15*Math.cos(pitch)))*zoom
- let hw=w/2/unit,hh=h/2/unit
- camera.left=-hw-panX;camera.right=hw-panX;camera.top=hh-panY;camera.bottom=-hh-panY
- const radius=Math.max(100,Math.hypot(roomW,roomD))
- camera.far=radius*2.2
- camera.position.set(radius*Math.sin(yaw)*Math.cos(pitch),1.65+radius*Math.sin(pitch),radius*Math.cos(yaw)*Math.cos(pitch))
- camera.lookAt(0,1.65,0);camera.updateProjectionMatrix();camera.updateMatrixWorld()
- return true
-}
-let frameStep=16,prev=0,stamp0=0,drawKey=""
-function frame(now){
- requestAnimationFrame(frame)
- if(now-stamp0<15||!cast||document.hidden)return
- frameStep=Math.min(64,now-stamp0);stamp0=now
- if(!paused)elapsed+=Math.min(.1,(now-prev)/1000)
- prev=now
- if(cameraTween){
-  const t=paused?1:clamp((now-cameraTween.start)/cameraTween.duration,0,1)
-  // Critically damped approach, normalized to land exactly on the target.
-  cameraTween.apply((1-(1+8*t)*Math.exp(-8*t))/(1-9*Math.exp(-8)))
-  if(t===1)cameraTween=null
- }
- if(!view())return
- for(const [id,c] of cues)if(paused||now>=c.end)cues.delete(id)
- const activeMotion=relay||conversations.motion()||cues.size||visibleTeam.some(a=>['doing','cooperating'].includes(status(a)))
- // Keep the software renderer bounded when nobody is moving.
- const tick=paused||state.off?0:activeMotion?now:Math.floor(elapsed*(renderer.isWebGLRenderer?60:20))
- const redraw=[skyMinute,identity,layout,paused,zoom,yaw,pitch,panX,panY,width,height,tick].join('|')
- if(redraw===drawKey&&$('seats').firstElementChild?.style.transform!=='' )return
- drawKey=redraw
- for(const sign of signs){
-  const p=sign.point.clone().project(camera)
-  const maxWidth=Math.max(36,Math.floor(unit*10.3))+'px'
-  if(sign.plate.style.maxWidth!==maxWidth){
-   Object.assign(sign.plate.style,{maxWidth,overflow:'hidden',textOverflow:'ellipsis',fontSize:unit<9?'10px':'',padding:unit<9?'3px 5px':''})
-  }
-  sign.plate.style.transform='translate3d('+width*(1+p.x)/2+'px,'+height*(1-p.y)/2+'px,0) translate(-50%,-50%)'
- }
- $('seats').classList.toggle('compact',unit<29)
- $('seats').classList.toggle('dense',unit<23)
- $('seats').style.setProperty('--desk-label',Math.max(39,Math.min(105,unit*3.62-3))+'px')
- let used=signs.map(({point,plate})=>{const p=point.clone().project(camera);return [width*(1+p.x)/2,height*(1-p.y)/2+9,plate.offsetWidth]})
- for(let a of people){
- pose(a,now)
- const p=a.point.project(camera),label=$('seats').children[a.i]
- if(!label)continue
- let x=width*(1+p.x)/2,y=height*(1-p.y)/2
- label.classList.toggle('paired',!!homes[a.i][2])
- if(homes[a.i][2]&&!teamSeats[a.i]&&!a.at)x-=Math.sign(homes[a.i][2])*Math.max(0,47-unit*2.12)
- if(a.at)x+=Math.sign(a.heading)*-13
- const gapY=unit<29?25:32
- const tagWidth=label.firstElementChild.offsetWidth
- for(let n=0;n<used.length;n++){
-  const hit=used.find(([u,v,w])=>Math.abs(u-x)<(w+tagWidth)/2+4&&Math.abs(v-y)<gapY)
-  if(!hit)break
-  const dx=(hit[2]+tagWidth)/2+4-Math.abs(x-hit[0])
-  if(dx<19)x+=x<hit[0]?-dx:dx
-  else y=hit[1]-gapY
- }
- used.push([x,y,tagWidth])
- label.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-100%)'
- label.style.setProperty('--hit',Math.min(150,unit*2.42)+'px')
- label.classList.toggle('talk',a.talk)
- }
- handoff(now);actors.update();renderer.render(world,camera)
- if(!roomEl.dataset.painted){
-  roomEl.dataset.painted='yes'
-  officeMotion.enter(roomEl,0,16,0,.96)
- }
-}
-requestAnimationFrame(frame)
 const pointers=new Map()
 let moved=false,origin,lastDist
 function zoomAround(n,x,y){
@@ -1185,7 +540,7 @@ roomEl.onwheel=e=>{
  if(!width||!height||!unit)return
  const old=cameraTween?.target.zoom??zoom
  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1)
- const next=clamp(old*Math.exp(-clamp(delta,-240,240)*.0016),.55,Math.max(4.5,roomW/11))
+ const next=clamp(old*Math.exp(-clamp(delta,-240,240)*.0016),.55,5)
  if(old===next)return
  const rect=roomEl.getBoundingClientRect()
  const shift=(zoom/next-1)/unit
@@ -1212,9 +567,7 @@ roomEl.onpointermove=e=>{
  if(lastDist>0)zoomAround(zoom*d/lastDist,(a.x+b.x)/2,(a.y+b.y)/2)
  lastDist=d;dx/=2;dy/=2
  }
- if(e.shiftKey||e.buttons===2||pointers.size===2||$('pan').classList.contains('on')){
  panX=clamp(panX+dx/unit,-roomW,roomW);panY=clamp(panY-dy/unit,-roomD,roomD)
- }else{yaw=clamp(yaw-dx*.007,-1.24,1.24);pitch=clamp(pitch+dy*.006,.23,1.47)}
 }
 roomEl.onpointerup=roomEl.onpointercancel=e=>pointers.delete(e.pointerId)
 roomEl.addEventListener('click',e=>{if(moved&&e.detail){e.stopPropagation();e.preventDefault()}},true)
@@ -1223,7 +576,7 @@ function returnHome(){
  easeCamera({zoom:1,yaw:0,pitch:1.02,panX:0,panY:0})
 }
 $('scale').onclick=returnHome;$('scale').title='처음 시점으로 복원'
-const zoomBy=step=>easeCamera({zoom:clamp((cameraTween?.target.zoom??zoom)+step,.55,Math.max(4.5,roomW/11))})
+const zoomBy=step=>easeCamera({zoom:clamp((cameraTween?.target.zoom??zoom)+step,.55,5)})
 $('plus').onclick=()=>zoomBy(.15);$('minus').onclick=()=>zoomBy(-.15)
 const largeScreen=matchMedia('(min-width:821px)')
 function wideOffice(on){document.body.classList.toggle('wide',on);localStorage.setItem('settalk-office-width',on?'wide':'split');returnHome()}
@@ -1262,7 +615,7 @@ function playback(){
  if($('motionMode'))$('motionMode').value=officeMotion.mode
  if(paused){
   cameraTween?.apply(1);cameraTween=null
-  cues.clear()
+  life=new OfficeLife();life.sync(hqSeats)
   for(const el of document.querySelectorAll('#modal,#roomBar,#roomThread,#deskPane,#log,#room'))for(const a of el.getAnimations())a.cancel()
  }
  drawKey=''
@@ -1271,9 +624,18 @@ document.documentElement.addEventListener('settalkmotion',playback)
 Object.assign(paths,{pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8Z',move:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',reset:'M4 10a8 8 0 1 1 1 7M4 4v6h6'})
 playback()
 button('pan','move','화면 이동 모드',()=>{$('pan').classList.toggle('on');roomEl.classList.toggle('pan')})
+
 button('reset','reset','처음 시점으로 복원',returnHome)
-$('help3').title='3D 조작법'
-$('help3').onclick=()=>show('3D 사무실 둘러보기','<p>직원 명찰을 팀장 명찰이나 팀 카펫에 놓으면 직속 배정됩니다. 부서 이름에 놓으면 부서로 이동합니다. 빈 공간을 드래그해 시점을 돌리고 휠 또는 두 손가락으로 확대·축소하세요.</p><p>화살표 버튼을 켜고 드래그하거나 두 손가락으로 화면을 이동하세요. 배율을 누르면 처음 위치로 돌아옵니다.</p><p>조직원을 누르면 개인 대화가 열립니다. 협업 중에는 명찰에 담당자의 상태가 표시되고 점선이 초안과 검토 의견의 전달 방향을 보여줍니다. 일시정지는 화면 동작만 멈춥니다. 업무를 멈추려면 협업 중단을 누르세요.</p>')
+$('help3').title='사옥 조작법'
+$('help3').onclick=()=>show('사옥 둘러보기','<p>층을 고르거나 휠과 두 손가락으로 확대하세요. 빈 공간을 끌어 이동하고 직원 명찰을 팀장이나 부서에 놓아 배정할 수 있습니다.</p>')
+for(const [id,label,items] of [['hqLight','시간대',[['','한국 시간'],[12,'낮'],[18,'노을'],[22,'밤']]],['hqSeason','계절',[['','계절 자동'],[0,'봄'],[1,'여름'],[2,'가을'],[3,'겨울']]]]){
+ const select=put($('tools3'),'select','');select.id=id;select.setAttribute('aria-label',label)
+ for(const [value,name] of items)select.add(new Option(name,value))
+ select.onchange=()=>{drawKey=''}
+}
+window.addEventListener('office-minute',()=>{drawKey=''})
+document.addEventListener('visibilitychange',()=>{lastFrame=0;drawKey=''})
+requestAnimationFrame(scheduleHQ)
 
 logEl.insertAdjacentHTML('afterend','<div id="demoInvite" hidden><b>접속 중인 팀원이 없어요</b><p>AI 연결에서 기존 직원의 접속 상태를 확인하세요.</p><button class="primary" id="inviteFirst">팀원 추가</button><button id="tryDemo">데모 업무 체험</button></div>')
 $('inviteFirst').onclick=add;$('tryDemo').onclick=demoTeam
@@ -1284,31 +646,6 @@ $('backChat').onclick=exitTask
 $('past').onclick=historyMenu
 $('newTask').onclick=taskForm
 $('stopTask').onclick=async()=>{try{if(state.job.members.some(m=>['cloud','gemini'].includes(m.provider))&&!await inlineCheck('셋톡 진행을 중단할까요? 외부 서비스에서 시작한 작업은 해당 서비스에서 별도로 중단해야 합니다.'))return;await api('cancel',{id:state.job.id});await refresh()}catch(e){err(e)}}
-function handoff(now){
- const s=$('handoff')
- const c=[...cues.values()].find(e=>e.job&&cues.get(e.from)===e&&cues.get(e.to)===e&&now-e.start<1800)
- if(relay&&(paused||now-relay.start>=3600))relay=null
- if(!relay&&!c){if(s.childElementCount)s.replaceChildren();return}
- const point=id=>people.find(p=>visibleTeam[p.i]?.id===id)?.point
- let a,b,start
- if(relay){
-  const zone=floorZones.find(([n])=>n===8)
-  const desk=point(relay.via)||(zone&&vec((zone[1]+zone[2])/2,2,(zone[3]+zone[4])/2).project(camera))
-  const first=now-relay.start<1800
-  a=first?point(relay.from):desk
-  b=first?desk:point('me')
-  start=relay.start+(first?0:1800)
- }else{
-  a=point(c.from);b=point(c.to);start=c.start
- }
- if(!a||!b){if(s.childElementCount)s.replaceChildren();return}
- if(!s.childElementCount)s.innerHTML='<path stroke="#7552eb" stroke-width="2.5" stroke-dasharray="5 6" fill="none" stroke-linecap="round"/><circle fill="#6841f3" stroke="white" stroke-width="2" r="5"/>'
- const x=width*(1+a.x)/2,y=height*(1-a.y)/2,u=width*(1+b.x)/2,v=height*(1-b.y)/2
- const mid=Math.min(y,v)-Math.min(80,Math.abs(x-u)*.3+30),t=clamp((now-start)/1800,0,1)
- s.firstChild.setAttribute('d','M'+x+' '+y+' Q'+(x+u)/2+' '+mid+' '+u+' '+v)
- s.lastChild.setAttribute('cx',x+(u-x)*t);s.lastChild.setAttribute('cy',y*(1-t)**2+2*(1-t)*t*mid+v*t*t)
-}
-
 $("openBoard").onclick=()=>openBoard();start()
 // The Windows shell can insert its own company panel after page load.
 modal.addEventListener('click',e=>{

@@ -1,3 +1,4 @@
+import {pcSeat} from './worker/staff-models.js'
 import {initOffice,saveOffice} from './office-store.mjs'
 import {launchCodes} from './launch-access.mjs'
 import {secureProfile} from './session-store.mjs'
@@ -246,7 +247,7 @@ function appBrowser(){
 export function create(main,session,open=()=>{},dev=null,windowState={}){
  const seats=(env,id)=>async()=>{
   const s=await office(env.DB,id,'state',{})
-  return s.off?[]:s.team.filter(a=>a.config&&a.kind==='guest'&&['codex','agy'].includes(a.provider)&&s.now-a.last<=60000&&pc.activeSeats.get(a.id)?.room===s.officeCode)
+  return s.off?[]:s.team.filter(a=>a.config&&a.kind==='guest'&&pcSeat(a.provider)&&s.now-a.last<=60000&&pc.activeSeats.get(a.id)?.room===s.officeCode)
  }
  const devDir=dev?.dir||path.join(home,'development')
  const windows=staffBrowsers()
@@ -351,6 +352,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   server.closeIdleConnections()
  }
  const server=http.createServer(async(req,res)=>{
+  const host='127.0.0.1:'+(windowState.dynamicPort?server.address().port:port),base='http://'+host
   const json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(v))}
   res.setHeader('Cache-Control','no-store')
   res.setHeader('X-Content-Type-Options','nosniff')
@@ -739,7 +741,15 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  server.once('close',()=>clearInterval(notices))
  const daily=setInterval(snap,3600000);daily.unref()
  server.once('listening',snap)
- server.once('close',()=>{void windows.close();clearInterval(daily);upkeep?.close();main.sync?.close?.();profiles.close();desk.close();for(const c of offices.values()){c.desk.close();c.dev.close()}})
+ let disposed=false
+ const dispose=()=>{
+  if(disposed)return
+  disposed=true;clearInterval(notices);clearInterval(daily)
+  void windows.close();upkeep?.close();main.sync?.close?.();profiles.close()
+  for(const c of contexts()){c.projects.close();c.desk.close();if(c!==primary)c.dev.close()}
+ }
+ server.once('close',dispose)
+ server.once('error',()=>{if(!server.listening)dispose()})
  return server
 }
 if(process.argv[1]===import.meta.filename){

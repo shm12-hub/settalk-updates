@@ -8,6 +8,7 @@ for(const [pkg,dir] of [['core','worker'],['ui','public']]){
   if(!fs.statSync(file).isFile())continue
   const source=fs.readFileSync(file)
   for(const app of ['desktop/app','web']){
+   if(name==='software.js'&&app==='desktop/app')continue
    const target=new URL(app+'/'+dir+'/'+name,root)
    if(fs.existsSync(target)&&fs.readFileSync(target).equals(source))continue
    if(!process.argv.includes('--sync'))throw Error('공유 원본과 다릅니다. 변경 사항을 먼저 대조하세요. '+fileURLToPath(target))

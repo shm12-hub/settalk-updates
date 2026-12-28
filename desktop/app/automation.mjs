@@ -1,3 +1,4 @@
+import {pcSeat} from './worker/staff-models.js'
 import {randomUUID} from 'node:crypto'
 import {guard} from './sensitive.mjs'
 const requireOk=(ok,msg)=>{if(!ok)throw Error(msg)}
@@ -23,7 +24,7 @@ export function chooseHeads(people,prefs,legacy){
  return people.map(({staff},i)=>{
   const id=prefs[i]??(staff.some(a=>a.id===legacy)?legacy:'')
   if(id)return id
-  const pool=staff.filter(a=>['codex','agy'].includes(a.provider)&&a.model)
+  const pool=staff.filter(a=>pcSeat(a.provider)&&a.model)
   const score=a=>Number(/비서|총괄|오케스트레이터/.test(a.name+' '+a.role))*8+Number(a.online)*4+Number(!!a.lead)*2+Number(/neon/.test(a.model))
   return pool.sort((a,b)=>score(b)-score(a))[0]?.id||''
  })
@@ -34,7 +35,7 @@ export function automaticJob(d,people,heads,memo,step,clean){
  const chief=heads[i],staff=people[i].staff
  const lead=staff.find(a=>a.id===chief)
  requireOk(lead,'비서실 설정에서 담당자를 확인하세요.')
- const staffCount=staff.filter(a=>a.model&&['codex','agy'].includes(a.provider)).length
+ const staffCount=staff.filter(a=>a.model&&pcSeat(a.provider)).length
  const review=staffCount>=2
  const goal=clean(d.goal, d.source==='chat'?2000:1200)
  const j={id:d.id,spaces:[i],goal,chief,leadSpace:i,source:d.source,at:Date.now(),rev:0,used:0,cap:12,review,isolate:true,strict:false,high:false,memo:guard(memo),criteria:d.criteria||'',format:'text',merge:false,assist:false}

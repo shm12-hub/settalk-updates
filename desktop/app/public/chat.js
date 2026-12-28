@@ -90,7 +90,7 @@ let intakeAttempt
 function intakeMode(){
  const b=$('intakeMode')
  if(!b)return
- b.hidden=!!dm||!team.some(a=>a.kind==='guest'&&['agy','codex'].includes(a.provider)&&a.chatVersion===1)
+ b.hidden=!!dm||!team.some(a=>a.kind==='guest'&&isPCStaff(a.provider)&&a.chatVersion===1)
  const auto=b.dataset.mode!=='chat'
  b.textContent=auto?'AI 업무 지시':'일반 메시지'
  b.title=auto?'일반 메시지로 전환':'자동 접수 켜기'
@@ -113,7 +113,7 @@ async function sendChat(e){
  if(!text||$('send').disabled)return
  const attendance=/^(?:@(?:전체|all)\s+)?(?:테스트\s*\d*\s*)?\/?출석\s*(?:체크|확인)?(?:\s*해\s*줘)?(?:\s*\d+)?[.!?]*$/i.test(raw)
  if(!to&&canManage&&!attachment&&(attendance||/^@(?:전체|all)(?=[\s,!?，。]|$)/i.test(raw))){
-  const people=team.filter(a=>connected(a)&&a.worker&&(!['codex','agy'].includes(a.provider)||a.config&&a.chatVersion===1))
+  const people=team.filter(a=>connected(a)&&a.worker&&(!isPCStaff(a.provider)||a.config&&a.chatVersion===1))
   if(state.off||!people.length){err(Error(state.off?'먼저 출근하세요.':'답장할 수 있는 직원이 없어요. AI 연결에서 로그인과 모델을 확인하세요.'));return}
   if(!await inlineCheck(people.length+'명에게 각각 답장을 요청할까요? 직원별로 AI 구독 사용량이 차감될 수 있어요.\n'+people.map(a=>a.name).join(', ')))return
   $('send').disabled=true
@@ -211,10 +211,16 @@ function reports(){
  show('받은함','<div id="reports"></div>')
  fillReports()
 }
+function approvalOrders(){
+ return conversations.deskJobs().filter(j=>!j.card&&j.spaces?.includes(Number(devMode))&&j.status==='결과 확인')
+}
+function approvalCount(){
+ return state.cards.filter(c=>c.stage==='approve').length+approvalOrders().length+Number(state.development?.status==='검토 대기')
+}
 function fillReports(){
  const box=$('reports')
  if(!box||!modal.open)return
- const orders=conversations.deskJobs().filter(j=>!j.card&&j.spaces?.includes(Number(devMode))&&j.status==='결과 확인')
+ const orders=approvalOrders()
  const key=inboxView+':'+state.rev+':'+state.officeCode+':'+orders.map(j=>j.id+j.rev).join(',')
  if(box.dataset.key===key)return
  box.dataset.key=key;box.replaceChildren()
@@ -224,7 +230,7 @@ function fillReports(){
   if(r)put(el,'small',r.desk+' 자동 접수 → 사장실 전달 · '+new Date(r.at).toLocaleString('ko-KR'))
  }
  const cards=state.cards.filter(c=>c.stage==='approve')
- const needs=cards.length+orders.length+Number(state.development?.status==='검토 대기')
+ const needs=approvalCount()
  const tabs=put(box,'div','','inboxTabs')
  for(const [key,label] of [...(admin()?[['approval','결재할 일 '+needs]]:[]),['results','받은 결과']]){
   const tab=put(tabs,'button',label)

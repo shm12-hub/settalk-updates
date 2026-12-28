@@ -1,3 +1,4 @@
+import {pcSeat,extraSeat,extraCatalog} from './staff-models.js'
 import {guard} from '../sensitive.mjs'
 import {instructions} from '../harness.mjs'
 const profilePhotos=Symbol('profilePhotos')
@@ -37,7 +38,8 @@ function config(c,catalog){
  ensure(catalog?.some(x=>x.model===c?.model&&x.efforts.includes(c.effort)),'연결한 서비스에서 지원하는 모델과 추론 강도를 선택하세요.')
  return {model:c.model,effort:c.effort}
 }
-function catalog(models){
+function catalog(models,provider){
+ if(extraSeat(provider))return extraCatalog({model:models?.[0]?.model,effort:"auto"})
  ensure(Array.isArray(models)&&models.length>0&&models.length<=100,'연결기 모델 목록을 확인하세요.')
  return models.map(x=>{
   ensure(/^[a-z0-9][a-z0-9._-]{1,79}$/.test(x.model)&&Array.isArray(x.efforts)&&x.efforts.length&&x.efforts.length<12&&x.efforts.every(v=>['auto','none','minimal','low','medium','high','xhigh','max','ultra'].includes(v)),'모델 형식을 확인하세요.')
@@ -135,7 +137,7 @@ function questions(s,a){
   if(!m)return false
   if(m.cancelled||m.from!=='me'||answered.has(m.id)||m.time<a.since)return false
   if(m.chat)return pending(m,a.id)
-  if(['codex','agy'].includes(a.provider))return false
+  if(pcSeat(a.provider))return false
   if(m.to)return m.to===a.id
   const tags=m.text.split(/[\s,!?，。]+/).map(v=>v.toLowerCase())
   return tags.includes('@'+a.name.toLowerCase())||tags.includes('@전체')||tags.includes('@all')||/^(지금 있는 애들 대답|다들 대답|모두 대답)[.!? ]*$/.test(m.text)
@@ -146,7 +148,8 @@ function questions(s,a){
 }
 function applyModel(a,choice,pcModels){
  if(a.config&&a.config.model===choice?.model&&a.config.effort===choice?.effort)return
- if(['agy','codex'].includes(a.provider)&&pcModels){
+ if(extraSeat(a.provider))a.catalog=extraCatalog(choice)
+ else if(pcSeat(a.provider)&&pcModels){
   const latest=pcModels(a.provider)
   if(latest)a.catalog=catalog(latest)
  }
@@ -215,7 +218,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
   return done({ids},false)
  }
  if(host&&(path==='pair-pc'||path==='clock-pc')){
-  const a=s.team.find(a=>a.id===d.id&&['codex','agy'].includes(a.provider)&&a.kind==='guest')
+  const a=s.team.find(a=>a.id===d.id&&pcSeat(a.provider)&&a.kind==='guest')
   ensure(a&&!available(a)&&!j?.running&&!s.off,'기존 PC에서 먼저 퇴근하고 진행 중인 업무를 완료하세요.')
   if(path==='clock-pc'){
    ensure(a.config?.model&&a.config.effort&&a.provider===d.provider,'직원 설정을 확인하세요.')
@@ -250,17 +253,17 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
    company(s,{op:'org',org:d.org})
    for(const p of d.people)if(p.config){
     const member=s.team.find(a=>a.id===p.id)
-    ensure(member&&(member.catalog||['agy','codex'].includes(member.provider)));applyModel(member,p.config,pcModels)
+    ensure(member&&(member.catalog||pcSeat(member.provider)));applyModel(member,p.config,pcModels)
    }
   }
  }
  if(host&&(['configure','remove','stop'].includes(path)||path==='company'&&d.op==='org'||path==='board'&&['staff','move'].includes(d.action)))s.staffVersion=(s.staffVersion||0)+1
  if(actor&&path==='enter'){
-  if(['codex','agy'].includes(actor.provider)){
+  if(pcSeat(actor.provider)){
    ensure(actor.provider!=='agy'||d.connector==='agy'&&d.chatVersion===1,'Gemini 구독 연결기에서 로그인하세요.')
    if(d.connector)ensure(actor.provider===d.connector,'연결기 종류를 확인하세요.')
    actor.chatVersion=d.chatVersion===1?1:0
-   actor.catalog=catalog(d.catalog)
+   actor.catalog=catalog(d.catalog,actor.provider)
    actor.config=config(actor.config||d.config,actor.catalog)
   }
   if(!s.team.includes(actor)){
@@ -356,7 +359,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
 
    const plan=j?.managed&&j.step===1&&j.members[0]===m?j.members.slice(1).map(({id,name,role,provider})=>({id,name,role,provider})):null
    const task=m?{role:m.role,cloud:j.managed&&j.members[0]===m?packets(j):[],plan,config:m.config,id:j.id,goal:j.goal,round:j.round,phase:j.phase,running:j.running,task:m.task,status:m.status,accepted:m.accepted,canAct:j.running&&(m.status==='수락 대기'||m.accepted),context:j.step===3?j.members.find(p=>p.id===m.partner)?.draft:j.step===4&&j.members[0]===m?j.members.slice(j.managed?1:0).map(p=>p.name+'\n'+p.draft+'\n'+(p.review||'')).join('\n\n'):''}:null
-   return done({huddle:['codex','agy'].includes(actor.provider)?undefined:roomView(s,actor),officeCode,officeTitle:s.title,provider:actor.provider,portrait:actor.portrait,name:actor.name,role:actor.role,id:actor.id,...(d.compact?{}:boardState(s,actor)),task,questions:questions(s,actor).map(q=>q.chat?chatQuestion(s,q):q),config:actor.config,log:d.compact?[]:log.slice(-40)},false)
+   return done({huddle:pcSeat(actor.provider)?undefined:roomView(s,actor),officeCode,officeTitle:s.title,provider:actor.provider,portrait:actor.portrait,name:actor.name,role:actor.role,id:actor.id,...(d.compact?{}:boardState(s,actor)),task,questions:questions(s,actor).map(q=>q.chat?chatQuestion(s,q):q),config:actor.config,log:d.compact?[]:log.slice(-40)},false)
   }
   const people=s.team.map(({hash,expires,since,received,...rest})=>rest)
   return done({...(s.devOffice?{devOffice:true,devLead:s.devLead,development:s.development,devHistory:s.devHistory||[]}:{}),pipelineDefaults:s.devOffice?undefined:channelDefaults(s),huddle:roomView(s),workRules,attendanceIds:Object.keys(s.attendance||{}).filter(id=>now-s.attendance[id].time<86400000),companyVersion:2,staffVersion:s.staffVersion||0,officeGuide:s.officeGuide||'',roomGuides:s.roomGuides||{},areaNames:s.areaNames||{},areaVersion:s.areaVersion||0,off:!!s.off,org:s.org||{},pilot:s.pilot||null,reports:s.reports||[],officeCode,title:s.title,named:!!s.named,me:'me',autoMinutes:s.autoMinutes||0,leader:s.leader||'',now,team:people.map(a=>({...a,channel:s.devOffice?undefined:channelOf(a),level:floorOf(a)})),...boardState(s),waiting:s.team.flatMap(a=>questions(s,a).map(m=>[m.id,a.id,!!a.received?.includes(m.id)])),log,job:j||null,history:s.jobs.map(({id,goal,phase})=>({id,goal:goal.slice(0,60),phase})),pending:s.invites.filter(a=>a.expires>now).map(({id,name,role,provider,level,pic})=>({id,name,role,provider,level,pic}))},false)
@@ -399,7 +402,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
   return done()
  }
  if(path==='configure'){
-  const a=s.team.find(a=>a.id===d.id&&(['codex','agy','cloud'].includes(a.provider)))
+  const a=s.team.find(a=>a.id===d.id&&(pcSeat(a.provider)||a.provider==='cloud'))
   ensure(a,'연결된 조직원을 찾지 못했습니다.')
   applyModel(a,d.config,pcModels);a.role=field(d.role,40)
   return done()
@@ -407,7 +410,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
  if(path==='register-staff'){
   ensure(host&&d.expectedOffice===room.slice(0,10).toUpperCase(),'사무실을 다시 확인하세요.')
   const provider=d.provider,name=field(d.name,10).normalize('NFC'),role=field(d.role,40)
-  ensure(['codex','agy','browser','dot'].includes(provider)&&validRoom(s,d.level),'연결 방식과 부서를 선택하세요.')
+  ensure((['codex','agy','browser','dot'].includes(provider)||extraSeat(provider)&&pcModels&&d.config)&&validRoom(s,d.level),'연결 방식과 부서를 선택하세요.')
   const fold=v=>v.normalize('NFC').toLowerCase()
   ensure(!/[\s@,!?，。|\p{C}]/u.test(name)&&!['나','대표','전체','all','기획','개발','검토','비서'].includes(fold(name)),'공백·특수문자와 호출용 이름은 사용할 수 없어요.')
   s.invites=s.invites.filter(x=>x.expires>now)
@@ -420,7 +423,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
   const id=prior?.id||uuid()
   const a={id,name,role,provider,level:d.level,pic:[0,1,2,3,4,5].includes(d.pic)?d.pic:0,kind:'guest',worker:true,since:now,last:0,hash:keyHash}
   if(d.config){
-   ensure(['agy','codex'].includes(provider)&&pcModels,'PC 모델 목록을 다시 불러오세요.')
+   ensure(pcSeat(provider)&&pcModels,'PC 모델 목록을 다시 불러오세요.')
    applyModel(a,d.config,pcModels)
   }
   if(!s.devOffice)a.level=channelFloor(a)
@@ -477,7 +480,7 @@ function dispatch(s,path,d,actor,room,keyHash,pcModels){
   ensure(!j?.running,'진행 중인 업무가 있습니다.')
   const ids=d.ids
   ensure(Array.isArray(ids)&&ids.length&&ids.length<=6&&new Set(ids).size===ids.length,'팀원을 1~6명 선택하세요.')
-  const members=ids.map(id=>{const a=s.team.find(p=>p.id===id);ensure(a,'참여자가 없습니다.');ensure(available(a)||d.teamOrder===true&&a.kind==='guest'&&!['codex','agy'].includes(a.provider)||a.kind==='demo'||(a.kind==='remote'&&d.manual===true&&ids.length===1),'팀원 연결이 변경됐어요. 접속 중인 팀원을 확인하세요.');return {id,name:a.name,pic:a.pic,role:d.roles?.[id]===undefined?a.role:field(d.roles[id],40),provider:a.provider,config:a.config?config(d.settings?.[id]||a.config,a.catalog):undefined}})
+  const members=ids.map(id=>{const a=s.team.find(p=>p.id===id);ensure(a,'참여자가 없습니다.');ensure(available(a)||d.teamOrder===true&&a.kind==='guest'&&!pcSeat(a.provider)||a.kind==='demo'||(a.kind==='remote'&&d.manual===true&&ids.length===1),'팀원 연결이 변경됐어요. 접속 중인 팀원을 확인하세요.');return {id,name:a.name,pic:a.pic,role:d.roles?.[id]===undefined?a.role:field(d.roles[id],40),provider:a.provider,config:a.config?config(d.settings?.[id]||a.config,a.catalog):undefined}})
   const demo=ids.every(id=>id.startsWith('d')&&id.length===2)
   ensure(demo||ids.every(id=>id.length>2),'데모와 실제 팀은 분리해 주세요.')
   const leader=demo||members.length<2?'':d.leader===undefined?(ids.includes(s.leader)?s.leader:''):d.leader

@@ -1,8 +1,9 @@
+import {pcSeat} from './staff-models.js'
 import {floorOf,available} from './board.js'
 const roles=['','기획','개발','검토','비서']
 const check=(ok,msg='이미 처리됐거나 만료된 메시지예요.')=>{if(!ok)throw Error(msg)}
 const alive=(a)=>a.kind==='guest'&&available(a)
-const eligible=a=>!['codex','agy'].includes(a.provider)||a.chatVersion===1
+const eligible=a=>!pcSeat(a.provider)||a.chatVersion===1
 function findRole(s,role,skip){
  return s.team.filter(a=>alive(a)&&eligible(a)&&a.id!==skip&&(a.role.includes(role)||roles[a.level===3?3:floorOf(a)]===role||role==='검토'&&/검토|검수|품질|qa/i.test(a.name+a.role)))
  .sort((a,b)=>Number(!!b.chatVersion)-Number(!!a.chatVersion)||Number(b.role.includes(role))-Number(a.role.includes(role)))[0]
@@ -24,7 +25,7 @@ export function routeMention(s,root,d){
   check(!root.to&&!d.engine&&!d.testSeat&&Array.isArray(ids)&&ids.length>0&&ids.length<=s.team.length&&new Set(ids).size===ids.length,'수신 직원을 확인하세요.')
   root.broadcast=ids.map(target=>{
    const a=s.team.find(m=>m.id===target)
-   check(a&&alive(a)&&eligible(a)&&(!['codex','agy'].includes(a.provider)||a.config),'직원 연결이 바뀌었어요. 다시 확인해 주세요.')
+   check(a&&alive(a)&&eligible(a)&&(!pcSeat(a.provider)||a.config),'직원 연결이 바뀌었어요. 다시 확인해 주세요.')
    return {target,engine:'guest',role:a.role,label:a.name,status:'waiting',at:Date.now(),stage:'draft',attendance:d.attendance===true}
   })
   return
@@ -35,7 +36,7 @@ export function routeMention(s,root,d){
  const exact=s.team.find(a=>a.name.toLowerCase()===name.toLowerCase())
  const alias={chatgpt:'codex',codex:'codex',gemini:'agy','제미나이':'agy','챗지피티':'codex'}[name.toLowerCase()]
  const service=alias&&s.team.find(a=>alive(a)&&a.chatVersion&&a.provider===alias)
- if(d.testSeat)check(exact?.id===d.testSeat&&alive(exact)&&eligible(exact)&&['codex','agy'].includes(exact.provider)&&exact.config,'직원 연결이 변경됐어요. 다시 확인하세요.')
+ if(d.testSeat)check(exact?.id===d.testSeat&&alive(exact)&&eligible(exact)&&pcSeat(exact.provider)&&exact.config,'직원 연결이 변경됐어요. 다시 확인하세요.')
  const member=d.testSeat?exact:service||exact||role&&findRole(s,name)
  const engine=role&&['device','api'].includes(d.engine)?d.engine:null
  const target=engine?'instant-'+engine:member?.id

@@ -1,3 +1,4 @@
+import {pcSeat} from './staff-models.js'
 import {brief} from './initiative.js'
 import {recover} from './recovery.js'
 import {notes} from './prep.js'
@@ -5,7 +6,7 @@ import {available} from './board.js'
 
 const check=(value,msg='요청이 변경됐어요. 새로 확인하세요.')=>{if(!value)throw Error(msg)}
 const id=()=>crypto.randomUUID()
-const cli=a=>['codex','agy'].includes(a?.provider)
+const cli=a=>pcSeat(a?.provider)
 const member=(s,key)=>s.team.find(a=>a.id===key&&a.kind==='guest')
 const clean=(text,max)=>{check(typeof text==='string'&&text.trim()&&text.length<=max,'메시지 길이를 확인하세요.');return text.trim()}
 const open=m=>['대기','작성 중','질문 중'].includes(m.status)

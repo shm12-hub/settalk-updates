@@ -1,44 +1,4 @@
-
- #modal:has(#desk){width:min(840px,94vw);max-width:94vw}#desk{font-size:14px;line-height:1.55}
- #desk pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eff4fa;color:#152e49;padding:12px;border-radius:12px;max-height:320px;overflow:auto}
- #desk label{display:block;margin:6px 0}#desk input[type=checkbox]{width:auto;margin-right:8px}
- #desk input:not([type=checkbox]),#desk textarea,#desk select{display:block;width:100%;box-sizing:border-box}
- #desk details{margin:10px 0}#desk summary{cursor:pointer;font-weight:650}
- #desk .files{max-height:175px;overflow:auto;padding:8px;border:1px solid #9db3cc;border-radius:12px}
- #desk output{color:#b43228;white-space:pre-wrap}#desk button{margin:5px 0}
-
 :root{color-scheme:light;--bg:#f3f6fa;--surface:white;--surface-subtle:#eff4fb;--ink:#162841;--muted:#516681;--accent:#1559bb;--border:#cdd8e5;--danger:#b72436;--success:#107459;--warn:#995408;--z-base:1;--z-header:100;--z-workspace:90;--z-popover:110;--z-toast:120}
 :root[data-theme=dark]{color-scheme:dark}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark}}
 :root{--bg:light-dark(#f2f6fb,#111824);--surface:light-dark(#fff,#192435);--surface-subtle:light-dark(#eff4fb,#24354a);--ink:light-dark(#162841,#e8f1ff);--muted:light-dark(#516681,#b9cbe1);--accent:light-dark(#1559bb,#91c0ff);--border:light-dark(#cdd8e5,#3c5067);--danger:light-dark(#b72436,#ff98a4);--success:light-dark(#107459,#7ddbbb);--warn:light-dark(#995408,#ffd18a)}
-body.workspace #tools3{flex-wrap:wrap;max-width:calc(100% - 10px)}
-body.workspace #tools3 .zoom{display:flex;box-shadow:none;border:none;background:transparent}
-#taskWorkspace .workFilters,.workTabs{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
-#taskWorkspace .workFilters{margin:6px 0 10px}
-.workFilters input{flex:1;min-width:105px}
-.workFilters :is(select,input){width:auto;padding:8px;border:1px solid var(--border);border-radius:10px}
-.workTabs button[aria-pressed=true]{background:#1762ce;color:white}
-#runInfo:not(.showDiff) .diffPane,#runInfo.showDiff>:not(.diffPane),#desk [hidden]{display:none}
-#desk .patchLine{display:flex;text-align:left;gap:10px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 monospace;border:0;width:100%;border-radius:0;color:var(--success);background:color-mix(in srgb,currentColor 8%,var(--surface))}
-#desk .patchLine[data-sign="-"]{color:var(--danger)}
-.patchLine b{width:7em;flex:none;border-right:1px solid var(--border)}
-#inlineCheck{position:fixed;inset:0;transform:none;margin:auto;width:min(420px,90vw);height:fit-content;max-height:85dvh;border-radius:18px;overflow:auto;z-index:var(--z-popover)}
-#inlineCheck::backdrop{background:#07112666}
-#inlineCheck p{overflow-wrap:anywhere}
-#taskWorkspace #liveWork section{height:calc(100dvh - 223px)}
-@media(max-width:1100px){#taskWorkspace #liveWork section{height:46dvh}}
-@media(max-width:600px){#taskWorkspace #liveWork section{height:auto}.workFilters input{max-width:43vw}}
-html.night body.workspace{--ink:#e8f1ff;--accent:#91c0ff;--muted:#b9cbe1;--edge:#3c5067;background:var(--bg);color:var(--ink)}
-html.night body.workspace :is(header,nav,main>section,footer,aside,.toolbar,#tools3,#modal,#taskWorkspace,#liveWork section,.employeeMenu,#inlineCheck,#deskPane,#log,.officeNotice,#roomBar,#compose,#liveTools,article,details,.tile,.deskCard,.talkItem,.deskCompose,.deskActions){background:var(--surface);color:var(--ink);border-color:var(--border);box-shadow:none}
-html.night body.workspace :is(button:not(.primary),input,select,textarea,pre,.option,.taskCode,.bubble,.deskRow,#menuList button,.deskReceipt,.boardColumn){background:var(--surface-subtle);color:var(--ink);border-color:var(--border)}
-html.night body.workspace :is(button.primary,button[aria-pressed=true],button:hover){background:#265ca9;color:white}
-html.night body.workspace :is(#modal,#taskWorkspace,#deskPane,aside,header,.toolbar,footer,.employeeMenu) :is(h1,h2,h3,h4,summary,p,strong,label,b,span){color:inherit}
-html.night body.workspace :is(small,time,#liveWork small,#liveTools small){color:var(--muted)}
-html.night body.workspace :is(input,textarea)::placeholder{color:var(--muted)}
-html.night body.workspace #modal #desk .patchLine{color:var(--success)}
-html.night body.workspace #modal #desk .patchLine[data-sign="-"]{color:var(--danger)}
-.projectTools,.projectActions:not(:empty){margin:14px 0;padding:12px;border:1px solid var(--border);border-radius:12px}
-.projectTools details{padding:10px 0}.projectTools img{display:block}.modelComparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-#desk .modelComparison pre{max-height:350px;overflow:auto}
-#desk .projectActions textarea{width:100%;box-sizing:border-box}
-@media(max-width:600px){.modelComparison{grid-template-columns:1fr}}
+:root{--bg-app:light-dark(#f4f5f6,#17181a);--bg-sidebar:light-dark(#fafafa,#202124);--bg-surface:light-dark(white,#27282b);--border:light-dark(#dddfe2,#3d4045);--control:6px;--panel:8px;--rail:44px;--dock:410px}

@@ -1,3 +1,4 @@
+import {pcSeat} from './worker/staff-models.js'
 // Review requests use an allowlist. Never copy a job object into a review.
 export function rubric(j,t){
  const final=t.final||!j.merge
@@ -22,7 +23,7 @@ export function inspect(j,t){
 export function eligible(j,t,a){
  if(j.individual&&[j.owner,j.chief].includes(a.id))return false
  if(t.authors.includes(a.id))return false
- if(j.isolate&&(!['agy','codex'].includes(a.provider)||!a.model))return false
+ if(j.isolate&&(!pcSeat(a.provider)||!a.model))return false
  return !j.strict||!!(t.model&&a.model&&t.model!==a.model)
 }
 export function correct(t,reason){

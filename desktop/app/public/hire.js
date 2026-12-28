@@ -1,6 +1,13 @@
+const extraStaffLabels={claude:'Claude Code','gemini-cli':'Gemini CLI',opencode:'OpenCode',ollama:'Ollama',studio:'LM Studio'}
+const isPCStaff=k=>['codex','agy'].includes(k)||Object.hasOwn(extraStaffLabels,k)
 const hiringOptions={
  codex:['ChatGPT · Codex','ChatGPT',subscriptions.codex.role,subscriptions.codex.level,0],
  agy:['Gemini · Antigravity','Gemini',subscriptions.agy.role,4,4],
+ claude:['Claude Code','Claude','코드 검토',4,1],
+ 'gemini-cli':['Gemini CLI','GeminiCLI','기획',4,2],
+ opencode:['OpenCode','OpenCode','개발',2,3],
+ ollama:['Ollama · 로컬','Ollama','자료 정리',2,0],
+ studio:['LM Studio · 로컬','LMStudio','자료 정리',2,1],
  dot:['Dot · 링크','Dot','일정 조율',4,0],
  muse:['Muse · 링크','Muse','마케팅 · 콘텐츠',6,1],
  pickle:['Pickle · 링크','Pickle','운영 · 조사',1,2],
@@ -17,7 +24,7 @@ function hireStaff(key='codex',prior=null,areaId=null){
  const room=state.officeCode
  show('직원 추가','<form id="hireForm"><label>연결 방식<select id="hireKind"></select></label><label>이름<input id="hireName" required maxlength="10" placeholder="공백 없이 10자 이내"></label><label>담당 역할<input id="hireRole" required maxlength="40" placeholder="예) 화면 개발"></label><div id="hireModels"></div><label>개인 업무지침 · 하네스 (선택)<textarea id="hireGuide" maxlength="1500" rows="4" placeholder="담당 범위, 업무 순서, 결과 형식을 입력하세요."></textarea></label><details><summary>직급 · 소속 팀(방) 변경</summary><div class="hirePair"><label>직급<select id="hireRank"><option>직원</option><option>팀장</option></select></label><label>부서<select id="hireLevel"></select></label></div></details><p id="hireTip"></p><div id="hireNote" role="alert"></div><button class="primary full" id="hireSubmit">직원 등록</button></form><div id="hirePending"></div>')
  const form=$('hireForm'),kind=$('hireKind'),name=$('hireName'),role=$('hireRole'),floor=$('hireLevel'),note=$('hireNote'),button=$('hireSubmit')
- for(const [id,[label]] of Object.entries(hiringOptions))kind.add(new Option(label,id))
+ for(const [id,[label]] of Object.entries(hiringOptions))if(isDesktopPC||!Object.hasOwn(extraStaffLabels,id))kind.add(new Option(label,id))
  for(const i of workAreas)floor.add(new Option(levels[i],String(i)))
  kind.value=key;kind.disabled=!!prior
  let readModel
@@ -28,11 +35,11 @@ function hireStaff(key='codex',prior=null,areaId=null){
   const [,base,job,area]=hiringOptions[kind.value]
   const models=$('hireModels')
   models.replaceChildren()
-  readModel=isDesktopPC&&['codex','agy'].includes(kind.value)?seatModelPicker(put(models,'div',''),{provider:kind.value}):null
+  readModel=isDesktopPC&&isPCStaff(kind.value)?seatModelPicker(put(models,'div',''),{provider:kind.value}):null
   if(!nameSet)name.value=prior?.name||hireName(base,[...team,...state.pending])
   if(!roleSet)role.value=prior?.role||job
   if(!levelSet)floor.value=String(workAreas.includes(prior?.level)?prior.level:area)
-  $('hireTip').textContent=conversations.ownTitle(+devMode)+' · '+(prior?'기존 초대 링크가 만료돼요.':['codex','agy'].includes(kind.value)?'등록 후 이 PC에서 연결하세요.':'등록 후 전용 링크를 전달하세요.')
+  $('hireTip').textContent=conversations.ownTitle(+devMode)+' · '+(prior?'기존 초대 링크가 만료돼요.':isPCStaff(kind.value)?'등록 후 이 PC에서 연결하세요.':'등록 후 전용 링크를 전달하세요.')
   note.textContent=''
  }
  kind.onchange()
@@ -45,6 +52,7 @@ function hireStaff(key='codex',prior=null,areaId=null){
   e.preventDefault()
   if(button.disabled)return
   const provider=['muse','pickle'].includes(kind.value)?'browser':kind.value
+  if(Object.hasOwn(extraStaffLabels,provider)&&!readModel?.()?.model){note.textContent='사용할 모델 ID를 입력하세요.';return}
   const info={provider,guide:$('hireGuide').value.trim(),config:readModel?.(),name:name.value.trim(),role:role.value.trim(),level:+floor.value,rank:$('hireRank').value,pic:prior?.pic??hiringOptions[kind.value][4],expectedOffice:room,pending:prior?.id}
   if(prior&&!await inlineCheck('기존 초대 링크를 만료하고 이 직원을 등록할까요?'))return
   if(!info.name||!info.role){note.textContent='이름과 역할을 입력하세요.';return}
@@ -62,7 +70,7 @@ function hireResult(a){
  put(box,'strong',a.name+' · '+a.role)
  if(a.config)put(box,'small',a.config.model)
  const note=put(box,'p','조직원에 저장했어요. 현재 연결 대기 중이에요.')
- if(['codex','agy'].includes(a.provider)){
+ if(isPCStaff(a.provider)){
   if(isDesktopPC)put(box,'button','이 PC에서 연결','primary full').onclick=()=>connectHire(a,a.ticket)
   else note.textContent='등록했어요. 셋톡이 실행 중인 PC에서 연결하세요.'
  }else{
@@ -93,6 +101,7 @@ async function connectHire(a,ticket){
  const live=()=>box.isConnected&&modal.open&&room===state.officeCode
  try{
   if(state.off)throw Error('퇴근 중이에요. 조직원에서 일괄 출근을 눌러 주세요.')
+  if(Object.hasOwn(extraStaffLabels,provider)&&!await inlineCheck(a.name+' · '+extraStaffLabels[provider]+'에 연결합니다. 배정된 업무를 해당 모델로 보내며 사용료가 발생할 수 있습니다.'))return staffHub(a.id)
   await pcCall('check',{provider})
   if(!live())return
   if(!ticket&&a.config&&(await pcCall('resume',{provider,id:a.id})).ok)note.textContent='연결 확인 중…'
@@ -118,6 +127,13 @@ async function connectHire(a,ticket){
 
 // The form stores the full CLI slug. Gemini includes effort in the slug.
 function seatModelPicker(box,a,card){
+ if(Object.hasOwn(extraStaffLabels,a.provider)){
+  const field=put(put(box,'label','모델 ID'),'input')
+  field.maxLength=91;field.value=a.config?.model||''
+  field.placeholder=({claude:'sonnet','gemini-cli':'auto',opencode:'제공자/모델',ollama:'예) llama3.2:3b',studio:'로드한 모델 ID'})[a.provider]
+  put(box,'small',['ollama','studio'].includes(a.provider)?'PC에서 실행 중인 로컬 서버를 사용합니다.':'이 PC에 설치하고 로그인한 CLI로 실행합니다. 사용료가 발생할 수 있습니다.')
+  return ()=>({model:field.value.trim(),effort:'auto'})
+ }
  const provider=a.provider,google=provider==='agy',room=state.officeCode
  const row=put(box,'div','','crewGrid')
  const label=put(row,'label',google?'Gemini 모델 · 추론 강도':'Codex 모델')

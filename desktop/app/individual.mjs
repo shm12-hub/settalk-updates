@@ -1,3 +1,4 @@
+import {pcSeat} from './worker/staff-models.js'
 // One independently scheduled policy per office and employee. Persist inside the desk transaction.
 import {researchPlan} from './research.mjs'
 import {imageList} from './integrations.mjs'
@@ -5,7 +6,7 @@ import {randomUUID} from 'node:crypto'
 const requireValue=(v,msg)=>{if(!v)throw Error(msg)}
 const same=(r,d)=>r.scope===d.scope&&r.owner===d.owner
 const running=(jobs,r)=>jobs.find(j=>!j.closed&&j.individual&&same(j,r))
-const cli=a=>['agy','codex'].includes(a.provider)
+const cli=a=>pcSeat(a.provider)
 // Use local calendar days, including midnight-crossing windows and DST changes.
 export function nextWindow(r,now){
  const date=new Date(now),h=date.getHours()

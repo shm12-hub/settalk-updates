@@ -1,3 +1,4 @@
+import {pcSeat} from './worker/staff-models.js'
 import {saveOffice} from './office-store.mjs'
 import {officeLimit} from './worker/limits.js'
 import {archive,output} from './deliverables.mjs'
@@ -19,7 +20,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 const check=(ok,msg='이미 처리됐거나 만료된 요청이에요.')=>{if(!ok)throw Error(msg)}
 const clean=(v,n)=>{check(typeof v==='string'&&v.trim()&&v.length<=n,'내용과 길이를 확인하세요.');return guard(v.trim())}
-const cli=a=>['codex','agy'].includes(a.provider)
+const cli=a=>pcSeat(a.provider)
 const label=['계획','작성','동료 질문','검토','수정']
 const active=j=>!j.closed&&!j.pause
 const busy=t=>!!t.call

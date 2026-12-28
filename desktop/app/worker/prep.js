@@ -1,3 +1,4 @@
+import {pcSeat} from './staff-models.js'
 import {initiative} from './initiative.js'
 // One assignment and at most one peer review per distinct project assistant.
 import {available} from './board.js'
@@ -21,7 +22,7 @@ export function prep(s,p,enqueue){
  if(p.steps[0].status==='완료')return stopPrep(s,p)
  const waiting=[f.ideas,f.research].some(j=>j?.status==='업무함 대기')
  let changed=false
- const team=s.team.filter(a=>a.kind==='guest'&&a.chatVersion===1&&['codex','agy'].includes(a.provider)&&available(a))
+ const team=s.team.filter(a=>a.kind==='guest'&&a.chatVersion===1&&pcSeat(a.provider)&&available(a))
  if(waiting){
   const used=new Set(Object.values(p.parallel||{}).map(x=>x.to))
   for(const [i,t] of p.steps.entries()){

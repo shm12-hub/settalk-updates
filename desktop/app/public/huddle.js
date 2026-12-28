@@ -43,7 +43,7 @@ function publicationRecords(body,p,save){
  }
  const partners=['쿠팡 파트너스','토스쇼핑','네이버 쇼핑 커넥트']
  const members=()=>team.filter(a=>a.kind==='guest')
- const cli=a=>['codex','agy'].includes(a.provider)
+ const cli=a=>isPCStaff(a.provider)
  const name=id=>members().find(a=>a.id===id)?.name||'재배정 필요'
  const active=()=>state.pilot&&!state.pilot.archived
  function action(el,label,fn,primary=false){
