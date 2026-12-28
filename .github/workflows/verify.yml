@@ -12,7 +12,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - run: git config --global core.autocrlf false
+      - run: git config --global core.autocrlf ${{ matrix.os == 'windows-latest' && 'true' || 'false' }}
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -29,7 +29,27 @@ jobs:
           "SETTALK_TEST_CHROME=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - run: npm test
         env:
+          SETTALK_REQUIRE_CONPTY: ${{ matrix.os == 'windows-latest' && '1' || '0' }}
           SETTALK_REQUIRE_BROWSER: '1'
           SETTALK_TEST_ARGS: '["--headless","--disable-gpu","--host-resolver-rules=MAP * ~NOTFOUND"]'
 
       - run: node scripts/verify-release.mjs
+
+  web-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix web
+      - run: npm run build:studio
+      - run: git diff --exit-code -- desktop/app/public/studio.js
+      - run: npm run lint --prefix web
+      - run: cd web && node_modules/.bin/tsc --noEmit --incremental false
+      - run: npm run build --prefix web
+      - run: python -m pip install playwright
+      - run: CHROMIUM_PATH="$(command -v google-chrome)" python tests/workspace_ui.py

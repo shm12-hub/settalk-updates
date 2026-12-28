@@ -1,6 +1,6 @@
 {
   "name": "settalk-source",
-  "version": "6.0.4",
+  "version": "6.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,10 +8,12 @@
   },
   "scripts": {
     "dev": "node scripts/dev-desktop.mjs",
-    "test": "node tests/conpty.mjs && npm --prefix desktop/app test && node tests/office-scopes.mjs && node tests/harness.mjs && node tests/setup-check.mjs && node tests/autonomy.mjs && node tests/team-reply.mjs && node tests/launcher.mjs && node tests/window-resume.mjs && node tests/secretary-room.mjs && node tests/direct-photo-integration.mjs && node tests/coordination.mjs && node tests/readiness.mjs && node tests/workflow52.mjs && node tests/operations54.mjs && node tests/operations55.mjs && node tests/archive-results.mjs && node tests/card-run.mjs && node tests/browser58.mjs && node tests/six.mjs && node tests/603.mjs && node tests/local-review.mjs && node tests/session-local.mjs && node tests/tablet.mjs && node tests/push.mjs",
+    "test": "node tests/store630.mjs && node tests/sessions620.mjs && node tests/project610.mjs && node tests/access605.mjs && node tests/conpty.mjs && npm --prefix desktop/app test && node tests/office-scopes.mjs && node tests/harness.mjs && node tests/setup-check.mjs && node tests/autonomy.mjs && node tests/team-reply.mjs && node tests/launcher.mjs && node tests/window-resume.mjs && node tests/secretary-room.mjs && node tests/direct-photo-integration.mjs && node tests/coordination.mjs && node tests/readiness.mjs && node tests/workflow52.mjs && node tests/operations54.mjs && node tests/operations55.mjs && node tests/archive-results.mjs && node tests/card-run.mjs && node tests/browser58.mjs && node tests/six.mjs && node tests/603.mjs && node tests/local-review.mjs && node tests/session-local.mjs && node tests/tablet.mjs && node tests/push.mjs",
+    "build:studio": "node web/node_modules/typescript/bin/tsc --noEmit --strict --target es2022 --skipLibCheck packages/ui/studio/shell.ts && node scripts/build-studio.mjs",
     "build:web": "npm --prefix web run build",
     "build:windows": "python build-tools/installer463.py",
-    "setup": "node scripts/materialize-assets.mjs",
+    "sync:shared": "node scripts/shared-source.mjs --sync",
+    "setup": "node scripts/shared-source.mjs && node scripts/materialize-assets.mjs",
     "pretest": "npm run setup",
     "prebuild:web": "npm run setup",
     "prebuild:windows": "npm run setup"

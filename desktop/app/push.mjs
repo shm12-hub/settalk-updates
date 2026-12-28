@@ -45,11 +45,11 @@ export function watchNotices(gateway,contexts){
    const current=new Map()
    for(const c of contexts()){
     const jobs=c.desk.noticeStates()
-    const project=await c.projects({op:'live'})
+    const project=await c.projects({op:'all-live'})
     if(!ids.has(c))ids.set(c,++seq)
     const office=ids.get(c)
     for(const j of jobs)current.set(office+'/desk/'+j.id,j.status)
-    if(project)current.set(office+'/project/'+project.id,project.status)
+    for(const item of [].concat(project||[]))current.set(office+'/project/'+item.id,item.status)
    }
    const changed=owner===g&&prior&&[...current].some(([id,state])=>prior.get(id)!==state&&
     ['승인 대기','명령 승인 대기','결과 확인','완료','확정','반영 완료','실행 완료','Instagram 게시 완료'].includes(state))

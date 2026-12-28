@@ -47,3 +47,48 @@ export function sessionStore(home,protect=dpapi){
  }
  return {read,write,clear(){remove(tmp);remove(file)}}
 }
+
+// No plaintext fallback on Windows. Validate each sealed record before replacing a working seat.
+export function seatStore(protect=process.platform==='win32'?dpapi:null){
+ function write(file,row){
+  const data=Buffer.from(JSON.stringify(row))
+  let text=data
+  if(protect){
+   const sealed=protect(data,'Protect')
+   if(!sealed.length||!protect(sealed,'Unprotect').equals(data))throw Error('직원 연결 보호 실패')
+   text=JSON.stringify({dpapi:sealed.toString('base64')})
+  }
+  fs.writeFileSync(file+'.tmp',text,{mode:0o600,flush:true})
+  fs.renameSync(file+'.tmp',file)
+ }
+ function read(file){
+  const value=JSON.parse(fs.readFileSync(file,'utf8'))
+  if(value.dpapi){
+   if(!protect)throw Error('기존 Windows 계정에서 연결하세요.')
+   return JSON.parse(protect(Buffer.from(value.dpapi,'base64'),'Unprotect').toString('utf8'))
+  }
+  if(protect&&value.ticket&&path.basename(file)===value.id+'.json')write(file,value)
+  return value
+ }
+ return {read,write}
+}
+
+export function secureProfile(dir){
+ if(process.platform!=='win32')return
+ fs.mkdirSync(dir,{recursive:true})
+ if(fs.lstatSync(dir).isSymbolicLink())throw Error('프로필 경로를 확인하세요.')
+ const script=`
+ $ErrorActionPreference='Stop'
+ $path=$env:SETTALK_PROFILE
+ $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
+ $acl=Get-Acl -LiteralPath $path
+ if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) { throw 'owner' }
+ $acl.SetAccessRuleProtection($true,$false)
+ foreach($id in @($sid,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))){
+  $acl.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($id,'FullControl','ContainerInherit, ObjectInherit','None','Allow'))
+ }
+ Set-Acl -LiteralPath $path -AclObject $acl`
+ const r=spawnSync(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
+  ['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,SETTALK_PROFILE:dir},windowsHide:true,timeout:15000,stdio:'ignore'})
+ if(r.status!==0)throw Error('Windows 사용자 폴더 권한을 확인하세요.')
+}

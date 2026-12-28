@@ -39,6 +39,12 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
                                          args=['--disable-gpu','--disable-webgl'])
         page = browser.new_page(reduced_motion='reduce',viewport={'width':1920,'height':1080})
         page.set_default_timeout(7000)
+        def wait_ui(expression, arg=None):
+            for _ in range(140):
+                if page.evaluate(expression, arg):
+                    return
+                page.wait_for_timeout(50)
+            raise AssertionError(expression)
         errors = []
         # Newer Chromium reports this inherited cross-document CSS cancellation.
         navigation_warning = 'Transition was aborted because of invalid state. ViewTransition opt-in disabled'
@@ -197,9 +203,19 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#taskWorkspace').wait_for(state='detached')
         page.wait_for_selector('#msg:visible')
         assert not page.locator('main').first.evaluate('e=>e.inert')
-        page.evaluate("openProjectDesk()")
+        page.set_viewport_size(dict(width=1920,height=900))
+        page.locator('#studioNav').click()
+        assert not page.locator('#modal').is_visible()
+        assert page.locator('body>main').evaluate('e=>e.inert')
+        page.fill('#codeGoal','초안 보존 확인')
+        page.locator('#projectTabs [aria-pressed=true]').wait_for()
+        page.select_option('#projectSession','new')
+        wait_ui("document.querySelector('#projectSession')?.value==='new' && document.querySelector('#projectMcp')?.value===''")
+        page.select_option('#projectSession','main')
         page.locator('#projectTabs [aria-pressed=true]').wait_for()
         assert page.locator('#projectMode').input_value()=='safe'
+        assert page.input_value('#codeGoal')=='초안 보존 확인'
+        page.locator('.studioAdvanced > summary').click()
         page.select_option('#projectMode','ask')
         assert page.is_checked('#swarmMode') and page.is_disabled('#swarmMode')
         page.locator('.projectTools > summary').click()
@@ -207,8 +223,10 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
             page.set_viewport_size(dict(width=width,height=820))
             for theme in ['dark','light']:
                 page.evaluate("v=>document.documentElement.dataset.theme=v",theme)
-                page.wait_for_function("v=>document.documentElement.classList.contains('night')===(v==='dark')",arg=theme)
-                assert page.locator('#modal').evaluate('e=>e.scrollWidth<=e.clientWidth'),(width,theme)
+                wait_ui("v=>document.documentElement.classList.contains('night')===(v==='dark')",arg=theme)
+                assert page.locator('#projectStudio').evaluate('e=>[e,...e.querySelectorAll("#desk,.studioCenter,.studioSide,.studioRail")].every(x=>x.scrollWidth<=x.clientWidth+1)'),(width,theme)
+                assert page.locator('#launchCode').is_visible()
+                assert page.locator('#projectSession').is_visible()
         page.keyboard.press('Escape')
         page.click('#openBoard')
         page.locator('#liveTools summary').click()
@@ -242,9 +260,9 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         assert ['회의실','일정','금요일'] in summary and ['라운지','아이디어',None] in summary,summary
         page.reload()
         page.locator(".zoneLabel").first.wait_for(state="attached")
-        page.wait_for_function("state?.cards?.some(c=>c.project==='AI 검증'&&c.stage==='done'&&c.result==='검토 전 초안')")
+        wait_ui("state?.cards?.some(c=>c.project==='AI 검증'&&c.stage==='done'&&c.result==='검토 전 초안')")
         page.locator('.zoneLabel').first.wait_for(state='attached')
-        page.wait_for_function("state?.cards?.some(c=>c.project==='가짜 검수'&&c.stage==='done')")
+        wait_ui("state?.cards?.some(c=>c.project==='가짜 검수'&&c.stage==='done')")
         page.keyboard.press('Escape')
         page.locator('#officeMenu').click()
         page.get_by_role('button',name='업데이트',exact=True).click()
@@ -268,6 +286,25 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         assert page.locator('#crewPick .projectCandidate:visible').count()==0
         page.get_by_role('searchbox',name='실무 후보 검색').fill('')
         assert candidates.nth(0).is_checked()
+        page.evaluate("""()=>{
+          const fixture={id:'fake-id',goal:'로컬 검토',root:'/fake',status:'실행 중',events:['준비'],
+             edit:['test.js'],before:{'test.js':'let x=1'},after:{'test.js':'let x=2'},tasks:[{candidate:{branch:'test-local'}}],
+             roomLog:[{name:'담당',text:'임시 결과'}],stream:[{at:Date.now(),kind:'PTY',text:'fixture output'}],
+             pending:[{id:'approval',name:'MCP 일회 요청',onceOnly:true}]}
+          const old=localAction
+          localAction=(op,d)=>op==='project'&&d.op==='status'?Promise.resolve({job:fixture,staff:[],sessions:[{slot:'main',...fixture}]}):old(op,d)
+          openProjectDesk()
+        }""")
+        page.locator('.studioConsole pre').wait_for()
+        assert 'fixture output' in page.locator('.studioConsole pre').inner_text()
+        assert '항상 허용' not in page.locator('.projectActions').inner_text()
+        assert 'MCP 일회 요청' in page.locator('.projectActions').inner_text()
+        assert 'test-local' in page.locator('.studioRefs').inner_text()
+        page.click('#projectTabs [data-key=diff]')
+        page.locator('.diffPane summary').first.click()
+        assert page.locator('.patchLine').count()>=2
+        page.keyboard.press('Escape')
+        assert not page.locator('body>main').evaluate('e=>e.inert')
         info=page.evaluate("""()=>{
           const record={id:'fixture-revenue',title:'소재 조사 중',posted:false}
           const synthetic={...state,reports:[record],huddle:{messages:[
@@ -281,7 +318,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         assert not any(line.get('text')=='취소' for line in info['lines'])
         page.goto('http://127.0.0.1:39178/office.html')
         page.locator('.zoneLabel').first.wait_for(state='attached')
-        page.wait_for_function("state&&Array.isArray(state.cards)")
+        wait_ui("state&&Array.isArray(state.cards)")
         assert page.evaluate("!state.cards.some(c=>c.project==='가짜 검수')")
         assert not errors, errors
         print('PASS: input width at four sizes, draft, team/project scope, save-to-approval flow, mobile and update shortcuts')

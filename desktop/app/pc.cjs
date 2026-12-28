@@ -220,6 +220,7 @@ const http=require('node:http'),crypto=require('node:crypto')
 
 delete process.env.SETTALK_SESSION
 
+const protectedSeats=require('./session-store.mjs').seatStore()
 const savedDir=path.join(os.homedir(),'.settalk','personal-v3','seats')
 const activeSeats=new Map(),ready=new Map(),queues=new Map()
 function lane(provider){
@@ -263,8 +264,7 @@ function pendingCount(s){
 }
 function saveSeat(id,data){
  fs.mkdirSync(savedDir,{recursive:true,mode:0o700})
- const f=path.join(savedDir,id+'.json'),t=f+'.tmp'
- fs.writeFileSync(t,JSON.stringify(data),{mode:0o600,flush:true});fs.renameSync(t,f)
+ protectedSeats.write(path.join(savedDir,id+'.json'),data)
 }
 async function testLogin(key){
  if(key==='codex'){
@@ -354,7 +354,7 @@ async function local(op,d){
  if(op==='resume'){
   const file=path.join(savedDir,id+'.json')
   if(!fs.existsSync(file))return {ok:false}
-  const row=JSON.parse(fs.readFileSync(file,'utf8'))
+  const row=protectedSeats.read(file)
   if(row.room!==room||row.provider!==k||row.id!==id)return {ok:false}
   let s
   try{s=await endpoint(row.ticket)('state')}catch(e){if(e.revoked)return {ok:false};throw e}
@@ -379,7 +379,7 @@ function resume(){
  if(!fs.existsSync(savedDir))return
  for(const f of fs.readdirSync(savedDir))if(/^[a-f0-9-]{36}\.json$/.test(f)){
   try{
-   const row=JSON.parse(fs.readFileSync(path.join(savedDir,f),'utf8'))
+   const row=protectedSeats.read(path.join(savedDir,f))
    if(row.id+'.json'===f&&['agy','codex'].includes(row.provider)&&/^[a-f0-9]{64}\.[a-f0-9-]{72}$/.test(row.ticket))runSeat(row)
   }catch{}
  }

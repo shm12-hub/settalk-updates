@@ -48,6 +48,15 @@ let pairing=Promise.resolve()
    else officeNotice('연결 시간이 지났어요. PC에서 새 링크를 발급하세요.')
   }).catch(()=>officeNotice('개인망 연결을 확인하세요.'))
  }
+ const launch=/^#launch=([a-f0-9]{64})$/.exec(location.hash)
+ if(launch&&isDesktopPC){
+  history.replaceState(null,'',location.pathname+location.search)
+  sessionStorage.removeItem('personal')
+  pairing=fetch('/auth/exchange',{method:'POST',headers:{'x-launch':launch[1]},redirect:'error',signal:AbortSignal.timeout(10000)}).then(async r=>{
+   if(!r.ok)throw Error()
+   sessionStorage.personal=(await r.json()).session
+  }).catch(()=>officeNotice('연결 시간이 지났습니다. 셋톡을 다시 열어 주세요.'))
+ }
  const m=/^#local=([a-f0-9]{64})$/.exec(location.hash)
  if(m&&isDesktopPC){sessionStorage.personal=m[1];history.replaceState(null,'',location.pathname+location.search)}
  const orig=window.fetch.bind(window)
@@ -336,4 +345,45 @@ async function toggleCompanion(){
   officeNotice('이 기기의 알림을 켰습니다.')
  }catch{officeNotice('관리 기기로 다시 연결한 뒤 알림 권한과 개인망을 확인하세요.')}
  finally{noticeBusy=false}
+}
+
+// One authenticated, office-scoped stream. Browser resumes always force a fresh read.
+let officeOnline=false
+function followOffice(){
+ if(!isDesktopPC)return
+ let current,retry,delay=1000
+ async function connect(){
+  if(current||document.hidden)return
+  clearTimeout(retry)
+  const controller=current=new AbortController()
+  let timeout
+  const reset=()=>{clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(),35000)}
+  try{
+   reset()
+   const response=await fetch('/local/changes',{method:'POST',body:'{}',signal:controller.signal})
+   if(!response.ok||!response.headers.get('content-type')?.startsWith('text/event-stream'))throw Error()
+   const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
+   let buffer=''
+   while(!controller.signal.aborted){
+    const {value,done}=await reader.read()
+    if(done)break
+    reset();buffer+=value
+    const records=buffer.split('\n\n');buffer=records.pop()
+    if(records.some(item=>item.startsWith('data:'))){
+     officeOnline=true;delay=1000;window.dispatchEvent(new Event('office-change'))
+    }
+   }
+  }catch{}finally{
+   clearTimeout(timeout);current=null;officeOnline=false
+   if(!document.hidden){
+    window.dispatchEvent(new Event('office-change'))
+    retry=setTimeout(connect,delay);delay=Math.min(20000,delay*2)
+   }
+  }
+ }
+ document.addEventListener('visibilitychange',()=>document.hidden?current?.abort():connect())
+ window.addEventListener('online',connect)
+ window.addEventListener('pagehide',()=>current?.abort())
+ window.addEventListener('pageshow',connect)
+ connect()
 }

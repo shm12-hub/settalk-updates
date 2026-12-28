@@ -359,12 +359,14 @@ const conversations=(()=>{
    if(tools?.open&&!tools.contains(e.target))tools.open=false
   })
   if(canManage){
-   let delay=2500
+   let delay=2500,tickTimer,again=false
    const notice=text=>{
     const el=$('roomWarning')
     if(el){el.textContent=text;el.hidden=!text}
    }
    const tick=async()=>{
+    clearTimeout(tickTimer)
+    if(busy){again=true;return}
     if(state&&!document.hidden&&!busy){
      busy=true
      const before=generation
@@ -382,9 +384,10 @@ const conversations=(()=>{
       notice('대화방 연결을 다시 시도하고 있어요.')
      }finally{busy=false}
     }
-    setTimeout(tick,delay)
+    tickTimer=setTimeout(tick,again?180:officeOnline&&extra.rev&&delay===2500?15000:delay);again=false
    }
-   setTimeout(tick,800)
+   tickTimer=setTimeout(tick,800)
+   window.addEventListener('office-change',tick)
   }
  }
  function paint(){

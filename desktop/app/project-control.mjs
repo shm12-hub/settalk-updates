@@ -14,13 +14,14 @@ export function cleanLog(text){
  }catch{return '[인증 정보 숨김]'}
 }
 // Each execution owns its queue. Neither approvals nor waiting commands survive restart.
-export function controls(job,save){
+export function controls(job,save,notify){
  const abort=new AbortController(),pending=new Map(),granted=new Set(),waiting=new Set()
  const log=(kind,value)=>{
   if(abort.signal.aborted||!value)return
   const rows=job.stream??=[]
   rows.push({at:Date.now(),kind,text:cleanLog(value)})
   if(rows.length>80)rows.shift()
+  notify?.()
  }
  const sync=()=>{job.pending=[...pending.values()].map(x=>x.data);save()}
  const ready=async()=>{
@@ -33,14 +34,14 @@ export function controls(job,save){
   for(const item of pending.values())item.resolve(false)
   pending.clear();job.pending=[]
  }
- async function command(name){
+ async function command(name,onceOnly=false){
   await ready()
-  if(['ask','edit'].includes(job.mode)&&!granted.has(name)){
+  if(onceOnly||['ask','edit'].includes(job.mode)&&!granted.has(name)){
    const id=randomUUID()
-   const ok=await new Promise(resolve=>{pending.set(id,{data:{id,name},resolve});sync()})
+   const ok=await new Promise(resolve=>{pending.set(id,{data:{id,name,...(onceOnly?{onceOnly}: {})},resolve});sync()})
    if(!ok)throw Object.assign(Error('명령 실행 거부'),{denied:true})
   }
-  await ready();log('명령',name)
+  await ready();log('명령',onceOnly?'MCP 일회 실행':name)
  }
  function action(d){
   if(abort.signal.aborted)throw Error('종료된 작업입니다.')
@@ -52,11 +53,11 @@ export function controls(job,save){
    log('대표','추가 지시 접수 · 다음 AI 호출부터 적용')
   }else if(d.op==='permit'){
    const item=pending.get(d.nonce)
-   if(!item||!['once','always','deny'].includes(d.choice))throw Error('만료된 명령입니다.')
+   if(!item||item.data.onceOnly&&d.choice==='always'||!['once','always','deny'].includes(d.choice))throw Error('만료된 명령입니다.')
    pending.delete(d.nonce)
    if(d.choice==='always')granted.add(item.data.name)
    item.resolve(d.choice!=='deny')
-   log('승인 기록',item.data.name+' · '+d.choice)
+   log('승인 기록',(item.data.onceOnly?'MCP':item.data.name)+' · '+d.choice)
   }else throw Error('지원하지 않는 작업입니다.')
   sync()
  }

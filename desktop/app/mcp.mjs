@@ -46,7 +46,10 @@ async function replyFrom(stream,id){
  throw new ClientError('MCP 응답이 완료되기 전에 연결이 끊겼습니다.')
 }
 export async function discover(input,request=fetch){
- try{return await query(input,request)}
+ return connect(input,request)
+}
+async function connect(input,request,call,abort){
+ try{return await query(input,request,call,abort)}
  catch(e){
   if(e?.name==='TimeoutError'||e?.name==='AbortError')throw new ClientError('MCP 응답 시간이 초과됐습니다.')
   if(e instanceof SyntaxError)throw new ClientError('MCP JSON 응답 형식을 확인하세요.')
@@ -54,10 +57,10 @@ export async function discover(input,request=fetch){
   throw new ClientError('MCP 서버 실행과 연결 상태를 확인하세요.')
  }
 }
-async function query(input,request){
+async function query(input,request,call,abort){
  const server=normalize(input)
  if(!server.enabled)throw new ClientError('비활성 서버입니다.')
- const signal=AbortSignal.timeout(8000)
+ const signal=AbortSignal.any([AbortSignal.timeout(8000),...(abort?[abort]:[])])
  let proc,lines,session
  async function rpc(method,params,id){
   const msg={jsonrpc:'2.0',method,params,id}
@@ -101,6 +104,14 @@ async function query(input,request){
   await rpc('notifications/initialized',{})
   const result=await rpc('tools/list',{},2)
   if(!Array.isArray(result.tools)||result.tools.some(t=>typeof t?.name!=='string'||!t.name.trim()))throw new ClientError('MCP 도구 목록 형식을 확인하세요.')
+  if(call){
+   if(!result.tools.slice(0,80).some(t=>t.name===call.name))throw new ClientError('목록에서 도구를 찾지 못했습니다.')
+   signal.throwIfAborted()
+   const reply=await rpc('tools/call',call,3)
+   if(reply.isError||!Array.isArray(reply.content))throw new ClientError('도구 실행 결과를 확인하세요. 재시도 전에 서버 상태를 확인하세요.')
+   const text=reply.content.filter(x=>x?.type==='text'&&typeof x.text==='string').map(x=>x.text).join('\n')
+   return guard(text).slice(0,12000)||'텍스트 결과 없음'
+  }
   return result.tools.slice(0,80).map(t=>guard(String(t.name)).slice(0,90))
  }finally{if(proc)stopTree(proc)}
 }
@@ -114,4 +125,21 @@ export function claudeConfig(servers){
   mcpServers[entry.name]={type:'http',url:entry.address}
  }
  return {mcpServers}
+}
+
+export function selectTool(home,root,choice){
+ const server=catalog(home,root).find(s=>s.name===choice?.name)
+ if(!server?.enabled||server.address!==choice.address||typeof choice.tool!=='string'||!/^[-a-zA-Z0-9_.]{1,90}$/.test(choice.tool))throw new ClientError('활성 서버와 도구를 다시 선택하세요.')
+ return {...server,tool:choice.tool}
+}
+export function proposal(home,root,choice,args){
+ const target=selectTool(home,root,choice)
+ if(!args||Array.isArray(args)||typeof args!=='object'||Buffer.byteLength(JSON.stringify(args))>4096)throw new ClientError('입력값은 4KB 이내 JSON 객체여야 합니다.')
+ const body=guard(JSON.stringify(args))
+ const summary=['MCP 실행 · '+target.name+' / '+target.tool,target.address,root,body,'서버가 파일을 변경하거나 외부로 전송할 수 있습니다.'].join('\n')
+ return {target,args:JSON.parse(body),summary,key:createHash('sha256').update(summary).digest('hex')}
+}
+export async function invoke(home,root,plan,request=fetch,signal){
+ const target=selectTool(home,root,plan.target)
+ return connect(target,request,{name:target.tool,arguments:plan.args},signal)
 }

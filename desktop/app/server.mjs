@@ -1,3 +1,6 @@
+import {initOffice,saveOffice} from './office-store.mjs'
+import {launchCodes} from './launch-access.mjs'
+import {secureProfile} from './session-store.mjs'
 import {watchNotices} from './push.mjs'
 import {browserRecord} from './worker/board.js'
 import {staffBrowsers} from './staff-browser.mjs'
@@ -12,7 +15,7 @@ import {reference,uploadResult} from './integrations.mjs'
 import {secretary} from './secretary.mjs'
 import {dialogue} from './dialogue.mjs'
 import {maintenance} from './maintenance.mjs'
-import {controller} from './project.mjs'
+import {projectHub as controller} from './project-hub.mjs'
 import {respond} from './providers/index.mjs'
 import {validate} from './validation.mjs'
 import {officeLimit} from './worker/limits.js'
@@ -50,14 +53,15 @@ export function liveRows(data,space,team,code,active=[]){
   }))
  }))
  const running=(a)=>({events:[],worker:a.name,title:a.channel,stage:pc.stage(a.key)||'준비 중'})
- for(const a of active.filter(a=>a.channel!=='프로젝트'||!code)){
+ for(const a of active.filter(a=>a.channel!=='프로젝트'||!code||Array.isArray(code))){
   rows.unshift({id:a.id,kind:'call',title:a.channel+' · '+a.name,status:'실행 중',tasks:[running(a)]})
  }
- if(space===1&&code){
+ for(const entry of space===1&&code?[].concat(code):[]){
+  const code=entry
   const tasks=code.tasks.map(t=>({worker:t.name,title:t.task,stage:t.state==='작업 중'?t.state:'',events:[{name:t.name,stage:t.state,at:code.at}]}))
-  tasks.push(...active.filter(a=>a.channel==='프로젝트').map(running))
+  if(!code.slot)tasks.push(...active.filter(a=>a.channel==='프로젝트').map(running))
   tasks.push({title:'통합 결과',result:code.summary,events:code.stages.map((stage,i)=>({stage,name:'개발',at:code.times?.[i]||code.at}))})
-  rows.unshift({id:'project-'+code.id,kind:'project',stream:code.stream,pending:code.pending,title:code.goal,status:code.status,tasks})
+  rows.unshift({id:'project-'+code.id,kind:'project',slot:code.slot,stream:code.stream,pending:code.pending,title:code.goal,status:code.status,tasks})
  }
  if(team?.running){
   const tasks=team.members.map(a=>{
@@ -74,8 +78,25 @@ export function storage(dir,space){
  const key=createHash('sha256').update('office:'+uid).digest('hex')
  fs.mkdirSync(dir,{recursive:true,mode:0o700})
  const db=new DatabaseSync(path.join(dir,'office.sqlite'))
- db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS offices(id TEXT PRIMARY KEY,rev INTEGER,data TEXT); CREATE TABLE IF NOT EXISTS images(id TEXT PRIMARY KEY,mime TEXT,bytes BLOB)')
- const DB={prepare(sql){const q=db.prepare(sql);return {bind(...args){return {first:()=>q.get(...args),run:()=>({meta:q.run(...args)})}}}}}
+ db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS images(id TEXT PRIMARY KEY,mime TEXT,bytes BLOB)')
+ initOffice(db,dir)
+ const listeners=new Set()
+ let queued=false
+ function notify(){
+  if(queued||!listeners.size)return
+  queued=true
+  setImmediate(()=>{queued=false;for(const fn of listeners)fn()})
+ }
+ function subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}
+ const DB={prepare(sql){
+  const update=sql==='UPDATE offices SET data=?,rev=rev+1 WHERE id=? AND rev=?'
+  if(update||sql==='INSERT OR IGNORE INTO offices (id,rev,data) VALUES (?,1,?)')return {bind(...args){return {run(){
+   const meta=update?saveOffice(db,'',args[1],args[0],args[2]):saveOffice(db,'',args[0],args[1])
+   if(meta.changes)notify()
+   return {meta}
+  }}}}
+  const q=db.prepare(sql);return {bind(...args){return {first:()=>q.get(...args),run:()=>({meta:q.run(...args)})}}}
+ }}
  const BUCKET={put:(id,bytes,opts)=>db.prepare('INSERT OR REPLACE INTO images VALUES(?,?,?)').run(id,opts.httpMetadata.contentType,bytes),get(id){const f=db.prepare('SELECT * FROM images WHERE id=?').get(id);return f&&{body:f.bytes,httpMetadata:{contentType:f.mime}}},delete(ids){for(const id of ids)db.prepare('DELETE FROM images WHERE id=?').run(id)}}
  const current=()=>db.prepare('SELECT * FROM offices WHERE id=?').get(key)
  function backup(){
@@ -150,7 +171,7 @@ export function storage(dir,space){
   if(s.cards?.some(c=>c.run))DB.officeDesk.restoreCards(db,s,input.cardHistory)
   const str=JSON.stringify(s)
   if(Buffer.byteLength(str)>officeLimit)throw Error('백업이 너무 큽니다.')
-  db.prepare('INSERT OR REPLACE INTO offices VALUES(?,?,?)').run(key,(old?.rev||0)+1,str)
+  saveOffice(db,'',key,str,null,(old?.rev||0)+1);notify()
   return {ok:true}
  }
  // Some older imports contained null card slots. Preserve the original database
@@ -166,7 +187,7 @@ export function storage(dir,space){
   previewRestore(structuredClone(data),key)
   const name='before-repair-'+randomUUID()+'.sqlite'
   snapshotTo(db,path.join(dir,name))
-  const result=db.prepare('UPDATE offices SET data=?,rev=rev+1 WHERE id=? AND rev=?').run(JSON.stringify(data),key,row.rev)
+  const result=saveOffice(db,'',key,JSON.stringify(data),row.rev)
   if(!result.changes)throw Error('다른 변경이 있어 복구를 멈췄어요. 다시 시작하세요.')
   return name
  }
@@ -200,7 +221,7 @@ export function storage(dir,space){
   }}}}
   await office(wrapper,uid,op,data)
  }
- return {dir,officeKey:key,check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',readOffice:()=>{const r=current();return r?JSON.parse(r.data):null},DB,BUCKET,backup,transfer,restore,snapshot,repairEmptyCards,usage,applied,once,close:()=>db.close()}
+ return {dir,notify,subscribe,officeKey:key,check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',readOffice:()=>{const r=current();return r?JSON.parse(r.data):null},DB,BUCKET,backup,transfer,restore,snapshot,repairEmptyCards,usage,applied,once,close:()=>db.close()}
 }
 function command(exe,args){
  return new Promise((resolve,reject)=>{
@@ -240,7 +261,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   try{ledger.direct(env===main?0:1,person,channel)}
   catch(e){if(e.message.includes('하루 배정 한도'))e.category='deskLimit';throw e}
   const key=Symbol(channel)
-  liveCalls.set(key,{key,env,channel,name:person.name,id:'call-'+randomUUID()})
+  env.notify?.();liveCalls.set(key,{key,env,channel,name:person.name,id:'call-'+randomUUID()})
   try{
    if(hooks?.external){
     const signal=AbortSignal.any([AbortSignal.timeout(120000),...(hooks.signal?[hooks.signal]:[])])
@@ -249,9 +270,9 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     return result
    }
    return await pc.projectAsk(person,prompt,key,hooks)
-  }finally{liveCalls.delete(key)}
+  }finally{liveCalls.delete(key);env.notify?.()}
  }
- const projects=controller(devDir,seats(dev,devUid),model(dev,'프로젝트'))
+ const projects=controller(devDir,seats(dev,devUid),model(dev,'프로젝트'),{notify:dev?.notify})
  const mainChat=dialogue(home,seats(main,uid),model(main,'토론')),devChat=dialogue(devDir,seats(dev,devUid),model(dev,'토론'))
  const health=main.health=diagnostics(main.dir)
  const upkeep=dev&&maintenance({home:devDir,roster:async()=>{
@@ -275,7 +296,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   dev.DB.pcModels=main.DB.pcModels
   const desk=secretary({dir,health,parallel:main.parallel,DB:{},readOffice:()=>({title:'사용 안 함',team:[],off:true})},dev,undefined,primary.desk)
   const members=seats(dev,devUid)
-  return {id,dev,devKey,devUid,desk,projects:controller(dir,members,model(dev,'프로젝트',desk)),devChat:dialogue(dir,members,model(dev,'토론',desk))}
+  return {id,dev,devKey,devUid,desk,projects:controller(dir,members,model(dev,'프로젝트',desk),{notify:dev.notify}),devChat:dialogue(dir,members,model(dev,'토론',desk))}
  }
  if(dev&&fs.existsSync(directory))for(const entry of fs.readdirSync(directory,{withFileTypes:true})){
   if(!entry.isDirectory()||!/^[a-f0-9]{24}$/.test(entry.name)||!fs.existsSync(path.join(directory,entry.name,'ready')))continue
@@ -343,6 +364,12 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    if(req.headers.host!==host||req.headers.origin&&req.headers.origin!==base)return json({},403)
    if(!req.url.startsWith('/')||req.url.startsWith('//'))return json({},403)
    const u=new URL(req.url,base),p=u.pathname
+   if(req.headers['x-remote-device']!==undefined&&p.startsWith('/local/')&&
+     !(req.headers['x-remote-device']==='managed'&&['/local/secretary','/local/room-feed'].includes(p)))return json({},403)
+   if(p==='/auth/exchange'){
+    if(req.method!=='POST'||req.headers.origin!==base||req.headers['x-remote-device']!==undefined||!windowState.codes?.take(req.headers['x-launch']))return json({},403)
+    return json({session})
+   }
    if(p==='/open'&&req.method==='POST'&&req.headers['x-instance']===session){open();return json({ok:true})}
    if(p==='/resume-window'){
     if(req.method!=='POST'||req.headers.origin!==base||req.headers['x-remote-device'])return json({},403)
@@ -391,7 +418,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    const env=isDev?dev:main
    if(p.startsWith('/local/')){
     if(managed&&!['/local/secretary','/local/room-feed'].includes(p))return json({},403)
-    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/live','/local/parallel','/local/staff-browser','/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
+    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/live','/local/changes','/local/parallel','/local/staff-browser','/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
     if(!admin||req.method!=='POST')return json({},403)
     if(p==='/local/parallel'){
      if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
@@ -403,29 +430,42 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      }
      return json({limit:pc.concurrency})
     }
-    if(p==='/local/live'){
+    if(p==='/local/live'||p==='/local/changes'){
      if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store'})
-     let prior='',beat=0
+     let prior='',beat=0,dirty=false
      let reading=false
      const push=async()=>{
-      if(reading)return
+      if(reading){dirty=true;return}
       if(restarting||res.destroyed)return end()
       if(res.writableNeedDrain)return
       try{
        reading=true
-       const code=isDev?await projects({op:'live'}):null
+       if(p==='/local/changes'){res.write('data: {}\n\n');return}
+       const code=isDev?await projects({op:'all-live'}):null
        if(res.destroyed||res.writableEnded)return
        const data=desk.command({op:'view'})
        const rows=liveRows(data,Number(isDev),env.readOffice()?.jobs?.[0],code,[...liveCalls.values()].filter(a=>a.env===env))
        const next=JSON.stringify(rows)
        if(next!==prior){prior=next;res.write('data: '+next+'\n\n')}
        else if(++beat%15===0)res.write(': pulse\n\n')
-      }catch{end()}finally{reading=false}
+      }catch{end()}finally{reading=false;if(dirty){dirty=false;schedule()}}
      }
-     const timer=setInterval(push,1000)
-     function end(){clearInterval(timer);if(!res.writableEnded)res.end()}
-     res.once('close',()=>clearInterval(timer));push();return
+     let pending,closed=false
+     function schedule(){
+      if(!pending&&!closed)pending=setTimeout(()=>{pending=null;push()},120)
+     }
+     const unsubscribe=env.subscribe(schedule)
+     const timer=setInterval(()=>{
+      if(res.destroyed||restarting)return end()
+      if(!res.writableNeedDrain)res.write(': pulse\n\n')
+      if(p==='/local/live')schedule()
+     },15000)
+     function end(){
+      closed=true;unsubscribe();clearTimeout(pending);clearInterval(timer)
+      if(!res.writableEnded)res.end()
+     }
+     res.on('drain',schedule);res.once('close',end);push();return
     }
     if(p==='/local/staff-browser'){
      if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
@@ -704,18 +744,20 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
 }
 if(process.argv[1]===import.meta.filename){
  const trialBackup=process.env.SETTALK_TRIAL?verifyBackup(home,process.env.SETTALK_BACKUP):null
+ secureProfile(home)
+ const codes=launchCodes()
  const env=storage(home),session=random(),instance=path.join(home,'instance')
  const relaunch=process.env.SETTALK_RELAUNCH
  delete process.env.SETTALK_RELAUNCH
  const open=(development=null)=>{
   const browser=appBrowser()
-  const startPage=base+(development===null?'/choose.html':development?'/office.html?space=development':'/office.html')+'#local='+session
+  const startPage=base+(development===null?'/choose.html':development?'/office.html?space=development':'/office.html')+'#launch='+codes.issue()
   const child=spawn(browser,['--app='+startPage,'--user-data-dir='+path.join(home,'window'),'--no-first-run'],{detached:true,stdio:'ignore'})
   child.once('error',()=>console.error('셋톡 창을 열지 못했습니다.'))
   child.unref()
  }
  const dev=storage(path.join(home,'development'),devUid)
- const windowState={handoff:process.env.SETTALK_HANDOFF,digest:process.env.SETTALK_RETURN||'',ready:false,connected:false}
+ const windowState={codes,handoff:process.env.SETTALK_HANDOFF,digest:process.env.SETTALK_RETURN||'',ready:false,connected:false}
  delete process.env.SETTALK_HANDOFF
  delete process.env.SETTALK_RETURN
  const srv=create(env,session,open,dev,windowState)

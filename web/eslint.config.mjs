@@ -6,6 +6,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   globalIgnores([
+    "public/art.js", "public/device/transformers.js", // byte-verified vendor bundles
     "dist/**",
     ".vinext/**",
     ".wrangler/**",
@@ -13,6 +14,7 @@ const eslintConfig = defineConfig([
     "outputs/**",
     "work/**",
   ]),
+  { files: ["**/*.cjs"], rules: { "@typescript-eslint/no-require-imports": "off" } },
   {
     files: ["components/ui/**/*.{ts,tsx}", "hooks/use-mobile.ts"],
     rules: {

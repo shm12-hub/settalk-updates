@@ -16,7 +16,9 @@
  if(isDesktopPC){
   $('openBoard').onclick=()=>liveWork()
   const auto=put($('openBoard').parentElement,'button','자동화')
-  auto.id='automationNav';auto.onclick=showWorkAutomation
+  auto.id=devMode?'studioNav':'automationNav'
+  if(devMode){auto.textContent='개발 작업실';auto.onclick=()=>openProjectDesk()}
+  else auto.onclick=showWorkAutomation
   $('deskNav').before(auto)
   $('people').title='직원·연결'
  }
@@ -128,7 +130,7 @@
   const primary=new Set(['애니메이션 켜기','회의실','라운지','직원 브라우저','설정','업데이트','모바일 동기화','자동화 설정'])
   if(isDesktopPC){
    primary.add('셋톡 완전히 종료')
-   if(innerWidth>1100)primary.delete('자동화 설정')
+   if(innerWidth>1100&&!devMode)primary.delete('자동화 설정')
    else primary.delete('모바일 동기화')
   }
   const more=put($('actionBox'),'button','전체 기능 보기','option')

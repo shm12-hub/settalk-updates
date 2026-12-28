@@ -1,4 +1,13 @@
-;(()=>{
+;(async()=>{
+ const launch=/^#launch=([a-f0-9]{64})$/.exec(location.hash)
+ if(launch){
+  history.replaceState(null,'',location.pathname)
+  sessionStorage.removeItem('personal')
+  try{await fetch('/auth/exchange',{method:'POST',headers:{'x-launch':launch[1]},redirect:'error',signal:AbortSignal.timeout(10000)}).then(async r=>{
+   if(!r.ok)throw Error()
+   sessionStorage.personal=(await r.json()).session
+  })}catch{document.getElementById('status').textContent='연결 시간이 지났습니다. 셋톡을 다시 열어 주세요.';return}
+ }
  const key=/^#local=([a-f0-9]{64})$/.exec(location.hash)
  if(key){sessionStorage.personal=key[1];history.replaceState(null,'',location.pathname)}
  const box=document.getElementById('choices'),note=document.getElementById('status')

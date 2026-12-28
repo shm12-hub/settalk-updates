@@ -1,3 +1,4 @@
+import {saveOffice} from './office-store.mjs'
 import {officeLimit} from './worker/limits.js'
 import {archive,output} from './deliverables.mjs'
 import {research} from './research.mjs'
@@ -266,7 +267,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
   if(!env?.officeKey)return null
   db.prepare('ATTACH DATABASE ? AS board'+i).run(path.join(env.dir,'office.sqlite'))
   return {key:env.officeKey,get:db.prepare('SELECT data FROM board'+i+'.offices WHERE id=?'),
-   save:db.prepare('UPDATE board'+i+'.offices SET data=?,rev=rev+1 WHERE id=?')}
+   revision:db.prepare('SELECT rev FROM board'+i+'.office_header WHERE id=?')}
  })
  function boardCard(scope,id){
   const b=boards[scope],s=JSON.parse(b?.get.get(b.key)?.data||'{}')
@@ -294,7 +295,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
   }
   const body=JSON.stringify(s)
   check(Buffer.byteLength(body)<=officeLimit,'사무실 저장 공간이 부족해요.')
-  b.save.run(body,b.key)
+  check(saveOffice(db,'board'+j.scope+'.',b.key,body,b.revision.get(b.key).rev).changes)
  }
  const setting=db.prepare('SELECT v FROM settings WHERE k=?')
  const read=key=>setting.get(key)?.v||''
@@ -308,15 +309,27 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
   damaged=true
   return null
  }
- // Per-office SQLite settings, never returned by view() or copied into task history.
+ // Read legacy memories until the next explicit edit or completion migrates that employee.
+ db.exec('CREATE TABLE IF NOT EXISTS memories(owner TEXT,pos INTEGER,body TEXT NOT NULL,PRIMARY KEY(owner,pos)) WITHOUT ROWID')
+ const savedMemory=db.prepare('SELECT pos,body FROM memories WHERE owner=? ORDER BY pos')
+ const putMemory=db.prepare('INSERT INTO memories VALUES(?,?,?)')
  const memoryKey=(scope,id)=>'experience:'+scope+':'+id
  function recall(scope,id){
+  const rows=savedMemory.all(memoryKey(scope,id))
+  if(rows.length){
+   check(rows[0].pos===-1,'직원 기억을 다시 확인하세요.')
+   return {...JSON.parse(rows[0].body),entries:rows.slice(1).map(row=>JSON.parse(row.body))}
+  }
   const value=read(memoryKey(scope,id))
   return value?JSON.parse(value):{revision:0,enabled:true,note:'',entries:[]}
  }
  function persist(scope,id,m){
   m.revision++
-  write(memoryKey(scope,id),JSON.stringify(m))
+  const owner=memoryKey(scope,id),{entries,...head}=m
+  db.prepare('DELETE FROM memories WHERE owner=?').run(owner)
+  putMemory.run(owner,-1,JSON.stringify(head))
+  entries.forEach((entry,i)=>putMemory.run(owner,i,JSON.stringify(entry)))
+  db.prepare('DELETE FROM settings WHERE k=?').run(owner)
  }
  function remember(j){
   if(j.analysis||j.post||j.demo)return
@@ -408,6 +421,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  function tx(fn){
   db.exec('BEGIN IMMEDIATE')
   try{
+   const startWrites=db.prepare('SELECT total_changes() AS n').get().n
    const rows=openRows.all(),prior=new Map(rows.map(r=>[r.id,r.body]))
    const jobs=rows.map(readOrder).filter(Boolean)
    const result=fn(jobs)
@@ -421,11 +435,13 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
     if(j.card)projectCard(j)
     db.prepare('INSERT INTO orders VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,closed=excluded.closed').run(j.id,JSON.stringify(j),Number(!!j.closed))
    }
-   db.exec('COMMIT');return result
+   db.exec('COMMIT')
+   if(db.prepare('SELECT total_changes() AS n').get().n!==startWrites){main.notify?.();dev?.notify?.()}
+   return result
   }catch(e){db.exec('ROLLBACK');throw e}
  }
  function backup(){
-  if(!db.prepare("SELECT 1 FROM settings WHERE k LIKE 'experience:%' LIMIT 1").get()&&!read('harness')&&!read('checklist')&&!db.prepare('SELECT 1 FROM orders LIMIT 1').get()&&!read('memo')&&!read('chief')&&!read('skills')&&!read('routines')&&!read('heads')&&!read('individual'))return
+  if(!db.prepare("SELECT 1 FROM memories LIMIT 1").get()&&!db.prepare("SELECT 1 FROM settings WHERE k LIKE 'experience:%' LIMIT 1").get()&&!read('harness')&&!read('checklist')&&!db.prepare('SELECT 1 FROM orders LIMIT 1').get()&&!read('memo')&&!read('chief')&&!read('skills')&&!read('routines')&&!read('heads')&&!read('individual'))return
   const dir=path.join(main.dir,'desk-backups')
   fs.mkdirSync(dir,{recursive:true})
   const dest=path.join(dir,new Date().toISOString().slice(0,10)+'.sqlite')
@@ -916,8 +932,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
     const b=boards[i]
     try{
      command({op:'intake',scope:i,id,goal},null,()=>{
-      const write=rev==null?db.prepare('INSERT OR IGNORE INTO board'+i+'.offices(id,rev,data) VALUES(?,1,?)').run(b.key,json):
-       db.prepare('UPDATE board'+i+'.offices SET data=?,rev=rev+1 WHERE id=? AND rev=?').run(json,b.key,rev)
+      const write=saveOffice(db,'board'+i+'.',b.key,json,rev)
       if(!write.changes)throw conflict
      })
      return true

@@ -6,15 +6,18 @@ import tempfile
 from playwright.sync_api import sync_playwright
 
 server = """
+import {launchCodes} from './desktop/app/launch-access.mjs'
 import {create,storage} from './desktop/app/server.mjs'
 import path from 'node:path'
 const dir=process.env.HOME
 const dev=storage(path.join(dir,'development'),'settalk-development')
-create(storage(dir),process.env.UI_TOKEN,()=>{},dev).listen(39178,'127.0.0.1',()=>console.log('ready'))
+const codes=launchCodes()
+create(storage(dir),process.env.UI_TOKEN,()=>{},dev,{codes}).listen(39178,'127.0.0.1',()=>console.log('ready'))
+process.stdin.once('data',()=>console.log(codes.issue()))
 """
 with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
     token = secrets.token_hex(32)
-    proc = subprocess.Popen(['node','--input-type=module','-e',server], stdout=subprocess.PIPE,
+    proc = subprocess.Popen(['node','--input-type=module','-e',server], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             env=dict(os.environ, HOME=home, USERPROFILE=home, UI_TOKEN=token))
     try:
         assert proc.stdout.readline().strip() == b'ready'
@@ -23,7 +26,9 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script("localStorage.personalStarted='yes'")
-        page.goto('http://127.0.0.1:39178/choose.html#local='+token)
+        proc.stdin.write(b'issue'); proc.stdin.flush()
+        code=proc.stdout.readline().decode().strip()
+        page.goto('http://127.0.0.1:39178/choose.html#launch='+code)
         page.locator('#choices button').nth(1).click()
         page.wait_for_selector('.zoneLabel')
         assert 'space=development' in page.url

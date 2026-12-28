@@ -22,6 +22,15 @@ try{
  assert(frame.startsWith('data: ')&&Array.isArray(JSON.parse(frame.slice(6))))
  await reader.cancel()
  console.log('PASS authenticated development SSE, parsed event and disconnect')
+ const changes=(headers={})=>fetch(local+'/local/changes',{method:'POST',headers:{origin:local,'x-office':session,'x-settalk-space':'development',...headers},body:'{}',signal:AbortSignal.timeout(6000)})
+ assert.equal((await changes({'x-office':'invalid'})).status,403)
+ assert.equal((await changes({'x-remote-device':'managed'})).status,403)
+ const channel=(await changes()).body.pipeThrough(new TextDecoderStream()).getReader()
+ assert.equal((await channel.read()).value,'data: {}\n\n')
+ dev.notify()
+ assert.equal((await channel.read()).value,'data: {}\n\n')
+ await channel.cancel()
+ console.log('PASS authenticated event stream, payload-free notification and remote denial')
  let cookie=''
  const post=(p,d={},headers={})=>fetch(origin.replace('https','http')+p,{method:'POST',headers:{connection:'close',origin,cookie,'content-type':'application/json',...headers},body:JSON.stringify(d)})
  const pair=async manage=>{

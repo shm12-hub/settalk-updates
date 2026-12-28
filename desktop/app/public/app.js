@@ -346,17 +346,19 @@ msg.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefa
 window.onresize=()=>{if(state)render()}
 function start(){
  $('compose').inert=true;conversations.init();initChat()
- let timer,active=false
+ let timer,active=false,dirty=false
  async function poll(){
-  if(active)return
+  if(active){dirty=true;return}
   active=true;clearTimeout(timer)
   try{if(!reading)await refresh()}
-  finally{active=false;timer=setTimeout(poll,document.hidden?30000:!$('notice').hidden?5000:1000)}
+  finally{active=false;timer=setTimeout(poll,dirty?200:document.hidden?30000:officeOnline?15000:!$('notice').hidden?5000:1000);dirty=false}
  }
  const resume=()=>{if(!document.hidden)poll()}
  document.addEventListener('visibilitychange',resume)
  window.addEventListener('online',resume)
  window.addEventListener('pageshow',resume)
+ window.addEventListener('office-change',resume)
+ followOffice()
  poll()
 }
 

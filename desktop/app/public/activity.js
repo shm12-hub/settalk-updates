@@ -90,7 +90,7 @@ async function liveWork(selected=''){
     events.replaceChildren();result.replaceChildren()
     put(events,'h3',j.title);put(events,'p',j.status)
     for(const t of j.tasks)if(t.result)chatDocs.rich(result,String(t.result))
-    if(j.kind==='project')activityButton(result,'프로젝트에서 검토',()=>openProjectDesk(),'primary')
+    if(j.kind==='project')activityButton(result,'프로젝트에서 검토',()=>openProjectDesk('',j.slot),'primary')
     else activityButton(result,'비서실에서 검토',()=>{cleanup();secretaryUI.select(j.id);conversations.enter('secretary')},'primary')
     return
    }
@@ -136,7 +136,7 @@ async function liveWork(selected=''){
   }
   if(!history.length)put(events,'p',j.status)
   if(j.kind==='project'){
-   activityButton(result,j.pending?.length?'명령 승인 요청 '+j.pending.length+'건':'코드 변경 검토',()=>openProjectDesk(),'primary')
+   activityButton(result,j.pending?.length?'명령 승인 요청 '+j.pending.length+'건':'코드 변경 검토',()=>openProjectDesk('',j.slot),'primary')
    activityButton(result,terminal?'카드 보기':'터미널 로그',()=>{terminal=!terminal;paint()})
    if(terminal){
     events.replaceChildren()
