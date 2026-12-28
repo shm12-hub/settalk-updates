@@ -405,6 +405,7 @@ function scene(list){
  select.replaceChildren(new Option('사옥 전체',''))
  const label=(text,f,x,action)=>{
   const plate=put($('zones'),'button',text,'zoneLabel')
+  if(x<200)plate.dataset.floor=f+'F'
   plate.onclick=action;signs.push({plate,f,x});return plate
  }
  for(let f=7;f>=1;f--){
@@ -460,18 +461,24 @@ function frame(now){
  }
  width=roomEl.clientWidth;height=roomEl.clientHeight
  if(!width||!height)return
- const scale=Math.min(width/640,height/360)
- unit=scale*zoom
- const pos=[width,height,zoom,panX,panY].join()
+ // Fit the building first, then reveal the river if the window has room.
+ const dpr=window.devicePixelRatio||1
+ const scale=Math.max(.72,Math.min(width/466,(height-76)/344))
+ unit=Math.round(scale*zoom*dpr*640)/(640*dpr)
+ const pos=[width,height,zoom,panX,panY,dpr].join()
  if(pos!==viewKey)drawKey=''
  if(!drawKey){
   viewKey=pos
+  const pixels=Math.max(640,Math.min(1920,Math.round(640*unit*dpr)))
+  if(cv.width!==pixels){cv.width=pixels;cv.height=Math.round(pixels*9/16)}
+  roomEl.classList.toggle('compactMap',unit<.95)
   Object.assign(cv.style,{width:640*unit+'px',height:360*unit+'px',left:screenX(0)+'px',top:screenY(0)+'px'})
   const place=(node,x,y)=>{node.style.left=screenX(x)+'px';node.style.top=screenY(y)+'px'}
   for(const {plate,x,f} of signs)place(plate,x,hqY(f)-20)
   for(const b of $('seats').children){
    const h=hqSeats.get(visibleTeam[b.dataset.i]?.id)
-   if(h){place(b,h.x,hqY(h.floor)+2);b.style.maxWidth=Math.max(22,Math.min(116,h.step*unit-2))+'px'}
+   b.classList.toggle('pin',!!h&&h.step*unit<34)
+   if(h){place(b,h.x,hqY(h.floor)+2);b.style.maxWidth=Math.max(8,Math.min(unit<.95?56:116,h.step*unit-2))+'px'}
   }
  }
  if((paused||state.off)&&drawKey)return
@@ -480,6 +487,7 @@ function frame(now){
  const hour=$('hqLight').value,season=$('hqSeason').value
  const light=hour?officeTime((+hour-9)*3600000):officeTime()
  const month=new Date(Date.now()+32400000).getUTCMonth()
+ if(roomEl.dataset.sky!==light.top){roomEl.dataset.sky=light.top;roomEl.parentElement.style.setProperty('--map-sky',light.top)}
  paintHQ(light,season?Number(season):Math.floor(((month+10)%12)/3),devMode,state.off,hqSeats,life,elapsed,busy,team.filter(connected).length)
  drawKey=String(now)
 }

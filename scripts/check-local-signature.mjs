@@ -54,6 +54,14 @@ try{
  assert(verifyStage(app,tag))
  fs.appendFileSync(path.join(app,'public/office.html'),' ')
  assert.throws(()=>verifyStage(app,tag))
+ if(process.argv[2]==='--stage-index'){
+  const target=path.resolve(process.argv[3]||'')
+  assert(!fs.existsSync(target),'Use a new, empty staging location')
+  fs.mkdirSync(target,{mode:0o700})
+  fs.writeFileSync(path.join(target,'settalk-signed.json'),bundle,{flag:'wx',mode:0o600})
+  fs.writeFileSync(path.join(target,'stable.json'),manifest,{flag:'wx',mode:0o600})
+  console.log('Offline release files only',tag,url)
+ }
  console.log('LOCAL ONLY',result.trim(),'+ staged update and tamper detection')
 }finally{
  fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})

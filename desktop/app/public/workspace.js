@@ -186,13 +186,18 @@
  const split=put(main,'div','','splitter')
  split.tabIndex=0;split.setAttribute('role','separator');split.setAttribute('aria-label','채팅 폭')
  split.setAttribute('aria-orientation','vertical')
+ let preferred
  const set=w=>{
-  const value=Math.max(380,Math.min(460,w))
+  preferred=w
+  const max=Math.min(760,Math.max(300,innerWidth-44-544))
+  const value=Math.max(300,Math.min(max,w??Math.min(440,Math.round(innerWidth*.34))))
   document.body.style.setProperty('--dock',value+'px')
+  split.setAttribute('aria-valuemax',max)
   split.setAttribute('aria-valuenow',value)
  }
- split.setAttribute('aria-valuemin',380);split.setAttribute('aria-valuemax',460)
- set(410)
+ split.setAttribute('aria-valuemin',300)
+ set()
+ window.addEventListener('resize',()=>set(preferred))
  split.onpointerdown=e=>split.setPointerCapture(e.pointerId)
  split.onpointermove=e=>{if(split.hasPointerCapture(e.pointerId))set(main.getBoundingClientRect().right-e.clientX)}
  split.onkeydown=e=>{

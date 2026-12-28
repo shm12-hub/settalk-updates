@@ -1,6 +1,6 @@
 # 셋톡 · SetTalk
 
-개인용 AI 사무실의 PC 프로그램과 초대 링크 웹 서비스 전체 소스입니다. 현재 기준 버전은 **6.5.0**입니다.
+개인용 AI 사무실의 PC 프로그램과 초대 링크 웹 서비스 전체 소스입니다. 현재 기준 버전은 **6.5.1**입니다.
 
 Node.js 24 이상을 사용합니다. PC 실행 대상은 Windows x64이며, 자동 테스트와 웹 빌드는 Linux에서도 실행할 수 있습니다.
 
@@ -333,3 +333,9 @@ Docker가 있는 PC에서 저장소 루트를 기준으로 `docker build -f dock
 - 부서와 직속 배정은 기존 사무실 데이터를 그대로 사용합니다. 층 번호는 화면상의 위치입니다. 직원의 휴식과 엘리베이터는 화면 연출이며 AI 호출이나 결재를 실행하지 않습니다.
 - 데스크톱은 Canvas 2D와 저장소의 PNG 두 개를 사용합니다. 원본 픽셀 도안은 scripts/hq-sprites.py에 있으며 선택적으로 Pillow로 다시 생성할 수 있습니다. 웹과 옛 설치 기준본에 필요한 기존 에셋은 assets/art.js.gz에서 복원합니다.
 - 로컬 검증과 실제 배포 범위는 VERIFICATION.md에 기록했습니다. 기존 설치본이 새 인덱스 형식을 모르므로 구형 사용자의 업그레이드 경로를 먼저 확보해야 합니다.
+
+### 6.5.1 오프라인 검사 범위
+
+Docker 검사 이미지는 TypeScript, ESLint, Vitest, pytest를 포함합니다. 네트워크를 끄고 호스트의 node_modules와 비밀 파일을 제외합니다. 외부 라이브러리가 필요한 프로젝트는 의존성 누락으로 npm test 또는 npm run build가 실패할 수 있습니다. 해당 프로젝트의 검증 통과로 처리하지 않습니다.
+
+서명 권한이 있는 환경에서 SETTALK_LOCAL_KEY에 키 경로를 지정하고 `node scripts/check-local-signature.mjs --stage-index ../stage-651`을 실행하면 새 경로에 stable.json과 settalk-signed.json을 만듭니다. 이 명령은 게시하지 않습니다. 경량 인덱스 전환 시 6.5.0 미만 설치본의 별도 복구 경로와 대상 태그의 번들 다운로드 및 해시 검증을 먼저 확인합니다. 검증 스크립트는 경량 형식에서 동일 번들의 로컬 사본 desktop/signed.json을 사용합니다.

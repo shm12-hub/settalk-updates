@@ -47,5 +47,26 @@ const html=read('office.html')
 assert(!/art\.js|software\.js/.test(html))
 assert.equal(html.match(/rel="stylesheet"/g).length,4)
 assert(!/\b(?:alert|prompt|confirm)\(/.test(read('../mobile/ui.mjs')))
-assert(['staff.png','furniture.png','hq-sim.js','hq-canvas.js'].reduce((n,k)=>n+fs.statSync('desktop/app/public/'+k).size,0)<400*1024)
+for(const [asset,w,h] of [['staff',384,384],['furniture',768,48],['river',640,1080],['tower',1280,720],['garden',352,102]]){
+ const data=fs.readFileSync('desktop/app/public/'+asset+'.png')
+ assert.deepEqual([data.readUInt32BE(16),data.readUInt32BE(20)],[w,h])
+}
+for(const sheet of ['tokens','shell','panels','hq'])assert(!/Malgun Gothic|#7054ea|#f6f6fc|#ddeafa88|border-radius:\s*(?:1[7-9]|2[0-4])px/i.test(read(sheet+'.css')),sheet)
+assert(['staff.png','furniture.png','river.png','tower.png','garden.png','hq-sim.js','hq-canvas.js'].reduce((n,k)=>n+fs.statSync('desktop/app/public/'+k).size,0)<400*1024)
 console.log('PASS HQ desktop Canvas assets under 400 KiB, four stylesheets and in-app mobile decisions')
+for(const floor of [2,6,8]){
+ const scene=new Life(()=>0)
+ scene.sync(new Map(Array.from({length:16},(_,i)=>['r'+i,{x:225+i*10,floor:floor===8?2:floor}])))
+ const pair=[...scene.actors.values()].slice(0,2)
+ for(const person of pair)person.wait=0
+ if(floor===8){let n=0;scene.random=()=>++n%2?.8:0}
+ scene.tick(.05,new Set())
+ assert(pair.every(a=>a.to===floor))
+ assert(Math.abs(pair[0].xGoal-pair[1].xGoal)>=18)
+ if(floor===8){
+  let top=false
+  for(let i=0;i<900;i++){scene.tick(.05,new Set());if(scene.lift.floor===8)top=true}
+  assert(top)
+ }
+}
+console.log('PASS separate rest reservations on floors 2, 6 and rooftop, lift reaches roof')
