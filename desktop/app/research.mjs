@@ -76,6 +76,15 @@ export function renderSnapshot(html,width,exe=installed(),extra=[]){
  return browse({},null,exe,extra,{html,width})
 }
 async function browse(plan,get,exe,extra,snapshot){
+ for(let attempt=0;;attempt++){
+  try{return await browserSession(plan,get,exe,extra,snapshot)}
+  catch(e){
+   if(attempt||!e.beforeConnect)throw e
+   await sleep(400)
+  }
+ }
+}
+async function browserSession(plan,get,exe,extra,snapshot){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-news-'))
  const child=spawn(exe,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--disable-extensions','--disable-sync','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+dir,...extra,'about:blank'],{windowsHide:true,stdio:'ignore'})
  let failed=false,ws,seq=0,session,timer
@@ -94,10 +103,15 @@ async function browse(plan,get,exe,extra,snapshot){
  })
  try{
   const file=path.join(dir,'DevToolsActivePort')
-  for(let i=0;i<150&&!failed&&!fs.existsSync(file);i++)await sleep(60)
-  if(!fs.existsSync(file))throw Error('브라우저 시작 실패')
-  const [port,endpoint]=fs.readFileSync(file,'utf8').trim().split(/\r?\n/)
-  if(!/^\d+$/.test(port)||!/^\/devtools\/browser\/[\w-]+$/.test(endpoint))throw Error('브라우저 연결 실패')
+  let port,endpoint,ready=false
+  for(let i=0;i<300&&!failed&&child.exitCode===null&&!child.signalCode;i++){
+   if(fs.existsSync(file)){
+    ;[port,endpoint]=fs.readFileSync(file,'utf8').trim().split(/\r?\n/)
+    if(/^\d+$/.test(port)&&/^\/devtools\/browser\/[\w-]+$/.test(endpoint)){ready=true;break}
+   }
+   await sleep(60)
+  }
+  if(!ready)throw Object.assign(Error('브라우저 시작 실패'),{beforeConnect:true})
   ws=new WebSocket('ws://127.0.0.1:'+port+endpoint)
   await new Promise((resolve,reject)=>{
    timer=setTimeout(()=>{stop();reject(Error('브라우저 연결 지연'));ws.close()},65000)

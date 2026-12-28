@@ -110,7 +110,7 @@ async function launch(dir,options,exit){
  const proxy=await browserProxy(options.lookup)
  let child
  try{child=spawn(exe,['--no-first-run','--no-default-browser-check','--disable-sync','--disable-extensions','--disable-background-networking','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+dir,...(options.args||[]),'--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--proxy-server=http://127.0.0.1:'+proxy.port,'--proxy-bypass-list=<-loopback>','about:blank'],{stdio:'ignore'})}catch(e){proxy.close();throw e}
- let ws,id=0,session,dead=false
+ let ws,id=0,session,dead=false,closing=false
  const pending=new Map()
  function finish(){
   if(dead)return
@@ -126,9 +126,13 @@ async function launch(dir,options,exit){
   ws.send(JSON.stringify({id:n,method,params,sessionId:sessionId||undefined}))
  })
  const close=async()=>{
+  closing=true
   if(ws?.readyState===1)await call('Browser.close',{},null).catch(()=>{})
-  for(let n=0;n<20&&!dead;n++)await sleep(100)
-  if(child.exitCode===null&&!child.killed)stopTree(child)
+  for(let n=0;n<30&&!dead;n++)await sleep(100)
+  if(!dead){
+   stopTree(child)
+   for(let n=0;n<20&&!dead;n++)await sleep(50)
+  }
   ws?.close();finish()
  }
  try{
@@ -146,7 +150,10 @@ async function launch(dir,options,exit){
    ws.onopen=()=>{clearTimeout(t);resolve()}
    ws.onerror=()=>{clearTimeout(t);reject(Error('브라우저 연결 실패'))}
   })
-  ws.onclose=()=>{if(child.exitCode===null)stopTree(child);finish()}
+  ws.onclose=()=>{
+   // The socket can close before Chrome has flushed the profile.
+   if(!closing&&!dead)stopTree(child)
+  }
   ws.onmessage=e=>{
    const msg=JSON.parse(e.data),p=pending.get(msg.id)
    if(msg.method==='Fetch.requestPaused'){
@@ -212,7 +219,7 @@ export function staffBrowsers(options={}){
     check(!s?.busy,'직원 창에서 진행 중인 작업이 있습니다.')
     if(s)await s.browser.close()
     check(!sessions.has(key))
-    fs.rmSync(path.join(root,key),{recursive:true,force:true})
+    fs.rmSync(path.join(root,key),{recursive:true,force:true,maxRetries:6,retryDelay:120})
    }
    return {count:0}
   }
@@ -235,7 +242,7 @@ export function staffBrowsers(options={}){
   if(d.op==='status')return {open:!!old,busy:!!old?.busy}
   if(d.op==='clear'){
    check(!old&&d.confirm===true,'직원 창을 닫고 초기화를 확인하세요.')
-   fs.rmSync(dir,{recursive:true,force:true})
+   fs.rmSync(dir,{recursive:true,force:true,maxRetries:6,retryDelay:120})
    return {open:false}
   }
   check(!old?.busy,'이 직원이 브라우저에서 작업 중입니다.')
