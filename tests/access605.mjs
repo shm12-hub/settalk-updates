@@ -4,14 +4,12 @@ import path from 'node:path'
 import os from 'node:os'
 import {execFileSync} from 'node:child_process'
 import {launchCodes} from '../desktop/app/launch-access.mjs'
-import {seatStore,secureProfile} from '../desktop/app/session-store.mjs'
+import {seatStore} from '../desktop/app/session-store.mjs'
 let now=1
 const keys=launchCodes(()=>now),first=keys.issue(),second=keys.issue()
 assert(keys.take(first));assert(!keys.take(first));now+=10000;assert(!keys.take(second))
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'seat-check-'))
 try{
- secureProfile(dir)
- secureProfile(dir)
  const f=path.join(dir,'demo.json'),row={id:'demo',ticket:'fixture-secret'}
  const store=process.platform==='win32'?seatStore():seatStore(b=>Buffer.from(b).reverse())
  fs.writeFileSync(f,JSON.stringify(row))

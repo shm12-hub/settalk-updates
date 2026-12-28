@@ -81,36 +81,14 @@ export function secureProfile(dir){
  $ErrorActionPreference='Stop'
  $path=$env:SETTALK_PROFILE
  $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
- $system=[Security.Principal.SecurityIdentifier]::new('S-1-5-18')
- function Test-ProfileAccess($acl){
-  if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) { exit 21 }
-  if (!$acl.AreAccessRulesProtected) { return $false }
-  $rules=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
-  if ($rules.Count -ne 2) { return $false }
-  $seen=@{}
-  foreach($rule in $rules){
-   if ($rule.IsInherited -or $rule.AccessControlType -ne 'Allow' -or
-       $rule.FileSystemRights -ne [Security.AccessControl.FileSystemRights]::FullControl -or
-       [int]$rule.InheritanceFlags -ne 3 -or [int]$rule.PropagationFlags -ne 0) { return $false }
-   $seen[$rule.IdentityReference.Value]=$true
-  }
-  return ($seen.ContainsKey($sid.Value) -and $seen.ContainsKey($system.Value))
+ $acl=Get-Acl -LiteralPath $path
+ if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) { throw 'owner' }
+ $acl.SetAccessRuleProtection($true,$false)
+ foreach($id in @($sid,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))){
+  $acl.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($id,'FullControl','ContainerInherit, ObjectInherit','None','Allow'))
  }
- try { $acl=Get-Acl -LiteralPath $path; $ready=Test-ProfileAccess $acl } catch { exit 22 }
- if ($ready) { exit 0 }
- try {
-  $acl.SetAccessRuleProtection($true,$false)
-  foreach($id in @($sid,$system)){
-   $acl.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($id,'FullControl','ContainerInherit, ObjectInherit','None','Allow'))
-  }
-  Set-Acl -LiteralPath $path -AclObject $acl
- } catch { exit 23 }
- try { if (!(Test-ProfileAccess (Get-Acl -LiteralPath $path))) { exit 24 } } catch { exit 24 }
- exit 0`
+ Set-Acl -LiteralPath $path -AclObject $acl`
  const r=spawnSync(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
-  ['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,SETTALK_PROFILE:dir},windowsHide:true,timeout:60000,stdio:'ignore'})
- if(r.status===0&&!r.error)return
- const code=r.error?.code||r.status||'UNKNOWN'
- const message=({21:'프로필 소유자가 현재 계정과 다릅니다.',22:'프로필 권한을 읽지 못했습니다.',23:'프로필 권한을 저장하지 못했습니다.',24:'저장 후 프로필 권한을 확인하지 못했습니다.',ETIMEDOUT:'Windows 권한 확인이 60초를 넘었습니다.',ENOENT:'Windows PowerShell을 찾지 못했습니다.',EACCES:'PowerShell 실행 권한이 없습니다.'})[code]
- throw Error('[PROFILE-'+code+'] '+(message||'Windows 권한 확인 도구 실행 실패'))
+  ['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,SETTALK_PROFILE:dir},windowsHide:true,timeout:15000,stdio:'ignore'})
+ if(r.status!==0)throw Error('Windows 사용자 폴더 권한을 확인하세요.')
 }

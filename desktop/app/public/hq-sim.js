@@ -37,8 +37,6 @@ class OfficeLift {
   }
  }
 }
-// Claim a spot for the whole trip, including walking and waiting for the lift.
-const restPlaces={1:[270,396],2:[445,472,191,498],3:[184,215,483,506],4:[188,210,480,502],5:[190,216,484,506],6:[430,480,188,504],7:[270,300,194,502],8:[295,345,395]}
 class OfficeLife {
  lift=new OfficeLift()
  actors=new Map()
@@ -86,13 +84,7 @@ class OfficeLife {
     }else if(a.id!=='me'&&!working&&(a.wait-=dt)<=0&&resting<Math.min(2,Math.ceil(this.actors.size/8))){
      const options=[8,6,2].filter(n=>n!==a.floor)
      const to=this.random()<.7?a.floor:options[Math.floor(this.random()*options.length)]
-     const taken=[...this.actors.values()].filter(b=>b!==a)
-     const spot=restPlaces[to]?.find(x=>!taken.some(b=>
-      (b.to===to&&b.kind&&Math.abs(b.xGoal-x)<18)||
-      (b.home.floor===to&&Math.abs(b.home.x-x)<18)||
-      (b.floor===to&&Math.abs(b.x-x)<18)))
-     if(spot===undefined){a.wait=5;continue}
-     this.send(a,to,spot,'rest');resting++
+     this.send(a,to,523,'rest');resting++
     }
    }else if(a.phase==='stay'){
     if((a.wait-=dt)<=0)this.send(a,a.home.floor,a.home.x,'back')
