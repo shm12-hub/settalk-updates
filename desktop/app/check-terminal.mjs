@@ -72,7 +72,7 @@ export async function streamCheck(bin,args,options,control,runtime={platform:pro
    if(timedOut)throw Object.assign(Error('검사 시간 초과'),output)
    if(!overflow&&pty==='windows'&&code===125)return null
    if(overflow||code!==0)throw Object.assign(Error(overflow?'검사 출력 한도 초과':'검사 실패'),output)
-   return output
+   return {...output,terminal:pty||'pipe'}
   }finally{clearTimeout(timeout);control.signal.removeEventListener('abort',stop)}
  }
 }

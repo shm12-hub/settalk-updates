@@ -14,7 +14,8 @@ extern U WaitForSingleObject(H,U),GetEnvironmentVariableW(W*,W*,U);
 extern int InitializeProcThreadAttributeList(H,U,U,N*),UpdateProcThreadAttribute(H,U,N,H,N,H,H);
 extern int CreateProcessW(W*,W*,H,H,int,U,H,W*,Startup*,Process*),GetExitCodeProcess(H,U*);
 extern void ExitProcess(U) __attribute__((noreturn));
-static H reader;
+extern int SetStdHandle(U,H);
+static H reader,parentOutput;
 static Startup info;
 static N list[512];
 static W exe[32768];
@@ -23,7 +24,7 @@ static U drain(H unused){
  char data[2048];U n,w;
  while(ReadFile(reader,data,sizeof(data),&n,0)&&n){
   for(U i=0;i<n;i+=w)
-   if(!WriteFile(GetStdHandle(-11),data+i,n-i,&w,0)||!w)ExitProcess(1);
+   if(!WriteFile(parentOutput,data+i,n-i,&w,0)||!w)ExitProcess(1);
  }
  return 0;
 }
@@ -39,17 +40,21 @@ void start(void){
  while(*cmd==' '||*cmd=='\t')cmd++;
  if(!*cmd||!CreatePipe(&in,&writer,0,0)||!CreatePipe(&reader,&output,0,0))ExitProcess(125);
  if(openConsole((60u<<16)|512u,in,output,0,&console)!=0)ExitProcess(125);
- CloseHandle(in);CloseHandle(output);
+
  N size=0;
  InitializeProcThreadAttributeList(0,1,0,&size);
  if(!size||size>sizeof(list)||!InitializeProcThreadAttributeList(list,1,0,&size)||
     !UpdateProcThreadAttribute(list,0,0x20016,console,sizeof(H),0,0))ExitProcess(125);
  info.size=sizeof(info);info.attributes=list;
+ // Keep the outer Node pipe in the relay only. The console client must get
+ // fresh standard handles from the pseudoconsole, not the parent's pipes.
+ parentOutput=GetStdHandle(-11);
+ if(!SetStdHandle(-10,0)||!SetStdHandle(-11,0)||!SetStdHandle(-12,0))ExitProcess(125);
  H thread=CreateThread(0,0,drain,0,0,0);
  if(!thread)ExitProcess(125);
  Process p;
  if(!CreateProcessW(exe,cmd,0,0,0,0x80000,0,0,&info,&p))ExitProcess(125);
- CloseHandle(p.thread);
+ CloseHandle(in);CloseHandle(output);CloseHandle(p.thread);
  U result=1;
  if(WaitForSingleObject(p.process,~0u)==0)GetExitCodeProcess(p.process,&result);
  CloseHandle(p.process);

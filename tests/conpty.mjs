@@ -40,7 +40,9 @@ try{
  lines.length=0
  const output=await run(undefined)
  assert.match(output.stdout,/# pass 1/)
- const native=lines.some(([kind])=>kind==='PTY')
+ const native=output.terminal!=='pipe'
+ console.log('Selected transport',output.terminal)
+ if(process.platform==='win32'&&process.env.CI==='true')assert.equal(output.terminal,'windows')
  if(native)assert.match(output.stdout,/tty=true/)
  if(process.env.SETTALK_REQUIRE_CONPTY==='1')assert(process.platform==='win32'&&native,'Windows ConPTY required')
  console.log('PASS actual selected test',process.platform,native?'PTY':'pipe')
