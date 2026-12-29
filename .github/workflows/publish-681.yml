@@ -1,0 +1,36 @@
+name: Publish signed SetTalk 6.8.1
+on:
+  push:
+    branches: [release/settalk-681-signed]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5b5a1dfc79a64ef811f911ecc5196fb5bd54d72f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          node scripts/materialize-assets.mjs
+          cp desktop/signed.json settalk-signed.json
+          echo '3dd738a2459dc4f53d1f322c8370387a9c10afc1f78091e84390fafe7c3d3e43  settalk-signed.json' | sha256sum -c -
+          node scripts/verify-release.mjs --bundle settalk-signed.json
+      - name: Publish only this verified bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/shm12-hub/settalk-updates/commits/main --jq .sha)" = "d518cbaa94f803cd95bfb6d75fecd2aab93a0da4"
+          gh release create v6.8.1 settalk-signed.json --target 6d2a9890de44acd8098a925b4cf9d497c6ffa24b --title "셋톡 6.8.1" --notes "라운지를 1층으로 옮기고 직원 업무 동작과 승강기 대기 위치를 개선했습니다. 채팅은 왼쪽 버튼으로 열고 닫을 수 있습니다. 업무 화면, 스킬 입력, 이미지 분석과 MCP 인증 설정을 개선했습니다. 외부 AI에 이미지를 보내기 전 전송 대상을 확인하세요." --latest
+      - name: Verify public download
+        run: |
+          for i in 1 2 3 4 5; do
+            node scripts/verify-release.mjs --bundle settalk-signed.json --online && exit 0
+            sleep 10
+          done
+          exit 1
