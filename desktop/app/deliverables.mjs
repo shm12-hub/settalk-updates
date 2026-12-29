@@ -31,3 +31,8 @@ export function archive(home,j){
  if(!stat.isFile()||stat.size!==Buffer.byteLength(text)||hash(fs.readFileSync(file))!==digest)throw Error('파일 불일치')
  return file
 }
+
+export function approvedMarkdown(j){
+ if(j?.status!=='확정'||!j.tasks?.every(t=>t.phase===5))throw Error('확정한 결과만 내보낼 수 있습니다.')
+ return guard(['# '+j.goal,...j.tasks.map((t,i)=>'## '+(i+1)+'. '+t.goal+'\n\n'+t.result)].join('\n\n'))
+}

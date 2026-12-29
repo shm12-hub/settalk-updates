@@ -101,7 +101,7 @@ const secretaryUI=(()=>{
     return input
    }
    const name=field('스킬 이름',s.name,32)
-   const method=field('작업 방법',s.method,800,4)
+   const method=field('작업 방법',s.method,16384,4)
    const criteria=field('검수 기준',s.criteria,300,2)
    const who=choice(el(box,'label','우선 담당자'),staff,s.preferred||'','우선 담당자')
    el(box,'small','배정이 어려우면 다른 직원이 맡아요. 지침은 선택한 업무의 AI에 전달되니 비밀 정보는 빼 주세요.')
@@ -120,7 +120,7 @@ const secretaryUI=(()=>{
   for(const r of data.routines||[]){
    const item=el(box,'details')
    el(item,'summary',(r.enabled?'':'[정지] ')+r.time+' · '+r.goal.slice(0,44))
-   el(item,'p',data.people[r.scope].name+' · '+(r.every==='weekly'?'매주 '+days[r.day]+'요일':r.every==='daily'?'매일':'평일')+' · '+r.goal)
+   el(item,'p',data.people[r.scope].name+' · '+(r.every==='cron'?r.cron:r.every==='weekly'?'매주 '+days[r.day]+'요일':r.every==='daily'?'매일':'평일')+' · '+r.goal)
    if(r.steps.length)el(item,'p',r.steps.join(' → '))
    if(r.skills?.length)el(item,'p',r.skills.join(' + '))
    if(r.enabled)el(item,'small','다음 실행 '+new Date(r.next).toLocaleString('ko-KR'))
@@ -136,16 +136,17 @@ const secretaryUI=(()=>{
   const goal=el(part,'textarea');goal.rows=2;goal.maxLength=1200;goal.value=$('deskText').value||'';goal.placeholder='예) 이번 주 업무를 요약해 줘'
   const row=el(part,'div','','deskRow')
   const office=choice(row,data.people.map((p,i)=>[i,p.name]).filter(([i])=>!officeId||i===1),+$('deskScope').value===2?Number(devMode):+$('deskScope').value,'담당 사무실')
-  const every=choice(row,[['weekdays','평일'],['daily','매일'],['weekly','매주']],'weekdays','반복')
+  const every=choice(row,[['weekdays','평일'],['daily','매일'],['weekly','매주'],['cron','크론식']],'weekdays','반복')
   const day=choice(row,days.map((x,i)=>[i,x+'요일']),1,'요일')
-  day.hidden=true;every.onchange=()=>day.hidden=every.value!=='weekly'
+  const cron=el(row,'input');cron.placeholder='0 9 * * 1-5';cron.hidden=true
+  day.hidden=true;every.onchange=()=>{day.hidden=every.value!=='weekly';cron.hidden=every.value!=='cron';time.hidden=!cron.hidden}
   const time=el(row,'input');time.type='time';time.value='09:00';time.setAttribute('aria-label','시작 시각')
   const more=el(part,'details');el(more,'summary','단계 지정 · 생략하면 자동 분배')
   const steps=el(more,'textarea');steps.rows=4;steps.placeholder='한 줄에 한 단계, 최대 4단계\n자료 정리\n초안 작성\n최종 요약'
   const criteria=el(more,'textarea');criteria.rows=2;criteria.maxLength=600;criteria.placeholder='검수 기준 (선택)'
   if(chosen.length)el(part,'small','선택한 스킬 저장 · '+chosen.map(s=>s.name).join(', '))
   el(part,'small','PC 시간 기준 · 실행 중인 셋톡에서 회당 최대 12회 호출. 꺼져 있던 동안 놓친 일정은 한 번만 접수해요.')
-  button(part,'예약 저장',()=>run({op:'routine-add',scope:+office.value,goal:goal.value,every:every.value,day:+day.value,time:time.value,steps:steps.value.split('\n').map(x=>x.trim()).filter(Boolean),criteria:criteria.value.trim(),skillIds:chosen.map(s=>s.id),skillsRevision:version},repeat),'primary full')
+  button(part,'예약 저장',()=>run({op:'routine-add',scope:+office.value,goal:goal.value,cron:cron.value,every:every.value,day:+day.value,time:time.value,steps:steps.value.split('\n').map(x=>x.trim()).filter(Boolean),criteria:criteria.value.trim(),skillIds:chosen.map(s=>s.id),skillsRevision:version},repeat),'primary full')
  }
  async function policy(person=''){
   const code=state.officeCode
@@ -251,7 +252,7 @@ const secretaryUI=(()=>{
   const goal=$('deskText').value.trim()
   if(!goal)return $('deskText').focus()
   if($('deskSend').disabled)return
-  const d={op:'submit',goal,criteria:$('deskCriteria').value?.trim()||'',must:$('deskMust').value?.trim()||'',format:$('deskFormat').value,
+  const d={op:'submit',autoTier:!!$('autoTier680')?.checked,goal,criteria:$('deskCriteria').value?.trim()||'',must:$('deskMust').value?.trim()||'',format:$('deskFormat').value,
    assist:!!$('deskAssist').checked,merge:!!$('deskMerge').checked,scope:+$('deskScope').value,plan:$('deskPlan').checked,cap:+$('deskCap').value,review:$('deskReview').value!=='0',strict:$('deskReview').value==='2'}
   if(chosen.length){d.skillIds=chosen.map(s=>s.id);d.skillsRevision=version}
   const key=JSON.stringify(d)
@@ -367,7 +368,7 @@ const secretaryUI=(()=>{
       const promote=el(row,'details')
       el(promote,'summary','이 경험으로 스킬 만들기')
       const title=el(promote,'input');title.value=x.goal.slice(0,32);title.maxLength=32;title.setAttribute('aria-label','새 스킬 이름')
-      const method=el(promote,'textarea');method.maxLength=800;method.rows=4
+      const method=el(promote,'textarea');method.maxLength=16384;method.rows=4
       method.value='목표를 확인하고 다음 작업을 수행한다. '+x.goal
       method.setAttribute('aria-label','스킬 작업 방법')
       const criteria=el(promote,'textarea');criteria.maxLength=300
@@ -632,6 +633,8 @@ const secretaryUI=(()=>{
   const picked=button(foot,'',()=>manage());picked.id='deskSelected';picked.hidden=true
   const notice=el(foot,'small');notice.id='deskNotice';notice.setAttribute('role','alert')
   const opts=el(pane,'section');opts.id='deskOptions';opts.hidden=true
+  const tier=el(opts,'label','자동 모델 배정 · 요약은 경량, 코드·검수는 상위 모델 우선')
+  const autoTier=el(tier,'input');autoTier.type='checkbox';autoTier.id='autoTier680'
   const closeOptions=()=>{opts.hidden=true;feed.hidden=foot.hidden=false;$('deskText').focus()}
   const top=el(opts,'div','','deskRow')
   el(top,'strong','이번 요청 설정')
@@ -933,6 +936,7 @@ const secretaryUI=(()=>{
   }
   if(j.parent)el(card,'small','비서실장 분석에서 배정된 업무')
   const linked=j.analysis&&current.jobs.filter(x=>!x.closed&&x.parent===j.id)
+  if(isDesktopPC&&j.closed==='확정'&&j.spaces?.includes(Number(devMode)))resultActions680(card,j.id)
   if(linked?.length)el(card,'small','후속 업무 '+linked.length+'건 진행 중 · 원본을 수정하거나 중지하려면 후속 업무를 먼저 확정하거나 중지하세요.')
   if(j.individual&&!j.closed&&current.individual?.some(r=>r.lastJob===j.id&&r.hold)){
    el(card,'p',j.approval&&j.status==='결과 확인'?'대표가 결과를 확정하면 다음 회차가 진행돼요.':'예약 보류 · 문제 단계를 재시도하거나 일시 정지를 해제하면 예약이 재개됩니다.','deskWarn')

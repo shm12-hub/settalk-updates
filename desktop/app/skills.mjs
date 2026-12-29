@@ -20,13 +20,14 @@ export function editSkills(lib,d,people){
  if(d.skillId!==undefined||d.op==='skill-delete')requireValue(i>=0,'스킬을 찾을 수 없어요.')
  if(d.op==='skill-delete')items.splice(i,1)
  else{
-  requireValue(i>=0||items.length<24,'최대 24개까지 저장할 수 있어요.')
+  requireValue(i>=0||items.length<100,'최대 100개까지 저장할 수 있어요.')
   const name=field(d.name,32).replace(/\s+/g,' ')
   const key=v=>v.normalize('NFKC').toLowerCase()
   requireValue(!items.some((s,k)=>k!==i&&key(s.name)===key(name)),'이미 등록된 이름이에요.')
+  requireValue(typeof d.method==='string'&&Buffer.byteLength(d.method)<=16384,'스킬은 16KB까지입니다.')
   const preferred=d.preferred??''
   requireValue(preferred===''||people.some((p,k)=>p.staff.some(a=>k+':'+a.id===preferred)),'우선 담당자를 다시 선택하세요.')
-  items[i<0?items.length:i]={id:d.skillId??randomUUID(),name,preferred,method:field(d.method,800),criteria:field(d.criteria,300)}
+  items[i<0?items.length:i]={id:d.skillId??randomUUID(),name,preferred,method:field(d.method,16384),criteria:field(d.criteria,300)}
  }
  return {revision:lib.revision+1,items}
 }
@@ -39,4 +40,33 @@ export function selectSkills(lib,d){
   for(const value of [item.name,item.method,item.criteria])guard(value)
   return item
  })
+}
+
+import fs from 'node:fs'
+import path from 'node:path'
+export function skillFile(root,slug,item){
+ requireValue(/^[a-z0-9][a-z0-9_-]{0,55}$/.test(slug),'영문 소문자·숫자·하이픈으로 이름을 입력하세요.')
+ const dir=path.join(root,slug),file=path.join(dir,'SKILL.md')
+ for(const folder of [root,dir]){
+  if(item&&!fs.existsSync(folder))fs.mkdirSync(folder,{mode:0o700})
+  requireValue(fs.lstatSync(folder).isDirectory(),'링크 폴더는 허용하지 않습니다.')
+ }
+ if(item){
+  requireValue(Buffer.byteLength(item.method)<=16384)
+  const header='---\nname: '+JSON.stringify(item.name)+'\ndescription: '+JSON.stringify(item.criteria)+'\n---\n'
+  fs.writeFileSync(file,guard(header+item.method),{mode:0o600,flag:'wx'})
+  return {slug}
+ }
+ const stat=fs.lstatSync(file)
+ requireValue(stat.isFile()&&stat.nlink===1&&stat.size<=20000)
+ const raw=guard(fs.readFileSync(file,'utf8')).replaceAll('\r\n','\n')
+ const match=/^---\n([\s\S]*?)\n---\n([\s\S]+)$/.exec(raw)
+ requireValue(match,'SKILL.md 헤더를 확인하세요.')
+ const meta={}
+ for(const line of match[1].split('\n')){
+  const pair=/^(name|description):\s*(.+)$/.exec(line)
+  if(pair)meta[pair[1]]=pair[2].startsWith('"')?JSON.parse(pair[2]):pair[2].replace(/^'|'$/g,'')
+ }
+ requireValue(Buffer.byteLength(match[2])<=16384)
+ return {name:field(meta.name,32),criteria:field(meta.description,300),method:field(match[2],16384)}
 }

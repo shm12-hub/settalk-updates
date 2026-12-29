@@ -267,17 +267,23 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   const key=Symbol(channel)
   const live=streamCall(env.officeKey,randomUUID(),person.name)
   live.onStage(channel)
+  let tokens
+  const started=Date.now(),onUsage=value=>{tokens=value}
+  function measure(output){
+   try{ledger.metrics.record({space:Number(env!==main),staff:person.id,provider:hooks.external?.provider||person.provider||'',model:person.config?.model||'',input:prompt,output,started,tokens})}catch{main.health?.record('metrics')}
+   return output
+  }
   const prior=hooks
-  hooks={...hooks,onStage:live.onStage,onDelta:live.onDelta,log:(k,t)=>{if(k==='답변'&&t&&!person.provider?.match(/ollama|studio|claude|opencode|gemini-cli/))live.onDelta(t);prior?.log?.(k,t)}}
+  hooks={...hooks,onUsage,onStage:live.onStage,onDelta:live.onDelta,log:(k,t)=>{if(k==='답변'&&t&&!person.provider?.match(/ollama|studio|claude|opencode|gemini-cli/))live.onDelta(t);prior?.log?.(k,t)}}
   env.notify?.();liveCalls.set(key,{key,env,channel,name:person.name,id:'call-'+randomUUID()})
   try{
    if(hooks?.external){
     const signal=AbortSignal.any([AbortSignal.timeout(120000),...(hooks.signal?[hooks.signal]:[])])
-    const result=await respond(hooks.external,prompt,{signal,mcp:hooks.mcp,onDelta:live.onDelta,onStage:live.onStage})
+    const result=await respond(hooks.external,prompt,{signal,onUsage,mcp:hooks.mcp,onDelta:live.onDelta,onStage:live.onStage})
     hooks.log?.('답변',result)
-    return result
+    return measure(result)
    }
-   return await pc.projectAsk(person,prompt,key,hooks)
+   return measure(await pc.projectAsk(person,prompt,key,hooks))
   }finally{live.close();liveCalls.delete(key);env.notify?.()}
  }
  const projects=controller(devDir,seats(dev,devUid),model(dev,'프로젝트'),{notify:dev?.notify})
@@ -295,6 +301,30 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   if(record&&Date.now()-record.time<600000)return record.catalog
  }
  // Each additional office has a separate database, ticket namespace and task queue.
+ const assistants=new Map()
+ function assistant(env,ledger){
+  if(!assistants.has(env))assistants.set(env,assistantTools(env.dir,ledger,Number(env!==main)))
+  return assistants.get(env)
+ }
+ let tray,previous=''
+ const trayFile=path.join(main.dir,'enable-tray')
+ function enableTray(){
+  tray??=startTray(async key=>{
+   if(key==='open'||key==='report')return open(false,key==='report')
+   if(key==='shift')await office(main.DB,uid,'company',{op:'shift',off:!main.readOffice()?.off})
+   if(key==='pause')for(const c of contexts())c.desk.toggleSchedules()
+   if(key==='quit'){
+    if(upkeep?.busy()||windows.busy()||await busyForInstall())return tray?.notify()
+    restarting=true;contexts().forEach(c=>c.desk.freeze());profiles.close();shutdown(0)
+   }
+  })
+ }
+ function notifyTray(){
+  if(!tray)return
+  const next=contexts().flatMap(c=>c.desk.noticeStates()).filter(x=>['결과 확인','확인 필요','실패'].includes(x.status)).map(x=>x.id+x.status).sort().join(',')
+  if(next&&next!==previous)tray.notify()
+  previous=next
+ }
  const primary={dev,devUid,devKey,devChat,projects,desk}
  const offices=new Map(),directory=path.join(main.dir,'offices')
  const contexts=()=>[primary,...offices.values()]
@@ -427,8 +457,19 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    const env=isDev?dev:main
    if(p.startsWith('/local/')){
     if(managed&&!['/local/secretary','/local/room-feed'].includes(p))return json({},403)
-    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/search','/local/vision','/local/chat-stream','/local/live','/local/changes','/local/parallel','/local/staff-browser','/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
+    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/tools680','/local/search','/local/vision','/local/chat-stream','/local/live','/local/changes','/local/parallel','/local/staff-browser','/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
     if(!admin||req.method!=='POST')return json({},403)
+    if(p==='/local/tools680'){
+     if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     const d=JSON.parse(body)
+     if(d.op==='tray'){
+      if(d.confirm!==true||typeof d.enabled!=='boolean'||selected!==primary||isDev)throw Error('기본 사무실에서 직접 확인하세요.')
+      if(d.enabled){enableTray();fs.writeFileSync(trayFile,'1')}
+      else{fs.rmSync(trayFile,{force:true});tray?.close();tray=null}
+      return json({ok:true})
+     }
+     return json({...await assistant(env,desk).command(d),tray:!!tray,canTray:!isDev&&process.platform==='win32',scheduled:!desk.paused()})
+    }
     if(p==='/local/search'||p==='/local/vision'){
      if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      const d=JSON.parse(body),s=env.readOffice()||{}
@@ -762,15 +803,23 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   if(dev)saveCopy('개발 사무실',dev.snapshot)
  }
  const poll=watchNotices(()=>main.gateway,contexts)
- const notices=setInterval(()=>poll().catch(()=>health.record('feed')),5000)
+ const notices=setInterval(()=>Promise.resolve().then(notifyTray).then(poll).catch(()=>health.record('feed')),5000)
  notices.unref()
  server.once('close',()=>clearInterval(notices))
  const daily=setInterval(snap,3600000);daily.unref()
  server.once('listening',snap)
+ server.once('listening',()=>{
+  for(const [env,ledger] of [[main,desk],...contexts().map(c=>[c.dev,c.desk])]){
+   try{if(env?.dir&&fs.existsSync(path.join(env.dir,'assistant-tools.json')))assistant(env,ledger)}
+   catch{health.record('assistant')}
+  }
+  if(process.platform==='win32'&&fs.existsSync(trayFile))enableTray()
+ })
  let disposed=false
  const dispose=()=>{
   if(disposed)return
-  disposed=true;clearInterval(notices);clearInterval(daily)
+  disposed=true;tray?.close();for(const a of assistants.values())a.stop()
+  clearInterval(notices);clearInterval(daily)
   void windows.close();upkeep?.close();main.sync?.close?.();profiles.close()
   for(const c of contexts()){c.projects.close();c.desk.close();if(c!==primary)c.dev.close()}
  }
@@ -785,9 +834,9 @@ if(process.argv[1]===import.meta.filename){
  const env=storage(home),session=random(),instance=path.join(home,'instance')
  const relaunch=process.env.SETTALK_RELAUNCH
  delete process.env.SETTALK_RELAUNCH
- const open=(development=null)=>{
+ const open=(development=null,inbox=false)=>{
   const browser=appBrowser()
-  const startPage=base+(development===null?'/choose.html':development?'/office.html?space=development':'/office.html')+'#launch='+codes.issue()
+  const startPage=base+(development===null?'/choose.html':development?'/office.html?space=development':'/office.html')+(inbox?'?inbox=1':'')+'#launch='+codes.issue()
   const child=spawn(browser,['--app='+startPage,'--user-data-dir='+path.join(home,'window'),'--no-first-run'],{detached:true,stdio:'ignore'})
   child.once('error',()=>console.error('셋톡 창을 열지 못했습니다.'))
   child.unref()
@@ -863,3 +912,6 @@ if(process.argv[1]===import.meta.filename){
   setInterval(()=>env.refresh(),6*3600000)
  })
 }
+
+import {assistantTools} from './assistant-tools.mjs'
+import {startTray} from './tray.mjs'

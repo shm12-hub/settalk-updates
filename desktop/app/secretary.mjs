@@ -1,3 +1,4 @@
+import {usageMetrics,routeTier} from './usage-metrics.mjs'
 import {pcSeat} from './worker/staff-models.js'
 import {saveOffice} from './office-store.mjs'
 import {officeLimit} from './worker/limits.js'
@@ -262,6 +263,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, body TEXT NOT NULL, closed INTEGER);CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)')
  db.exec('CREATE INDEX IF NOT EXISTS orders_open ON orders(closed)')
  db.exec('CREATE TABLE IF NOT EXISTS mobile_decisions(id TEXT PRIMARY KEY)')
+ const metrics=usageMetrics(db)
  const decisionSeen=id=>!!db.prepare('SELECT 1 FROM mobile_decisions WHERE id=?').get(id)
  // The order owns execution. Write the board summary in the same SQLite transaction.
  const boards=[main,dev].map((env,i)=>{
@@ -458,6 +460,12 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
   check(jobs.length<12,'업무 12건이 대기 중이에요. 결과를 확정하세요.')
   check(!jobs.some(j=>j.rule===r.id&&!j.tasks.every(done)),'이전 실행이 아직 끝나지 않았어요.')
   const id=uuid()
+  if(r.every==='cron'){
+   const date=new Date(now).toDateString()
+   if(r.date!==date){r.date=date;r.count=0}
+   check(r.count<96&&(!r.last||now-r.last>=900000),'예약 실행 간격 또는 한도 초과')
+   r.count++
+  }
   const j=automaticJob({...r,id,source:'repeat'},people,heads(people),read('memo'),step,clean)
   j.rule=r.id
   if(r.skills?.length){
@@ -606,8 +614,8 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  const tick=()=>{
   flushResult()
   const now=Date.now()
-  const due=routines().some(r=>r.enabled&&r.next<=now)
-  const personal=individual.due(now)
+  const due=read('pausedSchedules')!=='1'&&routines().some(r=>r.enabled&&r.next<=now)
+  const personal=read('pausedSchedules')!=='1'&&individual.due(now)
   if(!due&&!personal&&!hasWork.get())return
   tx(jobs=>{
    const people=team()
@@ -792,7 +800,7 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
     const rows=routines(),r=routine(d,Date.now(),clean)
     check(rows.length<20,'반복 업무는 20개까지 저장할 수 있어요.')
     if(d.skillIds?.length)r.skills=selectSkills(library(read('skills')),d)
-    check(!rows.some(x=>x.goal===r.goal&&x.scope===r.scope&&x.every===r.every&&x.day===r.day&&x.time===r.time),'같은 시간에 이미 예약한 업무예요.')
+    check(!rows.some(x=>x.goal===r.goal&&x.scope===r.scope&&x.every===r.every&&x.cron===r.cron&&x.day===r.day&&x.time===r.time),'같은 시간에 이미 예약한 업무예요.')
     rows.push(r);saveRules(rows)
    }else if(['routine-toggle','routine-delete','routine-run'].includes(d.op)){
     const rows=routines(),r=rows.find(x=>x.id===d.id)
@@ -837,6 +845,10 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
      check(s!==undefined,'대상 사무실의 비서실장을 먼저 지정하세요.')
      j.tasks=[step(s,j.goal,[],0)]
     }else simple(j)
+    if(d.autoTier===true&&!d.plan)for(const t of j.tasks){
+     const id=routeTier(people[t.space].staff,j.goal)
+     if(id)t.fixed=id
+    }
     jobs.push(j)
    }else{
     const j=jobs.find(x=>x.id===d.id);check(j);check(!j.post?.state,'게시 진행 상태를 확인하세요.')
@@ -969,7 +981,11 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
        const reason='5,000자 초과 · 일부만 저장했어요. 분량을 줄여 재시도하세요.'
        main.health?.record('limit');finish(j,t,reason)
        t.history.at(-1).text=reason+'\n'+d.text.trim().slice(0,5000).toWellFormed()
-      }else{complete(j,t,c,d.text.trim());delete t.call
+      }else{
+       const qa=t.phase===3&&!t.qaRecorded
+       if(qa)t.qaRecorded=true
+       complete(j,t,c,d.text.trim());delete t.call
+       metrics.record({id:c.key,space:i,staff:a.id,provider:a.provider||'',model:a.config?.model||'',started:c.started||c.at,input:c.prompt||j.goal,output:d.text,qa:qa?Number(t.phase===5):null})
        if(j.individual&&!j.approval&&j.tasks.every(done)){
         if(j.post)j.post.state='ready'
         else{remember(j);j.closed='실행 완료';individual.finish(j)}
@@ -995,5 +1011,5 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  function noticeStates(){
   return recent.all().map(readOrder).filter(Boolean).map(j=>({id:j.id,status:j.closed||status(j)}))
  }
- return {noticeStates,direct,decisionSeen,decide:(id,d)=>command(d,id),policy,ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||collecting||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
+ return {metrics,paused:()=>read('pausedSchedules')==='1',toggleSchedules:()=>write('pausedSchedules',read('pausedSchedules')==='1'?'0':'1'),noticeStates,direct,decisionSeen,decide:(id,d)=>command(d,id),policy,ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||collecting||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
 }

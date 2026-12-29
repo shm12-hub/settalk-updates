@@ -39,10 +39,14 @@ function projectTools(desk,api,report,lead){
   }
  })
  const mcp=section('프로젝트 MCP 관리')
- put(mcp,'small','로컬 서버만 등록됩니다. 도구 목록 확인과 별도 선택한 Claude 비교에서 연결합니다. 도구 실행 전 서버와 입력값을 매번 확인합니다.')
+ put(mcp,'small','원격 프리셋은 별도 인증이 필요할 수 있습니다. 도구 목록 확인과 별도 선택한 Claude 비교에서 연결합니다. 도구 실행 전 서버와 입력값을 매번 확인합니다.')
  const pick=put(put(mcp,'label','AI 작업에 연결할 도구'),'select')
  pick.id='projectMcp';pick.add(new Option('연결 안 함',''))
  const name=put(mcp,'input'),address=put(mcp,'input'),list=put(mcp,'div')
+ const presets=put(mcp,'select')
+ presets.add(new Option('직접 등록 또는 주소 선택',''))
+ for(const [key,url] of Object.entries({'github': 'https://api.githubcopilot.com/mcp/', 'notion': 'https://mcp.notion.com/mcp', 'supabase': 'https://mcp.supabase.com/mcp', 'calendar': 'https://calendarmcp.googleapis.com/mcp/v1', 'context7': 'https://mcp.context7.com/mcp'}))presets.add(new Option(key,url))
+ presets.onchange=()=>{address.value=presets.value;name.value=presets.value?presets.selectedOptions[0].text:''}
  name.placeholder='서버 이름 (영문 소문자)';address.placeholder='http://127.0.0.1:포트/mcp 또는 mcp-server-이름'
  async function load(){
   const folder=root()

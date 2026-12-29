@@ -1,8 +1,10 @@
+import {compileCron} from './triggers.mjs'
 import {pcSeat} from './worker/staff-models.js'
 import {randomUUID} from 'node:crypto'
 import {guard} from './sensitive.mjs'
 const requireOk=(ok,msg)=>{if(!ok)throw Error(msg)}
 export function nextRun(r,now){
+ if(r.every==='cron')return compileCron(r.cron)(now)
  const [h,m]=r.time.split(':').map(Number)
  const d=new Date(now)
  d.setHours(h,m,0,0)
@@ -13,10 +15,11 @@ export function nextRun(r,now){
  throw Error('요일과 시간을 확인하세요.')
 }
 export function routine(d,now,clean){
- requireOk([0,1].includes(d.scope)&&['daily','weekdays','weekly'].includes(d.every)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)&&typeof d.time==='string','예약 시간과 사무실을 확인하세요.')
+ requireOk([0,1].includes(d.scope)&&['daily','weekdays','weekly','cron'].includes(d.every)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)&&typeof d.time==='string','예약 시간과 사무실을 확인하세요.')
  requireOk(d.every!=='weekly'||Number.isInteger(d.day)&&d.day>=0&&d.day<=6,'요일을 확인하세요.')
  requireOk(Array.isArray(d.steps)&&d.steps.length<=4,'업무 단계는 최대 4개까지 가능해요.')
  const r={id:randomUUID(),scope:d.scope,goal:clean(d.goal,1200),steps:d.steps.map(x=>clean(x,500)),every:d.every,time:d.time,day:d.every==='weekly'?d.day:0,enabled:true,criteria:d.criteria?clean(d.criteria,600):''}
+ if(r.every==='cron')r.cron=String(d.cron||'').trim()
  r.next=nextRun(r,now)
  return r
 }

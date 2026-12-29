@@ -61,7 +61,7 @@ async function cli(name,args,prompt,cwd,signal,events){
   return output.split('\n').map(line=>{try{const v=JSON.parse(line);return v.type==='text'?v.part.text:''}catch{return ''}}).join('')
  }finally{signal.removeEventListener('abort',stop);stop()}
 }
-async function requestModel(input,prompt,{run=cli,request=fetch,signal=AbortSignal.timeout(120000),mcp,onDelta,onStage,images}={}){
+async function requestModel(input,prompt,{run=cli,request=fetch,signal=AbortSignal.timeout(120000),mcp,onDelta,onStage,onUsage,images}={}){
  const {provider,model}=modelSpec(input),adapter=adapters[provider]
  if(typeof prompt!=='string'||!guard(prompt).trim()||prompt.length>120000)throw new ClientError('요청 범위를 확인하세요.')
  signal.throwIfAborted()
@@ -73,7 +73,7 @@ async function requestModel(input,prompt,{run=cli,request=fetch,signal=AbortSign
    await r.body?.cancel().catch(()=>{})
    throw new ClientError(r.status===429?'로컬 모델 사용량 한도에 도달했습니다.':r.status===404?'모델 이름과 로컬 서버 경로를 확인하세요.':'로컬 모델 연결 실패')
   }
-  try{text=onDelta?await readStream(r.body,"local",{onDelta,onStage}):JSON.parse(await limitedStream(r.body)).choices?.[0]?.message?.content}
+  try{text=onDelta?await readStream(r.body,"local",{onDelta,onStage,onUsage}):JSON.parse(await limitedStream(r.body)).choices?.[0]?.message?.content}
   catch(e){if(e instanceof SyntaxError)throw new ClientError('로컬 모델의 JSON 응답을 확인하세요.');throw e}
  }else{
   const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-provider-'))

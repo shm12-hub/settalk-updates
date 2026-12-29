@@ -116,3 +116,17 @@ export function secureProfile(dir){
  const detail=r.stderr?.trim()||''
  throw Error('[PROFILE-'+code+(/^[A-Za-z]+Exception-\d+$/.test(detail)?' '+detail:'')+'] '+(message||'Windows 권한 확인 도구 실행 실패'))
 }
+
+export function bridgeVault(file,protect=dpapi){
+ return {
+  save(value){
+   const raw=Buffer.from(JSON.stringify(value))
+   const encrypted=protect(raw,'Protect')
+   if(!encrypted.length||encrypted.equals(raw)||!protect(encrypted,'Unprotect').equals(raw))throw Error('Windows 암호화 오류')
+   fs.writeFileSync(file+'.tmp',encrypted,{flag:'wx',mode:0o600,flush:true})
+   fs.renameSync(file+'.tmp',file)
+  },
+  load(){return fs.existsSync(file)?JSON.parse(protect(fs.readFileSync(file),'Unprotect').toString()):null},
+  remove(){fs.rmSync(file,{force:true})}
+ }
+}

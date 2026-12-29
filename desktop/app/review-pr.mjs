@@ -35,3 +35,8 @@ export async function reviewRequest(job,d,git,gh=run){
  if(!link.startsWith('https://github.com/'+repo+'/pull/')||!/^\d+$/.test(link.split('/pull/')[1]))throw Error('PR 주소를 확인하세요.')
  return {url:link}
 }
+
+export async function approvedComment(url,markdown,gh=run){
+ if(!/^https:\/\/github\.com\/[a-z\d_-]+\/[a-z\d_.-]+\/pull\/[1-9]\d*$/i.test(url)||url.includes('..')||!markdown||markdown.length>6000)throw Error('GitHub PR 주소와 분량을 확인하세요.')
+ await gh(['pr','comment',url,'--body',markdown])
+}

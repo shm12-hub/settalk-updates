@@ -32,6 +32,14 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#choices button').nth(1).click()
         page.wait_for_selector('.zoneLabel')
         assert 'space=development' in page.url
+        page.click('#people')
+        page.locator('.hubTabs button').last.click()
+        page.wait_for_selector('#assistant680')
+        page.get_by_text('새 문서와 GitHub 소식', exact=True).click()
+        page.get_by_text('모의 확인',exact=True).click()
+        page.get_by_text('시험 업무 · 외부 실행 없음',exact=False).wait_for()
+        page.click('#close')
+        print('PASS assistant controls and dry run')
         for mode in ('dark','light'):
             page.evaluate('mode=>document.documentElement.dataset.theme=mode',mode)
             page.wait_for_function("mode=>document.documentElement.dataset.mode===mode",arg=mode)

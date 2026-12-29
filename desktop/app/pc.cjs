@@ -6,7 +6,7 @@ async function adapterAnswer(provider,config,prompt,request,hooks={}){
  const signal=AbortSignal.any([AbortSignal.timeout(150000),...(hooks.signal?[hooks.signal]:[])])
  progress.set(request,'응답 대기')
  try{
-  const text=await respond({provider:extraSeats[provider],model:config.model},prompt,{signal,request:hooks.request,run:hooks.run,onDelta:hooks.onDelta,onStage:hooks.onStage})
+  const text=await respond({provider:extraSeats[provider],model:config.model},prompt,{signal,request:hooks.request,run:hooks.run,onUsage:hooks.onUsage,onDelta:hooks.onDelta,onStage:hooks.onStage})
   if(!hooks.close)hooks.log?.('답변',text)
   return text
  }catch(e){throw Object.assign(e,{category:reason(e)})}

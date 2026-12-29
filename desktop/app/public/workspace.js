@@ -31,7 +31,7 @@
    directory()
    const bar=put(modal,'div','','hubTabs')
    modal.querySelector('h2')?.after(bar)
-   for(const [name,action] of [['직원·모델',directory],['스킬',async()=>secretaryUI.manage(await localAction('secretary',{op:'view'}))],['MCP 도구',()=>{modal.close();if(devMode)openProjectDesk();else officeNotice('개발 사무실에서 프로젝트를 선택하세요.')}],['예약·자동화·기기',showWorkAutomation]])
+   for(const [name,action] of [['직원·모델',directory],['스킬',async()=>secretaryUI.manage(await localAction('secretary',{op:'view'}))],['MCP 도구',()=>{modal.close();if(devMode)openProjectDesk();else officeNotice('개발 사무실에서 프로젝트를 선택하세요.')}],['예약·자동화·기기',()=>tools680().catch(err)]])
     put(bar,'button',name).onclick=action
   }
   $('people').title='직원·연결'
@@ -348,3 +348,112 @@
  document.addEventListener('visibilitychange',()=>document.hidden?controller?.abort():watch())
  watch()
 })()
+
+async function tools680(days=7){
+ const call=d=>localAction('tools680',d)
+ const v=await call({op:'view',days})
+ show('예약·자동화·기기','<div id="assistant680"></div>')
+ const root=$('assistant680')
+ const button=(p,text,fn)=>{
+  const b=put(p,'button',text,'option')
+  b.type='button'
+  b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){err(e)}finally{b.disabled=false}}
+ }
+ const section=text=>{
+  const part=put(root,'details')
+  put(part,'summary',text)
+  return part
+ }
+ const field=(p,label,value='',type='text')=>{
+  const input=put(put(p,'label',label),'input')
+  input.type=type;input.value=value;input.autocomplete='off'
+  return input
+ }
+ async function change(d,question){
+  if(question&&!await inlineCheck(question))return
+  await call({...d,confirm:true})
+  return tools680(days)
+ }
+ button(root,'예약과 동시 실행 설정',showWorkAutomation)
+ button(root,'기기 연결',()=>settings('pc'))
+ if(v.canTray)button(root,v.tray?'트레이 아이콘 끄기':'Windows 트레이에 표시',()=>change({op:'tray',enabled:!v.tray}))
+ put(root,'p','예약 '+(v.scheduled?'사용 중':'일시 정지')+' · 메신저와 감시 '+(v.paused?'일시 정지':v.kind||'설정 확인'))
+ if(v.status)put(root,'p',v.status)
+ if(v.kind||v.folder||v.repo)button(root,v.paused?'메신저·감시 재개':'메신저·감시 정지',()=>change({op:'pause'}))
+ for(const item of v.queue){
+  const row=put(root,'article')
+  put(row,'p',item.goal)
+  button(row,'AI에 맡기기',()=>change({op:'submit',key:item.key},item.goal+' · 최대 2회 호출할까요? 파일 원문은 포함되지 않습니다.'))
+  button(row,'제외',()=>change({op:'dismiss',key:item.key}))
+ }
+ const watch=section('새 문서와 GitHub 소식')
+ put(watch,'p','변경을 감지하면 검토 목록에 추가합니다. 빈칸으로 저장하면 감시가 해제됩니다.')
+ const folder=field(watch,'로컬 폴더 경로',v.folder),repo=field(watch,'공개 저장소 (소유자/이름)',v.repo)
+ button(watch,'모의 확인',async()=>{const r=await call({op:'dry',name:folder.value+'|'+repo.value});put(watch,'p',r.goal+' · '+r.key.slice(0,10))})
+ button(watch,'감시 설정 저장',()=>change({op:'watch',repo:repo.value.trim(),folder:folder.value.trim()},'폴더 변경을 확인하고 입력한 저장소가 있으면 GitHub에 주기적으로 조회할까요?'))
+ const bridge=section('메신저 연결 · Windows')
+ const kind=put(bridge,'select')
+ for(const name of ['telegram','discord','slack'])kind.add(new Option(name,name))
+ const tg=put(bridge,'div'),chat=field(tg,'개인 채팅 번호'),commands=field(tg,'/task 지시를 검토 목록에 받기','','checkbox')
+ const token=field(bridge,'봇 토큰 또는 웹훅 주소','','password')
+ kind.onchange=()=>{tg.hidden=kind.value!=='telegram';token.value=''}
+ put(bridge,'p','Telegram은 결재 버튼을 제공합니다. Discord와 Slack은 알림만 받습니다.')
+ for(const [op,label] of [['test','연결 시험'],['connect','연결 저장']])button(bridge,label,async()=>{
+  const d={op,kind:kind.value,chat:chat.value,token:token.value,url:token.value,commands:commands.checked}
+  if(!await inlineCheck(op==='test'?'Telegram은 봇 정보를 조회하고 웹훅은 시험 알림을 전송합니다. 진행할까요?':'선택한 메신저에서 결재 알림을 받을까요? Telegram 개인 채팅에서는 승인과 반려도 가능합니다.'))return
+  await call({...d,confirm:true})
+  if(op==='test')put(bridge,'p','연결 시험 성공')
+  else await tools680(days)
+ })
+ if(v.kind)button(bridge,'연결 해지',()=>change({op:'disconnect'},'저장한 연결 정보를 삭제할까요?'))
+ const skill=section('SKILL.md 가져오기·내보내기')
+ const slug=field(skill,'프로필의 skills 아래 폴더 이름')
+ button(skill,'가져오기',()=>change({op:'import',slug:slug.value},'내용을 확인한 파일만 가져오세요. 스킬에 추가할까요?'))
+ const pick=put(skill,'select')
+ for(const item of v.skills)pick.add(new Option(item.name,item.id))
+ if(v.skills.length)button(skill,'새 파일로 내보내기',()=>change({op:'export',slug:slug.value,id:pick.value}))
+ const usage=section('직원별 사용량 · 최근 '+days+'일')
+ button(usage,days===7?'30일 보기':'7일 보기',()=>tools680(days===7?30:7))
+ if(!v.usage.length)put(usage,'p','이 기간에 집계된 호출이 없습니다.')
+ for(const x of v.usage){
+  const name=state?.team?.find(a=>a.id===x.staff_id)?.name||x.staff_id
+  put(usage,'p',name+' · '+x.provider+' '+x.model+' · '+x.calls+'회 · 평균 '+x.ms+'ms · QA 첫 통과 '+(x.qa==null?'기록 없음':x.qa+'%'))
+  put(usage,'small',(x.estimated?'추정':'실측')+' 토큰 · 입력 '+x.input+' / 출력 '+x.output)
+  const rate=field(usage,'100만 토큰당 평균 단가 (원)','','number'),cost=put(usage,'output')
+  rate.min='0';rate.oninput=()=>{cost.textContent=rate.value&&rate.valueAsNumber>=0?'예상 '+((x.input+x.output)*rate.valueAsNumber/1e6).toFixed(2)+'원':''}
+ }
+}
+if(new URLSearchParams(location.search).has('inbox')){
+ let count=0
+ const timer=setInterval(()=>{if(state||++count>100){clearInterval(timer);if(state)$('reportTab').click()}},100)
+}
+function resultActions680(parent,id){
+ const run=async type=>{
+  const {text,digest}=await localAction('tools680',{op:'report',id})
+  if(type==='Markdown'){
+   const a=document.createElement('a')
+   a.download='SetTalk-'+id+'.md';a.href=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}))
+   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }else if(type==='인쇄 · PDF'){
+   const frame=put(parent,'iframe')
+   frame.hidden=true
+   const pre=put(frame.contentDocument.body,'pre',text)
+   pre.style.whiteSpace='pre-wrap'
+   frame.contentWindow.onafterprint=()=>frame.remove()
+   frame.contentWindow.print()
+  }else{
+   show('GitHub PR 댓글 확인','<input placeholder="https://github.com/owner/repo/pull/123"><pre></pre><button>전송 확인</button>')
+   modal.querySelector('pre').textContent=text
+   const target=modal.querySelector('input'),send=modal.querySelector('pre + button')
+   send.onclick=async()=>{
+    const url=target.value.trim()
+    if(!await inlineCheck(url+'에 표시된 보고서를 댓글로 공개할까요?'))return
+    send.disabled=true
+    try{await localAction('tools680',{op:'comment',id,url,digest,confirm:'publish-comment'});send.textContent='전송 완료'}catch(e){err(e)}
+   }
+  }
+ }
+ const part=put(parent,'details')
+ put(part,'summary','확정 보고서 내보내기')
+ for(const type of ['Markdown','인쇄 · PDF','GitHub PR 댓글'])put(part,'button',type,'option').onclick=()=>run(type).catch(err)
+}

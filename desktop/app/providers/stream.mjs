@@ -1,5 +1,5 @@
 import {guard} from '../sensitive.mjs'
-export async function readStream(body,kind,{onStage,onDelta}={}){
+export async function readStream(body,kind,{onStage,onDelta,onUsage}={}){
  const decoder=new TextDecoder()
  let bytes=0,line='',text='',pending='',result='',complete=false
  function add(s){
@@ -18,6 +18,7 @@ export async function readStream(body,kind,{onStage,onDelta}={}){
   try{v=JSON.parse(data)}catch{if(kind==='local')throw Error('invalid stream');return}
   if(!v||v.error||v.is_error)throw Error('provider stream error')
   if(kind==='local'){
+   if(v.usage)onUsage?.(v.usage)
    const c=v.choices?.[0]
    add(c?.delta?.content??c?.message?.content??v.message?.content??v.response)
    if(c?.finish_reason||v.done||c?.message)complete=true

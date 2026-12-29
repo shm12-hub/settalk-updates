@@ -12,7 +12,9 @@ class ClientError extends Error {}
 export function normalize(entry){
  const {name,address,enabled}=entry||{}
  if(!/^[a-z][a-z0-9_-]{1,31}$/.test(name)||typeof address!=='string')throw new ClientError('서버 이름을 확인하세요.')
- if(address.startsWith('http://')){
+ if(address.startsWith('https://')){
+  if(!Object.values({'github': 'https://api.githubcopilot.com/mcp/', 'notion': 'https://mcp.notion.com/mcp', 'supabase': 'https://mcp.supabase.com/mcp', 'calendar': 'https://calendarmcp.googleapis.com/mcp/v1', 'context7': 'https://mcp.context7.com/mcp'}).includes(address))throw new ClientError('등록된 프리셋 주소만 허용합니다.')
+ }else if(address.startsWith('http://')){
   const url=new URL(address)
   if(url.href!==address||url.hostname!=='127.0.0.1'||url.username||url.password||url.search||url.hash||+url.port<1024||[39178,39179,18443].includes(+url.port)||url.pathname!=='/mcp')throw new ClientError('로컬 MCP 주소를 확인하세요.')
  }else if(!/^mcp-server-[a-z0-9-]{1,48}$/.test(address))throw new ClientError('등록된 MCP 실행 파일 이름을 사용하세요.')
