@@ -112,7 +112,7 @@ async function requestModel(input,prompt,{run=cli,request=fetch,signal=AbortSign
    }
    if(images?.length)throw new ClientError('이미지는 비전 지원 로컬 모델을 선택하세요.')
    let sent=false
-   const events=onDelta?{onDelta:s=>{sent=true;onDelta(s)},onStage}:undefined
+   const events=onDelta?{onDelta:s=>{sent=true;onDelta(s)},onStage,onUsage}:undefined
    const stream=provider==='claude'&&events
    const flags=stream?[...args,'--verbose','--include-partial-messages']:args
    if(stream)flags[flags.indexOf('--output-format')+1]='stream-json'

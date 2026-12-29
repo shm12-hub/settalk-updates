@@ -52,6 +52,7 @@ function editAreaNames(focus=0,back=false){
   fields.set(n,input)
  }
  for(const n of workAreas)addField(n)
+ window.presetEditor?.(form,fields)
  const more=put(form,'button','＋ 팀(방) 추가','option')
  more.type='button';more.disabled=Math.max(...fields.keys())>=99
  more.onclick=()=>{
@@ -276,6 +277,9 @@ function detail(id,back=boardHome){
  put(root,'small',state.title+' / '+levels[c.level]+' / '+c.project)
  put(root,'b',(c.run?.status||stages[c.stage])+' · '+(byId(c.assignee)?.name||c.run?.person||'미배정'))
  cardBody(root,c,state.notes)
+ if(c.ledger&&window.openMiniApps&&['volunteer','content','issue'].includes(c.ledger.app)){
+  put(root,'button','최신 관리대장 열기 · 카드 기준 '+c.ledger.rev+'차','option').onclick=()=>openMiniApps(c.ledger.app)
+ }
  if(c.browserEvents?.length){
   const history=put(root,'details','')
   put(history,'summary','브라우저 기록 '+c.browserEvents.length+'건')

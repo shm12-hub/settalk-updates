@@ -115,7 +115,7 @@ function openChat(id=''){
  if(id)officeMotion.enter(logEl,24,0)
 }
 function render(){
- syncTask();flagNewChat();window.syncHuddle?.()
+ window.refreshSummary?.();syncTask();flagNewChat();window.syncHuddle?.()
  levelsView();updateCrewState()
  if(modal.open)$('briefForm')?.syncCrew?.()
  syncMotion()

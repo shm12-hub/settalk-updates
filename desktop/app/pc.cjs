@@ -94,6 +94,10 @@ function run(args,input='',cwd=process.cwd(),google=false,timeout=150000,request
   const onEvent=request?(stage,v)=>{
    progress.set(request,stage);hooks?.onStage?.(stage)
    if(!hooks)return
+   if(v.type==='turn.completed'||v.event==='result'||v.type==='result'){
+    const usage=v.usage??v.result?.usage??v.result?.usageMetadata
+    if(usage)hooks.onUsage?.(usage)
+   }
    if(v.type==='thread.started'&&/^[a-f0-9-]{16,64}$/i.test(v.thread_id))hooks.session?.(v.thread_id)
    if(v.item?.type==='agent_message'&&v.type==='item.completed')hooks.log('답변',v.item.text)
    if(v.type==='delta'&&v.role==='assistant'&&typeof v.text==='string')hooks.log('답변',v.text)
@@ -141,7 +145,7 @@ async function work(api,execute=run){
    const q=await api('chat-start',ref)
    const live=streamCall(officeCode,ref.id,name)
    live.onStage('답변 작성')
-   listeners.set(ref.id,{...live,log:(_,text)=>{if(text)live.onDelta(text)}})
+   listeners.set(ref.id,{...live,onUsage:t=>{ref.tokens=t},log:(_,text)=>{if(text)live.onDelta(text)}})
    try{
     let args
     if(custom&&q.planConfig){extraCatalog(q.planConfig);args=q.planConfig}

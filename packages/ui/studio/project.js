@@ -23,7 +23,9 @@ function openProjectDesk(seed='',slot='main'){
  <details><summary>검토 방식과 호출 한도</summary><label><input type="checkbox" id="peerReview" checked>통합안 교차 검토 · 실무 후보가 있을 때</label>
  <label><input type="checkbox" id="strictModel">작성 모델과 다른 모델의 검토 필수</label>
  <label><input type="checkbox" id="extraRound"  checked>두 번째 보완까지 허용</label>
- <label>업무당 AI 호출 한도<select id="callLimit"><option value="6">6회</option><option value="12" selected>12회</option><option value="18">18회</option></select></label>
+ <label>업무당 AI 호출 한도<select id="callLimit"><option value="6" selected>6회</option><option value="12">12회</option><option value="18">18회</option></select></label>
+ <label>예상 토큰 한도<input type="number" min="0" max="1000000" id="tokenLimit" placeholder="미지정"></label>
+ <label><input type="checkbox" id="singleOwner" checked>담당자 한 명이 작성하고 필요할 때 검토 요청 (병렬 작업 제외)</label>
  <label><input type="checkbox" id="allowAlternate">응답 실패 시 선택한 다른 직원에게 한 번 재배정</label>
  </details><h3>실행 설정</h3>
  <details><summary>병렬 작업 및 검사</summary>
@@ -153,6 +155,7 @@ function openProjectDesk(seed='',slot='main'){
   put(info,'strong',j.status+' · '+j.goal)
   put(info,'p',j.root)
   if(j.members){
+   if(j.budget)put(info,'p','토큰 · 실측 '+j.budget.measured+' / 추정 '+j.budget.estimated+' / 미확인 '+j.budget.unknown+'건'+(j.budget.limit?' · 다음 호출 전 한도 '+j.budget.limit:''))
    put(info,'p','AI 호출 '+j.calls+' / '+j.limit+'회 · '+(j.review?'교차 검토 켜짐':'교차 검토 없음')+' · 최대 '+(j.maxRounds-1)+'회 보완')
    const flow=put(info,'div','')
    flow.className='studioFlow'
@@ -375,7 +378,7 @@ function openProjectDesk(seed='',slot='main'){
   this.disabled=true
   try{
    out.textContent=''
-   const started=await api({op:'start',maxHealAttempts:+$('heal670').value,worktreeMode:$('tree670').checked,mountReadonlyDeps:$('deps670').checked,policy:$('approvalPolicy').value,context:!!$('useRules')?.checked,mcp,runner:$('extraRunner').value,mode:mode.value,swarm:$('swarmMode').checked,goal:$('codeGoal').value,root,names,fresh,ids,review,strict:$('strictModel').checked,limit,deep,consent:true,previous,test:$('doTest').checked,fallback:$('allowAlternate').checked})
+   const started=await api({op:'start',single:$('singleOwner').checked,tokenLimit:Number($('tokenLimit').value),maxHealAttempts:+$('heal670').value,worktreeMode:$('tree670').checked,mountReadonlyDeps:$('deps670').checked,policy:$('approvalPolicy').value,context:!!$('useRules')?.checked,mcp,runner:$('extraRunner').value,mode:mode.value,swarm:$('swarmMode').checked,goal:$('codeGoal').value,root,names,fresh,ids,review,strict:$('strictModel').checked,limit,deep,consent:true,previous,test:$('doTest').checked,fallback:$('allowAlternate').checked})
    studio.submitted();slot=started?.slot||slot
    await refresh()
   }catch(e){report(e)}finally{this.disabled=false}

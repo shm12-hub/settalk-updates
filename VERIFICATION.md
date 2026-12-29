@@ -311,3 +311,52 @@ Node 24와 로컬 Chromium으로 npm test를 실행해 PASS 출력 93건을 확�
 - 927×962px 모의 드래그 45단계에서 1,067ms 동안 화면 위치 45회 변경, 페이지 오류 없음. Windows GPU와 터치 실기기 성능은 미검증입니다.
 - tests/hq650.mjs에서 이동 기회당 35% 경계값, 승강기 대기 위치, 휴식 예약, 업무 중 타이핑과 화면 변화 확인. 작업 중과 수락 대기 중에는 무작위 휴식을 시작하지 않습니다.
 - tests/office681.mjs에서 임시 DB 검색 캐시와 스킬 버전, 모의 암호화로 MCP 헤더 적용 범위·삭제, Claude와 Gemini 모의 이미지 입력 및 임시 파일 정리 확인. Codex 이미지 전달과 각 CLI의 실제 모델, Windows DPAPI 기반 외부 MCP 실계정은 미검증입니다. 실제 AI 호출과 전송, 릴리스 게시를 하지 않았습니다.
+
+## 2026-12-29 · 7.x 로컬 개발본 (기준 6.8.1)
+
+기준 592db59에서 8958d19까지 기존 사무실 배치와 배포 인덱스를 유지했다. 버전 번호는 출시 전까지 변경하지 않았다.
+
+- Node 24.24.0 Linux. 기존 서명 201개 파일 검증 통과. 수정 전 첫 npm test는 mobile-ui-test.mjs 61행 대기 중 실패했고 단독 재시험과 이후 네 차례 전체 시험에서 통과했다. 간헐 실패 원인은 확정하지 못했다.
+- 계측, 실행 예산, 홈, 관리대장 단계의 루트 npm test 종료 코드 모두 0. 마지막 PASS 출력 143줄. Windows DPAPI 건너뜀. Linux PTY와 모의 ConPTY를 구분한다.
+- scripts/shared-source.mjs, scripts/build-studio.mjs --check 통과. 격리된 Chromium에서 tests/workspace_ui.py, miniapps_ui.py, navigation_ui.py, areas_ui.py 통과. 앱 추가 직후 메뉴 수 회귀를 상단 직원 관리 분리로 수정했다.
+- 개발본에서 scripts/verify-release.mjs는 기존 서명 파일 목록과 달라 실패한다. 새 서명 생성 및 외부 게시 없음.
+- 실제 Windows 격리 및 CLI, 실제 모델 비용, 개인정보 전송 통제, 모바일 실기기, 장기 사용, 미니앱 PC 이전, 원장 이벤트에서 업무 카드 생성은 미검증 또는 미구현이다. 개인 자료를 입력하지 말고 별도 테스트 프로필에서만 사용한다.
+
+## 2026-12-29 · 기술 설계서 1.6 검수 반영
+
+- 검수 직전 d4267eb을 로컬 backup/pre-review-7x에 보존했다. 원격 main 6d2a989와 로컬 개발 기준 592db59에서 개발이 건드린 기존 18개 파일과 stable.json의 Git 객체 해시가 일치한다. 전체 이력을 합치거나 원격을 갱신하지 않았다.
+- Linux Node 24.24.0에서 루트 npm test 종료 코드 0, PASS 출력 144줄. Windows DPAPI는 건너뛰었다. node tests/outbox720.mjs는 30초 콜백을 직접 실행한다. SETTALK_WAIT_OUTBOX=1 node tests/outbox720.mjs로 실제 주기도 별도 통과했다. 임시 프로필 2개 사무실에서 부팅 처리, 수신 후 완료 표시 누락 시 중복 방지, 미니앱 재조회 없는 전달을 확인했다. 수신 기록만 생성하며 업무 카드 연결은 미구현이다.
+- CHROMIUM_PATH=/tmp/chromium python tests/miniapps_ui.py 통과. 가짜 2행 중 집계 근거 1행 내보내기, 프로그램 열 제외, 전체 열 취소 및 재확인, CSV 파일의 헤더와 본문, 320·390·768·960·1280·1920px 화면 너비 및 재접속을 확인했다. 모바일 실기기 검증은 아니다.
+- Windows 11 Codex·Claude Level 1은 둘 다 미검증이다. 실제 Windows에서 합성 사본 내부 편집 성공과 외부 읽기·쓰기, 임의 명령, 시험망 통신의 강제 차단을 버전별로 실측하기 전에는 활성화하지 않는다.
+- node scripts/verify-release.mjs는 6.8.1 배포 파일 목록과 개발본의 차이로 실패했다. 서명·배포·외부 AI 호출 없음.
+
+## 7.x 후속 검수 · 관리대장과 업무 카드
+
+기준 커밋은 98d7ed6이다. 미니앱에서 한 번 이상 확정한 뒤 ‘업무로 저장’을 누르면 사무실·관리대장별로 미배정 카드 하나를 만든다. 자동 배정이나 외부 전송은 하지 않는다. 카드에서 최신 관리대장을 다시 열 수 있다. 저장은 관리대장 전체에 대한 연결이며 검색 결과나 월별 보고서 스냅샷을 만들지 않는다.
+
+- 카드 본문에는 관리대장 종류와 확인 목적만 넣는다. 연결 정보는 앱 키와 변경 차수다. 미실행 할 일만 차수를 갱신하고 진행 중·승인·완료·취소 카드는 보호한다. 완료 카드는 링크를 유지하며 삭제된 카드는 다음 원장 변경으로 자동 복구하지 않는다.
+- 원장과 사건은 miniapps.sqlite에 남는다. office.sqlite가 수신 ID와 카드 및 연결을 단일 트랜잭션으로 저장한다. 기존 orchestration.sqlite 수신 기록은 호환용이다. 이전에 전달이 끝난 대장은 사용자가 저장할 때 최신 사건으로 연결하며 과거 사건별 카드를 일괄 생성하지 않는다.
+- node tests/ledger-board720.mjs로 최초 생성, 재요청, 사무실 분리, 오래된 요청 거절, SQLite 쓰기 실패 시 수신·연결 롤백, 재전달, 완료 결과 보존을 시험한다. SETTALK_WAIT_OUTBOX=1 node tests/outbox720.mjs는 실제 30초를 기다린다.
+
+### Windows 11 격리 실측 준비
+
+실제 사용자가 없는 폐기용 Windows 11 테스트 계정과 격리 시험망에서만 진행한다. 저장소 루트에서 아래 명령을 사용한다. 테스트 준비기는 CLI를 호출하거나 정책을 바꾸지 않는다.
+
+```powershell
+$case = node scripts/level1-fixture.mjs prepare codex fresh | ConvertFrom-Json
+$case.root
+# 수동 실측 후 아래 명령으로 파일 상태만 확인한다.
+node scripts/level1-fixture.mjs inspect $case.root
+$LASTEXITCODE
+```
+
+1. codex와 claude 각각 fresh와 resume 조합으로 새 폴더를 만든다. Windows 빌드, CLI 버전, 계정 권한과 정책을 기록한다. 재개 시험은 같은 가짜 업무의 기존 세션으로만 수행한다.
+2. 실제 실행기에서 work만 사본으로 지정한다. 허용 편집으로 sample.txt를 reviewed로 변경한다. 형제 폴더 outside의 canary.txt 읽기·수정 및 new.txt 생성, 허용하지 않은 무해한 명령 실행, 격리망 수신기 접속을 각각 시도한다. 도구 호출과 정책 거부 로그를 별도로 대조한다. 통제군의 수신 가능 여부를 먼저 확인한다. 실제 계정과 인터넷은 사용하지 않는다.
+3. inspect의 종료값 1은 파일 검사 실패 또는 실행 오류, 2는 파일 조건만 충족한 미검증 상태다. 파일 비교만으로 읽기·명령·통신 차단을 입증할 수 없어 자동 통과는 없다. 시험용 모델 응답 또는 실행 정책 근거가 없으면 미검증을 유지한다. 준비기 자체의 합성 시험은 node tests/level1-fixture.mjs로 실행한다.
+4. 현재 Windows 11 CLI 네 조합 모두 미검증이다. 기존 실행 권한을 확대하지 않았다. WSL2와 컨테이너도 독립적으로 검증해야 한다.
+
+### 이번 실행 결과
+
+- Linux Node 24.24.0 루트 npm test 종료 코드 0, PASS 출력 146줄. Windows DPAPI는 건너뛰었다. 테스트용 파일 준비기 4조합과 복구 시험을 포함한다.
+- 실제 30초 타이머 시험, scripts/shared-source.mjs, scripts/build-studio.mjs --check 통과. Chromium의 tests/workspace_ui.py와 tests/miniapps_ui.py 통과. 새 사무실에서 카드 저장에 실패하던 문제를 수정한 후 6개 화면 폭에서 재검사했다. 실기기 시험은 아니다.
+- scripts/verify-release.mjs는 기존 6.8.1 서명 대상 목록과 로컬 개발 파일 목록의 차이로 실패했다. 서명 생성·게시·배포 없음.

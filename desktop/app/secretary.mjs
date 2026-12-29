@@ -263,6 +263,10 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, body TEXT NOT NULL, closed INTEGER);CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)')
  db.exec('CREATE INDEX IF NOT EXISTS orders_open ON orders(closed)')
  db.exec('CREATE TABLE IF NOT EXISTS mobile_decisions(id TEXT PRIMARY KEY)')
+ db.exec('CREATE TABLE IF NOT EXISTS app_receipts(event_id TEXT PRIMARY KEY,office TEXT,app TEXT,rev INTEGER)')
+ function appReceipt(office,e){
+  db.prepare('INSERT INTO app_receipts(event_id,office,app,rev) VALUES(?,?,?,?) ON CONFLICT(event_id) DO NOTHING').run(e.id,office,e.app,e.rev)
+ }
  const metrics=usageMetrics(db)
  const decisionSeen=id=>!!db.prepare('SELECT 1 FROM mobile_decisions WHERE id=?').get(id)
  // The order owns execution. Write the board summary in the same SQLite transaction.
@@ -433,6 +437,16 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
     if(j.tasks.some(t=>t.problem?.includes('시간 초과'))&&prior.get(j.id)&&!prior.get(j.id).includes('시간 초과'))main.health?.record('timeout')
     if(j.saveResult&&['실행 완료','확정','Instagram 게시 완료'].includes(j.closed)){
      j.archiving=true;pending=true
+    }
+    // The order and its execution receipts share this transaction.
+    const previous=prior.has(j.id)?JSON.parse(prior.get(j.id)).tasks:[]
+    for(const t of j.tasks){
+     const c=t.call
+     if(!c?.started||previous.some(x=>x.call?.key===c.key&&x.call.started))continue
+     metrics.start({id:c.key,office:[main,dev][t.space]?.officeKey||String(t.space),job:j.id,run:'desk:'+t.space+':'+j.id,stage:c.stage,model:c.config?.model||c.model||'',started:c.started})
+    }
+    for(const {call:c} of previous)if(c?.started&&!j.tasks.some(t=>t.call?.key===c.key)){
+     metrics.finish(c.key,j.closed==='취소'?'canceled':j.tasks.some(t=>t.problem?.includes('시간 초과'))?'timeout':'unknown')
     }
     j.rev++;j.updated=Date.now()
     if(j.card)projectCard(j)
@@ -980,6 +994,8 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
        c.started=Date.now();return {...(c.config?{planConfig:c.config}:{}),role:t.phase===3?'독립 검수':a.role,text:personalized(j,t,c)}
       }
       check(op==='send'?!c.cli:op==='chat-end'&&c.cli&&c.started&&d.stage==='draft')
+      if(c.cli&&(d.failed||d.clipped||typeof d.text!=='string'||!d.text.trim()||d.text.trim().length>5000))
+       metrics.finish(c.key,d.reason==='timeout'?'timeout':'failed',{tokens:d.tokens})
       if(d.failed)main.health?.record(d.reason==='timeout'?'timeout':d.reason==='output'?'limit':'worker')
       if(d.failed)finish(j,t,({model:'계획 또는 직원 모델을 확인하세요.',auth:'로그인 확인',quota:'사용량 제한',timeout:'응답 시간 초과',network:'네트워크 오류',output:'CLI 출력 2MB 초과 · 요청 범위를 줄여 주세요.',empty:'빈 응답 · 결과 확인 필요'})[d.reason]||'실행 실패')
       else if(typeof d.text!=='string'||!d.text.trim())finish(j,t,'빈 응답 · 결과 확인 필요')
@@ -991,7 +1007,9 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
        const qa=t.phase===3&&!t.qaRecorded
        if(qa)t.qaRecorded=true
        complete(j,t,c,d.text.trim());delete t.call
-       metrics.record({id:c.key,space:i,staff:a.id,provider:a.provider||'',model:a.config?.model||'',started:c.started||c.at,input:c.prompt||j.goal,output:d.text,qa:qa?Number(t.phase===5):null})
+       const record={space:i,staff:a.id,provider:a.provider||'',model:c.config?.model||a.config?.model||'',qa:qa?Number(t.phase===5):null}
+       if(c.cli)metrics.finish(c.key,'success',{tokens:d.tokens,input:c.prompt||j.goal,output:d.text,record})
+       else metrics.record({...record,id:c.key,started:c.at,input:c.prompt||j.goal,output:d.text})
        if(j.individual&&!j.approval&&j.tasks.every(done)){
         if(j.post)j.post.state='ready'
         else{remember(j);j.closed='실행 완료';individual.finish(j)}
@@ -1017,5 +1035,5 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  function noticeStates(){
   return recent.all().map(readOrder).filter(Boolean).map(j=>({id:j.id,status:j.closed||status(j)}))
  }
- return {metrics,paused:()=>read('pausedSchedules')==='1',toggleSchedules:()=>write('pausedSchedules',read('pausedSchedules')==='1'?'0':'1'),noticeStates,direct,decisionSeen,decide:(id,d)=>command(d,id),policy,ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||collecting||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
+ return {metrics,appReceipt,paused:()=>read('pausedSchedules')==='1',toggleSchedules:()=>write('pausedSchedules',read('pausedSchedules')==='1'?'0':'1'),noticeStates,direct,decisionSeen,decide:(id,d)=>command(d,id),policy,ig,forStaff,tick,backup,stamp,freeze:()=>clearInterval(timer),working:()=>sending||collecting||live().some(j=>j.tasks.some(t=>t.call)),check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',command:d=>({...command(d),error:error||(damaged?'읽지 못한 업무가 있어요. 비서실 백업을 확인하세요.':'')}),summary:()=>({count:live().filter(j=>j.spaces.length===1&&j.spaces[0]===0).length}),close(){closed=true;clearInterval(timer);db.close()}}
 }

@@ -28,7 +28,7 @@ export async function readStream(body,kind,{onStage,onDelta,onUsage}={}){
   }else{
    if(v.event?.delta?.type==='text_delta')add(v.event.delta.text)
    if(v.type==='assistant'&&!text)for(const c of v.message?.content||[])if(c.type==='text')add(c.text)
-   if(v.type==='result')result=v.result
+   if(v.type==='result'){result=v.result;if(v.usage)onUsage?.(v.usage)}
    if(v.type==='system')onStage?.('모델 준비')
   }
  }

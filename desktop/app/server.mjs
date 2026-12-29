@@ -1,3 +1,5 @@
+import {ledgerBoard} from './ledger-board.mjs'
+import {miniapp,retryOutbox} from './miniapp-store.mjs'
 import {streamCall,snapshot as chatSnapshot} from './providers/stream.mjs'
 import {officeSearch} from './office-store.mjs'
 import {visionCLI} from './providers/index.mjs'
@@ -105,6 +107,7 @@ export function storage(dir,space){
  }}
  const BUCKET={put:(id,bytes,opts)=>db.prepare('INSERT OR REPLACE INTO images VALUES(?,?,?)').run(id,opts.httpMetadata.contentType,bytes),get(id){const f=db.prepare('SELECT * FROM images WHERE id=?').get(id);return f&&{body:f.bytes,httpMetadata:{contentType:f.mime}}},delete(ids){for(const id of ids)db.prepare('DELETE FROM images WHERE id=?').run(id)}}
  const current=()=>db.prepare('SELECT * FROM offices WHERE id=?').get(key)
+ const ledger=ledgerBoard(db,key,current,notify,uid!=='settalk-personal')
  function backup(){
   const row=current();if(!row)return null
   const data=JSON.parse(row.data)
@@ -227,7 +230,7 @@ export function storage(dir,space){
   }}}}
   await office(wrapper,uid,op,data)
  }
- return {dir,notify,subscribe,search:(rows,q,stamp)=>officeSearch(db,key,rows,q,JSON.stringify([db.prepare('SELECT rev FROM office_header WHERE id=?').get(key)?.rev,stamp])),officeKey:key,check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',readOffice:()=>{const r=current();return r?JSON.parse(r.data):null},DB,BUCKET,backup,transfer,restore,snapshot,repairEmptyCards,usage,applied,once,close:()=>db.close()}
+ return {dir,ledger,notify,subscribe,search:(rows,q,stamp)=>officeSearch(db,key,rows,q,JSON.stringify([db.prepare('SELECT rev FROM office_header WHERE id=?').get(key)?.rev,stamp])),officeKey:key,check:()=>db.prepare('PRAGMA quick_check(1)').get().quick_check==='ok',readOffice:()=>{const r=current();return r?JSON.parse(r.data):null},DB,BUCKET,backup,transfer,restore,snapshot,repairEmptyCards,usage,applied,once,close:()=>db.close()}
 }
 function command(exe,args){
  return new Promise((resolve,reject)=>{
@@ -266,18 +269,22 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   if(hooks?.external)person={...person,config:{model:hooks.external.model}}
   try{ledger.direct(env===main?0:1,person,channel)}
   catch(e){if(e.message.includes('하루 배정 한도'))e.category='deskLimit';throw e}
-  const key=Symbol(channel)
-  const live=streamCall(env.officeKey,randomUUID(),person.name)
+  const key=Symbol(channel),id=randomUUID(),provider=hooks?.external?.provider||person.provider||'',model=hooks?.external?.model||person.config?.model||''
+  const requested=hooks?.thread
+  ledger.metrics.start({id,office:env.officeKey,job:hooks?.jobId,stage:hooks?.stage||channel,provider,model,resume:requested})
+  const live=streamCall(env.officeKey,id,person.name)
   live.onStage(channel)
-  let tokens
-  const started=Date.now(),onUsage=value=>{tokens=value}
-  function measure(output){
-   try{ledger.metrics.record({space:Number(env!==main),staff:person.id,provider:hooks.external?.provider||person.provider||'',model:person.config?.model||'',input:prompt,output,started,tokens})}catch{main.health?.record('metrics')}
+  let tokens,confirmed=false
+  const onUsage=value=>{tokens=value;prior?.onUsage?.(value)}
+  function end(state,output){
+   try{ledger.metrics.finish(id,state,{input:prompt,output,confirmed,tokens,record:{space:Number(env!==main),staff:person.id,provider,model}})}
+   catch{main.health?.record('metrics')}
    return output
   }
+  const measure=output=>end('success',output)
   const prior=hooks
-  hooks={...hooks,onUsage,onStage:live.onStage,onDelta:live.onDelta,log:(k,t)=>{if(k==='답변'&&t&&!person.provider?.match(/ollama|studio|claude|opencode|gemini-cli/))live.onDelta(t);prior?.log?.(k,t)}}
-  env.notify?.();liveCalls.set(key,{key,env,channel,name:person.name,id:'call-'+randomUUID()})
+  hooks={...hooks,...(hooks?.session?{session:value=>{confirmed=value===requested;prior.session(value)}}:{}),onUsage,onStage:live.onStage,onDelta:live.onDelta,log:(k,t)=>{if(k==='답변'&&t&&!person.provider?.match(/ollama|studio|claude|opencode|gemini-cli/))live.onDelta(t);prior?.log?.(k,t)}}
+  env.notify?.();liveCalls.set(key,{key,env,channel,name:person.name,id:'call-'+id})
   try{
    if(hooks?.external){
     const signal=AbortSignal.any([AbortSignal.timeout(120000),...(hooks.signal?[hooks.signal]:[])])
@@ -286,6 +293,9 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     return measure(result)
    }
    return measure(await pc.projectAsk(person,prompt,key,hooks))
+   }catch(e){
+   end(hooks.signal?.aborted?'canceled':e.category==='timeout'||e.name==='TimeoutError'?'timeout':'failed')
+   throw e
   }finally{live.close();liveCalls.delete(key);env.notify?.()}
  }
  const projects=controller(devDir,seats(dev,devUid),model(dev,'프로젝트'),{notify:dev?.notify,skillContext:text=>dev?.DB.officeDesk?.skillContext(text)})
@@ -429,7 +439,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     res.setHeader('Content-Type',type);return fs.createReadStream(f).once('error',()=>{if(res.headersSent)res.destroy();else json({},404)}).pipe(res)
    }
    const chunks=[];let size=0
-   for await(const b of req){size+=b.length;if(size>(p==='/local/vision'&&admin?28000000:p==='/api/submit-cards'?27000000:p==='/local/import'&&admin?96000000:p==='/api/board'&&admin?400000:40000))return json({},413);chunks.push(b)}
+   for await(const b of req){size+=b.length;if(size>(p==='/local/miniapps'&&admin?1000000:p==='/local/vision'&&admin?28000000:p==='/api/submit-cards'?27000000:p==='/local/import'&&admin?96000000:p==='/api/board'&&admin?400000:40000))return json({},413);chunks.push(b)}
    const body=Buffer.concat(chunks)
    const ticket=p.startsWith('/api/')&&p!=='/api/submit-cards'&&body.length?JSON.parse(body).ticket:null
    await recovering
@@ -459,11 +469,20 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    const env=isDev?dev:main
    if(p.startsWith('/local/')){
     if(managed&&!['/local/secretary','/local/room-feed'].includes(p))return json({},403)
-    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/tools680','/local/search','/local/vision','/local/chat-stream','/local/live','/local/changes','/local/parallel','/local/staff-browser','/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
+    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/miniapps','/local/tools680','/local/search','/local/vision','/local/chat-stream','/local/live','/local/changes','/local/parallel','/local/staff-browser','/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
     if(!admin||req.method!=='POST')return json({},403)
+    if(p==='/local/miniapps'){
+     if(req.headers.origin!==base||req.headers['x-remote-device'])return json({},403)
+     const d=JSON.parse(body)
+     if(d.officeId!==undefined)return json({},403)
+     const result=miniapp(env.dir,d,e=>{env.ledger.receive(e);desk.appReceipt(env.officeKey,e)},env.ledger)
+     if(d.op==='list')result.link=env.ledger.link(d.app)
+     return json(result)
+    }
     if(p==='/local/tools680'){
      if(managed||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      const d=JSON.parse(body)
+     if(d.op==='benchmark')return json({rows:desk.metrics.exportBenchmark(env.officeKey,Date.now()-(d.days===30?30:7)*86400000)})
      if(d.op==='tray'){
       if(d.confirm!==true||typeof d.enabled!=='boolean'||selected!==primary||isDev)throw Error('기본 사무실에서 직접 확인하세요.')
       if(d.enabled){enableTray();fs.writeFileSync(trayFile,'1')}
@@ -828,11 +847,27 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   }
   if(process.platform==='win32'&&fs.existsSync(trayFile))enableTray()
  })
- let disposed=false
+ let disposed=false,outboxTimer
+ function drainOutboxes(){
+  if(disposed||restarting||main.checking)return
+  for(const [env,ledger] of [[main,desk],...contexts().filter(c=>!c.unavailable).map(c=>[c.dev,c.desk])]){
+   if(!env?.dir)continue
+   try{retryOutbox(env.dir,e=>{env.ledger.receive(e);ledger.appReceipt(env.officeKey,e)})}
+   catch{health.record('desk')}
+  }
+ }
+ server.once('listening',()=>{
+  void recovering.then(()=>{
+   if(disposed)return
+   drainOutboxes()
+   outboxTimer=setInterval(drainOutboxes,30000)
+   outboxTimer.unref()
+  })
+ })
  const dispose=()=>{
   if(disposed)return
   disposed=true;tray?.close();for(const a of assistants.values())a.stop()
-  clearInterval(notices);clearInterval(daily)
+  clearInterval(notices);clearInterval(daily);clearInterval(outboxTimer)
   void windows.close();upkeep?.close();main.sync?.close?.();profiles.close()
   for(const c of contexts()){c.projects.close();c.desk.close();if(c!==primary)c.dev.close()}
  }

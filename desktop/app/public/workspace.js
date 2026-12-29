@@ -447,6 +447,15 @@ async function tools680(days=7,tab=3){
  const usage=section('직원별 사용량 · 최근 '+days+'일')
  usage.open=true
  button(usage,days===7?'30일 보기':'7일 보기',()=>tools680(days===7?30:7,0))
+ const detail=put(usage,'details')
+ put(detail,'summary','실행 기록 · 실패와 중단 포함')
+ const report=await call({op:'benchmark',days})
+ for(const x of report.rows||[]){
+  const stateName={success:'완료',timeout:'시간 초과',running:'진행 중',unknown:'확인 필요',canceled:'취소',failed:'실패'}[x.state]
+  const total=x.token_source==='unknown'?'토큰 미확인':(x.token_source==='provider'?'실측 ':'추정 ')+(x.input+x.output)+' 토큰'
+  put(detail,'p',[x.model,stateName,x.calls+'회',total,x.requested?'재개 '+x.resumed+'/'+x.requested:''].filter(Boolean).join(' · '))
+ }
+ if(!report.rows?.length)put(detail,'p','아직 실행 기록이 없습니다.')
  if(!v.usage.length)put(usage,'p','이 기간에 집계된 호출이 없습니다.')
  for(const x of v.usage){
   const name=state?.team?.find(a=>a.id===x.staff_id)?.name||x.staff_id

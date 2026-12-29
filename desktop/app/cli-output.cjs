@@ -36,6 +36,7 @@ function collect(child,login,reason,event){
   for(const stream of [child.stdout,child.stderr])stream.once('error',reject)
   child.once('close',(code,signal)=>{
    if(overflow)return
+   if(rest)consume('\n')
    if(code===0)resolve(login?out+err:out)
    else reject(Object.assign(Error('CLI 실행 실패'),{category:signal==='SIGKILL'?'timeout':reason(err)}))
   })

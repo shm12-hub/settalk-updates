@@ -4,6 +4,13 @@ import {DatabaseSync} from 'node:sqlite'
 import {snapshotTo} from './snapshots.mjs'
 export function extraDatabases(home){
  const root=path.join(home,'offices'),out=[]
+ for(const [sub,label] of [['','main'],['development','development']]){
+  const source=path.join(home,sub,'miniapps.sqlite')
+  if(fs.existsSync(source)){
+   if(!fs.lstatSync(source).isFile())throw Error('관리대장 저장소 확인 필요')
+   out.push([source,label+'-miniapps.sqlite'])
+  }
+ }
  const sessions=path.join(home,'development','project-sessions.sqlite')
  if(fs.existsSync(sessions)){
   if(!fs.lstatSync(sessions).isFile())throw Error('프로젝트 저장소 확인 필요')
@@ -12,7 +19,7 @@ export function extraDatabases(home){
  if(!fs.existsSync(root))return out
  for(const f of fs.readdirSync(root,{withFileTypes:true})){
   if(!f.isDirectory()||!/[a-f0-9]{24}/.test(f.name)||f.name.length!==24)continue
-  for(const file of ['office.sqlite','orchestration.sqlite','project-sessions.sqlite']){
+  for(const file of ['office.sqlite','orchestration.sqlite','project-sessions.sqlite','miniapps.sqlite']){
    const source=path.join(root,f.name,file)
    if(fs.existsSync(source)){
     if(!fs.lstatSync(source).isFile())throw Error('추가 사무실 저장소 확인 필요')
@@ -32,7 +39,7 @@ function entries(home){
 }
 function info(dir){
  const files=fs.readdirSync(dir,{withFileTypes:true})
- if(!files.every(f=>f.isFile()&&(names.includes(f.name)||f.name==='development-project-sessions.sqlite'||/^[a-f0-9]{24}-(office|orchestration|project-sessions)\.sqlite$/.test(f.name)||f.name===marker)))return null
+ if(!files.every(f=>f.isFile()&&(names.includes(f.name)||f.name==='development-project-sessions.sqlite'||/^(main|development)-miniapps\.sqlite$/.test(f.name)||/^[a-f0-9]{24}-(office|orchestration|project-sessions|miniapps)\.sqlite$/.test(f.name)||f.name===marker)))return null
  return files.filter(f=>f.name!==marker).map(f=>f.name).sort()
 }
 // Called before opening any application database. Previous launchers don't
