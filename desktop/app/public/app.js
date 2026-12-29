@@ -377,7 +377,8 @@ const roomW=320,roomD=180,teamViews=new Map(),hqSeats=new Map()
 let signs=[],teamSeats=[],paused=false,drawKey='',elapsed=0,life=new OfficeLife()
 const floorFor=n=>({1:4,2:2,7:2,3:5,4:5,5:7,6:3,8:6})[n]||2+(n%4)
 const screenX=x=>width/2+(x-320+panX)*unit
-const screenY=y=>height/2+(y-180-panY)*unit
+let centerY=0
+const screenY=y=>centerY+(y-180-panY)*unit
 let previousReceipts,previousJob,previousCount=0
 function syncMotion(){
  const events=state.job?.events||[],receipts=state.deliveries||[]
@@ -419,14 +420,14 @@ function scene(list){
  }
  for(let f=7;f>=1;f--){
   const areas=workAreas.filter(n=>floorFor(n)===f)
-  const title=f===7?'대표실':f===1?'로비':areas.map(mapLabel).join(' · ')
+  const title=f===7?'대표실':f===1?'로비 · 라운지':areas.map(mapLabel).join(' · ')
   select.add(new Option(f+'F '+title,'floor:'+f))
   if(f===7)label(title,f,180,()=>{inboxView='approval';reports()}).id='hqApproval'
   if(f===1)label('AI 연결',f,180,()=>$('people').click())
-  if(f===6)label('라운지',f,500,()=>conversations.listRooms('라운지'))
+  if(f===1)label('라운지',f,478,()=>conversations.listRooms('라운지'))
   if(f===4)label('회의실',f,500,()=>conversations.listRooms('회의실'))
   areas.forEach((n,k)=>{
-   const p=label('',f,181+k*300/areas.length,()=>n===8?conversations.enter('secretary'):openBoard(n))
+   const p=label('',f,areas.length===1?188:179+k*(f===4?238:309)/(areas.length-1),()=>n===8?conversations.enter('secretary'):openBoard(n))
    labelArea(p,n)
   })
   const indices=list.map((a,i)=>i).filter(i=>floorFor(list[i].level)===f)
@@ -464,7 +465,7 @@ let lastFrame=0,viewKey=''
 function frame(now){
  if(!state||document.hidden){lastFrame=0;return}
  const dt=lastFrame?Math.min(.25,(now-lastFrame)/1000):0
- lastFrame=now
+ if(!pointers.size||dt>=.075||!drawKey)lastFrame=now
  if(cameraTween){
   const t=Math.min(1,(now-cameraTween.start)/cameraTween.duration)
   cameraTween.apply(t*(2-t));if(t===1)cameraTween=null
@@ -473,27 +474,43 @@ function frame(now){
  if(!width||!height)return
  // Fit the building first, then reveal the river if the window has room.
  const dpr=window.devicePixelRatio||1
- const scale=Math.min(width/466,Math.max(.72,(height-76)/344))
+ const reserve=$('tools3').offsetHeight+16+($('quickRequest')?.offsetHeight||0)
+ const scale=Math.min(width/472,Math.max(.25,(height-reserve-40)/360))
+ centerY=(height+40-reserve)/2
  unit=Math.round(scale*zoom*dpr*640)/(640*dpr)
- const pos=[width,height,zoom,panX,panY,dpr].join()
+ const pos=[width,height,zoom,centerY,dpr].join()
+ const shift='translate3d('+(panX*unit)+'px,'+(-panY*unit)+'px,0)'
+ if(shift!==lastShift){
+  for(const el of [cv,$('zones'),$('seats')])el.style.transform=shift
+  lastShift=shift
+ }
  if(pos!==viewKey)drawKey=''
  if(!drawKey){
   viewKey=pos
   const pixels=Math.max(640,Math.min(1920,Math.round(640*unit*dpr)))
   if(cv.width!==pixels){cv.width=pixels;cv.height=Math.round(pixels*9/16)}
   roomEl.classList.toggle('compactMap',unit<.95)
-  Object.assign(cv.style,{width:640*unit+'px',height:360*unit+'px',left:screenX(0)+'px',top:screenY(0)+'px'})
-  const place=(node,x,y)=>{node.style.left=screenX(x)+'px';node.style.top=screenY(y)+'px'}
-  for(const {plate,x,f} of signs)place(plate,x,hqY(f)-20)
+  Object.assign(cv.style,{width:640*unit+'px',height:360*unit+'px',left:width/2-320*unit+'px',top:centerY-180*unit+'px'})
+  const place=(node,x,y)=>{node.style.left=width/2+(x-320)*unit+'px';node.style.top=centerY+(y-180)*unit+'px'}
+  for(const {plate,x,f} of signs){
+   const side=x>=420||x<210
+   place(plate,x,hqY(f)-(side?23:29))
+   plate.style.maxWidth=Math.max(32,(side?82:76)*unit)+'px'
+  }
   for(const b of $('seats').children){
    const h=hqSeats.get(visibleTeam[b.dataset.i]?.id)
-   b.classList.toggle('pin',!!h&&h.step*unit<34)
-   if(h){place(b,h.x,hqY(h.floor)+2);b.style.maxWidth=Math.max(8,Math.min(unit<.95?56:116,h.step*unit-2))+'px'}
+   b.classList.toggle('pin',!!h&&(unit<1.02||h.step*unit<34))
+   if(h){place(b,h.x,hqY(h.floor)-30)
+    const nearest=signs.filter(s=>s.f===h.floor).reduce((n,s)=>Math.min(n,Math.abs(s.x-h.x)),160)
+    const space=Math.min(105,h.step*unit-3,(nearest*2-86)*unit)
+    if(space<32)b.classList.add('pin')
+    b.style.maxWidth=Math.max(9,space)+'px'}
   }
  }
- if((paused||state.off)&&drawKey)return
- const busy=new Set(visibleTeam.filter(a=>['doing','cooperating','calling'].includes(status(a))).map(a=>a.id))
- if(!paused&&!state.off){life.tick(dt,busy);elapsed+=dt}
+ if(drawKey&&(paused||state.off||pointers.size&&dt<.075))return
+ const busy=new Set(visibleTeam.filter(a=>a.busy||state.pcWorking?.includes(a.id)||['doing','cooperating'].includes(status(a))).map(a=>a.id))
+ const unavailable=new Set(visibleTeam.filter(a=>status(a)==='calling').map(a=>a.id))
+ if(!paused&&!state.off){life.tick(dt,busy,unavailable);elapsed+=dt}
  const hour=$('hqLight').value,season=$('hqSeason').value
  const light=hour?officeTime((+hour-9)*3600000):officeTime()
  const month=new Date(Date.now()+32400000).getUTCMonth()
@@ -501,10 +518,16 @@ function frame(now){
  paintHQ(light,season?Number(season):Math.floor(((month+10)%12)/3),devMode,state.off,hqSeats,life,elapsed,busy,team.filter(connected).length)
  drawKey=String(now)
 }
-function scheduleHQ(){
- frame(performance.now())
- if(cameraTween&&!document.hidden)requestAnimationFrame(scheduleHQ)
- else setTimeout(scheduleHQ,document.hidden?500:paused?100:83)
+let lastShift='',scheduled=0,slowTimer=0
+function requestHQ(){
+ clearTimeout(slowTimer)
+ if(!scheduled)scheduled=requestAnimationFrame(scheduleHQ)
+}
+function scheduleHQ(now){
+ scheduled=0
+ frame(now)
+ if((cameraTween||pointers.size)&&!document.hidden)requestHQ()
+ else slowTimer=setTimeout(requestHQ,document.hidden?500:paused?100:83)
 }
 function planSeats(list,indices){
  const leads=indices.filter(i=>staffRank(list[i])==='팀장')
@@ -539,7 +562,7 @@ function easeCamera(target,duration=420){
   panX=blend('panX');panY=blend('panY');pitch=blend('pitch');yaw=blend('yaw');resize(blend('zoom'))
  }
  if(paused){apply(1);return}
- cameraTween={target,start,apply,duration}
+ cameraTween={target,start,apply,duration};requestHQ()
 }
 function resetView(){cameraTween=null;if($('teamZoom'))$('teamZoom').value='';yaw=0;pitch=1.02;panX=panY=0;resize(1)}
 const pointers=new Map()
@@ -563,12 +586,14 @@ roomEl.onwheel=e=>{
  const rect=roomEl.getBoundingClientRect()
  const shift=(zoom/next-1)/unit
  const target={zoom:next,panX:clamp(panX+(e.clientX-rect.left-width/2)*shift,-roomW,roomW),
-  panY:clamp(panY-(e.clientY-rect.top-height/2)*shift,-roomD,roomD)}
+  panY:clamp(panY-(e.clientY-rect.top-centerY)*shift,-roomD,roomD)}
  // Trackpads already deliver smooth deltas. Ease coarse mouse-wheel steps.
  easeCamera(target,Math.abs(delta)<35?65:225)
 }
 roomEl.oncontextmenu=e=>e.preventDefault()
 roomEl.onpointerdown=e=>{
+ if(e.target.closest('input,select'))return
+ requestHQ()
  cameraTween=null
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
  if(pointers.size===1){origin=[e.clientX,e.clientY];moved=false}
@@ -610,10 +635,11 @@ largeScreen.addEventListener('change',()=>{
 $('expand').onclick=()=>wideOffice(!document.body.classList.contains('wide'))
 const toggle=put(document.querySelector('header'),'button','','chatToggle')
 $('sound').before(toggle);toggle.id='toggleChat';toggle.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M15 4v16"/></svg><i hidden></i>'
-toggle.setAttribute('aria-controls','chatSide')
+toggle.hidden=true
+$('chatTab').setAttribute('aria-controls','chatSide')
 const syncSide=()=>{
  const open=!document.body.classList.contains('wide')
- toggle.setAttribute('aria-expanded',String(open))
+ $('chatTab').setAttribute('aria-expanded',String(innerWidth>820?open:document.body.classList.contains('chatting')))
  toggle.title=open?'채팅 사이드바 닫기':'채팅 사이드바 열기'
  toggle.setAttribute('aria-label',toggle.title)
 }
@@ -653,7 +679,7 @@ for(const [id,label,items] of [['hqLight','시간대',[['','한국 시간'],[12,
 }
 window.addEventListener('office-minute',()=>{drawKey=''})
 document.addEventListener('visibilitychange',()=>{lastFrame=0;drawKey=''})
-requestAnimationFrame(scheduleHQ)
+requestHQ()
 
 logEl.insertAdjacentHTML('afterend','<div id="demoInvite" hidden><b>접속 중인 팀원이 없어요</b><p>AI 연결에서 기존 직원의 접속 상태를 확인하세요.</p><button class="primary" id="inviteFirst">팀원 추가</button><button id="tryDemo">데모 업무 체험</button></div>')
 $('inviteFirst').onclick=add;$('tryDemo').onclick=demoTeam

@@ -52,12 +52,12 @@ async function liveWork(selected=''){
  add('사무실',()=>{cleanup();$('home').click()})
  let mode='live'
  const tabs=put(tools,'div','','workTabs')
- for(const [key,label] of [['live','진행 중'],['board','보드 · 할 일'],['approve','결재 대기']]){
+ for(const [key,label] of [['live','진행 중'],['board','할 일'],['approve','결재 대기']]){
   const tab=activityButton(tabs,label,()=>{mode=key;filter.value='';paint()})
   tab.dataset.view=key
  }
  const filters=put(view,'div','','workFilters');root.before(filters)
- if(devMode)put(filters,'button','개발 작업실').onclick=()=>$('studioNav').click()
+ if(devMode)put(filters,'button','코드 작업실').onclick=()=>$('studioNav').click()
  const search=put(filters,'input');search.type='search';search.placeholder='업무·담당자 검색';search.setAttribute('aria-label',search.placeholder)
  const filter=put(filters,'select');filter.setAttribute('aria-label','업무 상태')
  for(const label of ['','진행 중','결재 대기','완료'])filter.add(new Option(label||'전체',label))
@@ -84,6 +84,17 @@ async function liveWork(selected=''){
   const j=shown.find(x=>x.id===selected)||shown[0]
   list.replaceChildren()
   const saved=state.cards.filter(c=>(mode==='approve'?c.stage==='approve':mode==='board'||c.stage==='todo'&&!jobs.some(x=>x.card===c.id))&&matches([c.text,c.project,team.find(a=>a.id===c.assignee)?.name].join(' '),statusOf(c)))
+  const empty=!shown.length&&!saved.length
+  root.classList.toggle('emptyWork',empty)
+  if(empty){
+   events.replaceChildren();result.replaceChildren()
+   const conditional=search.value||filter.value
+   put(list,'p',conditional?'검색 조건에 맞는 업무가 없습니다.':mode==='live'?'진행 중인 업무가 없습니다.':mode==='approve'?'이 사무실에 결재할 업무가 없습니다.':'저장한 할 일이 없습니다.')
+   if(conditional)activityButton(list,'검색 초기화',()=>{filter.value=search.value='';paint()})
+   else if(mode==='approve')activityButton(list,'받은함 열기',()=>{cleanup();$('reportTab').click()})
+   else activityButton(list,'새 업무 작성',()=>{cleanup();newWorkEntry()},'primary')
+   return
+  }
   if(mode!=='live'){
    for(const x of shown)activityButton(list,'결재 대기 · '+x.title,()=>{selected=x.id;paint()}).setAttribute('aria-pressed',String(x.id===selected))
    for(const c of saved)activityButton(list,statusOf(c)+' · '+c.text,()=>{selected=c.id;paint()}).setAttribute('aria-pressed',String(c.id===selected))

@@ -70,3 +70,14 @@ export function skillFile(root,slug,item){
  requireValue(Buffer.byteLength(match[2])<=16384)
  return {name:field(meta.name,32),criteria:field(meta.description,300),method:field(match[2],16384)}
 }
+
+// Resolve only explicit references in the owner's current request, never in model output.
+export function skillReferences(lib,text){
+ const selected=[]
+ for(const m of String(text).matchAll(/\/\[([^\]\n]{1,32})#([\da-f]{8}):(\d+)\]/g)){
+  const matches=lib.items.filter(s=>s.id.startsWith(m[2])&&s.name.replaceAll(']','')===m[1])
+  requireValue(matches.length===1&&lib.revision===Number(m[3]),'스킬이 변경됐어요. 다시 선택하세요.')
+  if(!selected.includes(matches[0]))selected.push(matches[0])
+ }
+ return selectSkills(lib,{skillsRevision:lib.revision,skillIds:selected.map(s=>s.id)})
+}

@@ -586,7 +586,10 @@ export async function office(DB,uid,path,d){
     return instructions(policy,audit?'':s.org?.[actor.id]?.guide,audit,{officeGuide:s.officeGuide,roomGuide:s.roomGuides?.[floorOf(actor)]})
    }
    const v=result.value
-   if(path==='chat-start'&&v.text)v.text=prefix(d.id)+v.text
+   if(path==='chat-start'&&v.text){
+    const root=s.log.find(m=>m.id===d.id&&m.from==='me')
+    v.text=prefix(d.id)+(desk?.skillContext?.(root?.text)||'')+v.text
+   }
    if(v.task?.canAct)v.task.task=prefix()+(v.task.task||v.task.goal)
    if(v.questions)v.questions=v.questions.map(q=>({...q,text:prefix(q.id)+q.text}))
   }

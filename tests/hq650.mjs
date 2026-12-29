@@ -18,8 +18,16 @@ for(let i=0;i<3000;i++){
 }
 assert.equal(peak,2)
 console.log('PASS HQ simulated five minutes, break cap and same-floor rest without lift')
-const run=new Life(()=>.9)
+for(const [roll,moves] of [[.349,true],[.35,false],[.99,false]]){
+ const sample=new Life(()=>roll)
+ sample.sync(new Map([['a',{floor:2,x:312}]]))
+ const actor=sample.actors.get('a');actor.wait=0;sample.tick(.1,new Set())
+ assert.equal(actor.kind==='rest',moves)
+ if(!moves)assert(actor.wait>=30)
+}
+const run=new Life(()=>0)
 run.sync(team)
+for(const worker of run.actors.values())worker.wait=180
 const a=run.actors.get('w0')
 a.wait=0;run.tick(.1,busy)
 assert.equal(a.kind,'rest')
@@ -55,18 +63,18 @@ for(const [asset,w,h] of [['staff',384,384],['furniture',768,48],['river',640,10
 for(const sheet of ['tokens','shell','panels','hq'])assert(!/Malgun Gothic|#583fd2|#7054ea|#f6f6fc|#ddeafa88|border-radius:\s*(?:1[7-9]|2[0-4])px/i.test(read(sheet+'.css')),sheet)
 assert(['staff.png','furniture.png','river.png','tower.png','garden.png','hq-sim.js','hq-canvas.js'].reduce((n,k)=>n+fs.statSync('desktop/app/public/'+k).size,0)<400*1024)
 console.log('PASS HQ desktop Canvas assets under 400 KiB, four stylesheets and in-app mobile decisions')
-for(const floor of [2,6,8]){
+for(const floor of [1,2,6,8]){
  const scene=new Life(()=>0)
  scene.sync(new Map(Array.from({length:16},(_,i)=>['r'+i,{x:225+i*10,floor:floor===8?2:floor}])))
  const pair=[...scene.actors.values()].slice(0,2)
  for(const person of pair)person.wait=0
- if(floor===8){let n=0;scene.random=()=>++n%2?.8:0}
+ if(floor===8){let n=0;scene.random=()=>[0,.8,0,0][n++%4]}
  scene.tick(.05,new Set())
  assert(pair.every(a=>a.to===floor))
  assert(Math.abs(pair[0].xGoal-pair[1].xGoal)>=18)
  if(floor===8){
   let top=false
-  for(let i=0;i<900;i++){scene.tick(.05,new Set());if(scene.lift.floor===8)top=true}
+  for(let i=0;i<900;i++){scene.tick(.05,new Set());if(scene.lift.floor===8)top=true;for(const a of pair)if(a.phase==='wait')assert(a.x>=156)}
   assert(top)
  }
 }
@@ -96,3 +104,19 @@ assert.equal(createHash('sha256').update(fs.readFileSync('desktop/app/public/tow
  '27abdb28449d179191e6e244a285872ebce2a13e53a74c3976a783a5044adfb1')
 assert.deepEqual(layers,[true,false])
 console.log('PASS desk bounds, seven floor markers and sharp staff rendering')
+// Desk frames and live screen indicators must depend on work, never idle time.
+const actor={id:'design',x:319,phase:'desk',floor:3}
+const simDesk={lift:{floor:1,door:0},actors:new Map([[actor.id,actor]])}
+function snapshotDesk(time,active){
+ const parts=[]
+ output.fillRect=(x,y,w,h)=>{if(x>289&&x<340&&y>150&&y<305)parts.push([x,y,w,h,output.fillStyle])}
+ paint({minute:1,day:1},1,true,false,new Map(),simDesk,time,new Set(active?[actor.id]:[]),1)
+ return parts
+}
+for(actor.floor of [2,3,5]){
+ const active=snapshotDesk(0,true)
+ assert(active.some(row=>row.includes('#76ffb6')))
+ assert(!snapshotDesk(.2,false).some(row=>row.includes('#76ffb6')))
+ assert.notDeepEqual(active,snapshotDesk(.2,true))
+}
+console.log('PASS idle vs typing, design and QA frames')

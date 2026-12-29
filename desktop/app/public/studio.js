@@ -275,6 +275,37 @@
 					});
 					await load();
 				};
+				if (s.address.startsWith("https://")) {
+					const auth = put(row, "details");
+					put(auth, "summary", "인증 설정 · Windows 암호화 저장");
+					const kind = put(auth, "select");
+					for (const [id, label] of [
+						["bearer", "Bearer 토큰"],
+						["api-key", "X-API-Key"],
+						["context7", "Context7 API 키"]
+					]) kind.add(new Option(label, id));
+					const password = put(auth, "input");
+					password.type = "password";
+					password.autocomplete = "off";
+					password.placeholder = "새 토큰 또는 키";
+					const save = async (remove) => {
+						if (!await inlineCheck(s.address + (remove ? " 인증 정보를 지울까요?" : "에만 사용할 인증 정보를 이 PC에 저장할까요?")) || root() !== folder) return;
+						const token = remove ? "" : password.value;
+						password.value = "";
+						await api({
+							op: "mcp-auth",
+							root: folder,
+							name: s.name,
+							address: s.address,
+							kind: remove ? "remove" : kind.value,
+							token,
+							consent: true
+						});
+						put(auth, "p", remove ? "삭제 완료" : "저장 완료");
+					};
+					action(auth, "저장", () => save(false));
+					action(auth, "인증 삭제", () => save(true));
+				}
 				action(row, s.enabled ? "끄기" : "활성화", () => update(servers.map((v) => v === s ? {
 					...s,
 					enabled: !s.enabled
@@ -284,6 +315,7 @@
 					if (folder !== root() || !await inlineCheck(s.address + "에 연결해 도구 이름만 조회할까요? 로컬 실행 파일은 신뢰하는 경우에만 허용하세요.")) return;
 					const data = await api({
 						op: "mcp-tools",
+						address: s.address,
 						name: s.name,
 						root: folder,
 						consent: true

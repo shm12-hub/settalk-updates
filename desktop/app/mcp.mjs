@@ -1,4 +1,32 @@
 import path from 'node:path'
+import {bridgeVault} from './session-store.mjs'
+
+function credentials(home,root,input,protect){
+ const {name,address}=normalize(input)
+ if(!address.startsWith('https://'))throw new ClientError('원격 프리셋만 인증을 지원합니다.')
+ const scope=createHash('sha256').update(JSON.stringify([root,name,address])).digest('hex')
+ const vault=bridgeVault(path.join(home,'mcp-'+scope+'.dpapi'),protect)
+ return {scope,vault}
+}
+export function setAuth(home,root,entry,kind,token,protect){
+ const {scope,vault}=credentials(home,root,entry,protect)
+ if(kind==='remove')return vault.remove()
+ if(!['bearer','api-key','context7'].includes(kind)||typeof token!=='string'||!/^[-A-Za-z0-9_~+./=]{1,4096}$/.test(token))throw new ClientError('인증 형식과 키를 확인하세요.')
+ vault.save({scope,kind,token})
+}
+export function authenticated(home,root,entry,request=fetch,protect){
+ if(!entry?.address?.startsWith('https://'))return request
+ const {scope,vault}=credentials(home,root,entry,protect)
+ const auth=vault.load()
+ if(!auth)return request
+ if(auth.scope!==scope)throw new ClientError('서버 인증 정보를 다시 등록하세요.')
+ return (url,init)=>{
+  if(url!==entry.address||init.redirect!=='error')throw new ClientError('등록 주소만 사용하세요.')
+  const header=auth.kind==='context7'?'CONTEXT7_API_KEY':auth.kind==='api-key'?'X-API-Key':'Authorization'
+  return request(url,{...init,headers:{...init.headers,[header]:(header==='Authorization'?'Bearer ':'')+auth.token}})
+ }
+}
+
 import fs from 'node:fs'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
@@ -26,8 +54,11 @@ export function catalog(home,root,entries){
  else{
   if(!Array.isArray(entries)||entries.length>12||new Set(entries.map(x=>x.name)).size!==entries.length)throw new ClientError('서버 목록을 확인하세요.')
   fs.mkdirSync(home,{recursive:true})
-  fs.writeFileSync(file+'.tmp',JSON.stringify(entries.map(normalize)),{mode:0o600,flush:true})
+  const old=fs.existsSync(file)?catalog(home,root):[]
+  const next=entries.map(normalize)
+  fs.writeFileSync(file+'.tmp',JSON.stringify(next),{mode:0o600,flush:true})
   fs.renameSync(file+'.tmp',file)
+  for(const s of old)if(s.address.startsWith('https://')&&!next.some(n=>n.name===s.name&&n.address===s.address))setAuth(home,root,s,'remove')
  }
  return entries.map(normalize)
 }
@@ -143,5 +174,5 @@ export function proposal(home,root,choice,args){
 }
 export async function invoke(home,root,plan,request=fetch,signal){
  const target=selectTool(home,root,plan.target)
- return connect(target,request,{name:target.tool,arguments:plan.args},signal)
+ return connect(target,authenticated(home,root,target,request),{name:target.tool,arguments:plan.args},signal)
 }

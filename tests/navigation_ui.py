@@ -68,6 +68,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#officeMenu').click()
         assert page.locator('#menuList button:visible').count()<=8
         assert page.locator('#menuList').get_by_role('button',name='셋톡 완전히 종료',exact=True).is_visible()
+        page.get_by_role('button',name='기능 검색').click()
         page.get_by_role('searchbox',name='기능 또는 직원 검색').fill('이번 요청 설정')
         page.get_by_role('button',name='이번 요청 설정').click()
         page.locator('#deskOptions').wait_for()
@@ -194,7 +195,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         timeline=page.locator('#liveWork').inner_text()
         assert '1970.' not in timeline and '중 진행 중' not in timeline
         page.click('#officeMenu')
-        page.get_by_role('button',name='전체 기능 보기').click()
+        page.get_by_role('button',name='기능 검색').click()
         page.locator('#menuList').get_by_role('button',name='비서실',exact=True).click()
         page.locator('#taskWorkspace').wait_for(state='detached')
         page.locator('#deskPane').wait_for()
@@ -272,7 +273,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('[data-device-section=update][open]').wait_for()
         page.keyboard.press('Escape')
         page.locator('#officeMenu').click()
-        if not page.get_by_role('button',name='모바일 동기화',exact=True).is_visible(): page.get_by_role('button',name='전체 기능 보기').click()
+        if not page.get_by_role('button',name='모바일 동기화',exact=True).is_visible(): page.get_by_role('button',name='기능 검색').click(); page.get_by_label('기능 또는 직원 검색').fill('모바일 동기화')
         page.get_by_role('button',name='모바일 동기화',exact=True).click()
         page.locator('[data-device-section=mobile][open]').wait_for()
         page.keyboard.press('Escape')

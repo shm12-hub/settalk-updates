@@ -73,20 +73,25 @@ export function saveOffice(db,prefix,id,json,expected,revision){
 }
 
 // Search only the current office's visible records. Replace the index when the revision changes.
-export function officeSearch(db,space,records,term){
+const searchRevisions=new WeakMap()
+export function officeSearch(db,space,records,term,revision){
  const query=String(term||'').trim().slice(0,100)
  if(!query)return []
  const cols='kind,space,ref_id,title,body,updated_at'
  let fts=true
  try{db.exec('CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_index USING fts5(kind UNINDEXED,space UNINDEXED,ref_id UNINDEXED,title,body,updated_at UNINDEXED,tokenize="trigram")')}
  catch{fts=false;db.exec('CREATE TEMP TABLE IF NOT EXISTS search_index('+cols+')')}
+ const cache=searchRevisions.get(db)||new Map()
+ if(revision===undefined||cache.get(space)!==revision){
  db.exec('BEGIN IMMEDIATE')
  try{
   db.prepare('DELETE FROM search_index WHERE space=?').run(space)
   const put=db.prepare('INSERT INTO search_index VALUES(?,?,?,?,?,?)')
-  for(const r of records)put.run(r.kind,space,String(r.id??''),String(r.title||'').slice(0,180),String(r.body||'').slice(0,32000),Number(r.at)||0)
+  for(const r of typeof records==='function'?records():records)put.run(r.kind,space,String(r.id??''),String(r.title||'').slice(0,180),String(r.body||'').slice(0,32000),Number(r.at)||0)
   db.exec('COMMIT')
  }catch(e){db.exec('ROLLBACK');throw e}
+ cache.set(space,revision);searchRevisions.set(db,cache)
+ }
  const match=fts&&[...query].length>=3
  return db.prepare('SELECT '+cols+' FROM search_index WHERE space=? AND '+(match?'search_index MATCH ?':"title||char(10)||body LIKE ? ESCAPE '\\'")+' ORDER BY updated_at DESC LIMIT 20').all(space,match?'"'+query.replaceAll('"','""')+'"':'%'+query.replace(/[\\%_]/g,'\\$&')+'%')
 }

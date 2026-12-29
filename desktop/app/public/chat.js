@@ -313,6 +313,9 @@ function initChat(){
   engineMenu()
  })
  $('chatTab').onclick=()=>{
+  if(innerWidth>820&&!document.body.classList.contains('wide')&&!$('taskWorkspace')){
+   $('home').click();return
+  }
   if(dm||!$('workPanel').hidden)openChat()
   document.body.classList.remove('wide')
   document.body.classList.add('chatting')

@@ -109,7 +109,7 @@ export function projectHub(home,roster,ask,options={}){
   const slot=fresh?randomUUID():d.slot??(['live','feed'].includes(d.op)?list()[0]?.slot:undefined)??'main'
   if(fresh&&d.op!=='start'){
    if(d.op==='status')return {...await slots.get('main').run(d),job:null,sessions:list()}
-   if(!['scan','recommend','folder','diagnose','compare','preview','mcp-save','mcp-list','mcp-tools','mcp-plan','mcp-run'].includes(d.op))throw Error('새 작업을 먼저 시작하세요.')
+   if(!['scan','recommend','folder','diagnose','compare','preview','mcp-save','mcp-auth','mcp-list','mcp-tools','mcp-plan','mcp-run'].includes(d.op))throw Error('새 작업을 먼저 시작하세요.')
    return slots.get('main').run(d)
   }
   if(fresh&&slots.size>=32)throw Error('기존 세션에서 새 작업을 시작하세요.')

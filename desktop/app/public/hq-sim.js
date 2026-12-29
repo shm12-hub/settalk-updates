@@ -27,7 +27,7 @@ class OfficeLift {
    case 'move':this.phase='stop';this.duration=.4;break
    case 'stop':this.phase='open';this.duration=.35;break
    case 'open':this.phase='board';this.duration=.45
-    if(a.phase==='ride'){a.floor=this.floor;a.phase='exit'}
+    if(a.phase==='ride'){a.floor=this.floor;a.x=156;a.phase='exit'}
     else a.phase='ride'
     break
    case 'board':this.phase='close';this.duration=.35;break
@@ -38,7 +38,7 @@ class OfficeLift {
  }
 }
 // Claim a spot for the whole trip, including walking and waiting for the lift.
-const restPlaces={1:[270,396],2:[445,472,191,498],3:[184,215,483,506],4:[188,210,480,502],5:[190,216,484,506],6:[430,480,188,504],7:[270,300,194,502],8:[295,345,395]}
+const restPlaces={1:[419,458,486],2:[445,472,191,498],3:[184,215,483,506],4:[188,210,480,502],5:[190,216,484,506],6:[467,492,198],7:[270,300,194,502],8:[295,345,395]}
 class OfficeLife {
  lift=new OfficeLift()
  actors=new Map()
@@ -54,7 +54,7 @@ class OfficeLife {
   for(const [id,home] of seats){
    let a=this.actors.get(id)
    if(!a){
-    a={id,x:home.x,floor:home.floor,phase:'desk',wait:this.cooldown(),alert:0}
+    a={id,x:home.x,floor:home.floor,phase:'desk',wait:12+48*this.random(),alert:0}
     this.actors.set(id,a)
    }
    a.home=home
@@ -69,12 +69,12 @@ class OfficeLife {
   if(!a)return
   a.pending={to,x}
  }
- tick(dt,busy){
+ tick(dt,busy,unavailable=new Set()){
   this.lift.tick(dt)
   let resting=0
   for(const a of this.actors.values())if(a.kind==='rest')resting++
   for(const a of this.actors.values()){
-   const working=busy.has(a.id)
+   const working=busy.has(a.id)||unavailable.has(a.id)
    a.alert=Math.max(0,a.alert-dt)
    if(a.kind==='rest'&&(working||a.pending)){
     a.alert=.9;a.kind='back'
@@ -84,10 +84,14 @@ class OfficeLife {
     if(a.pending){
      this.send(a,a.pending.to,a.pending.x,'doc');a.pending=null
     }else if(a.id!=='me'&&!working&&(a.wait-=dt)<=0&&resting<Math.min(2,Math.ceil(this.actors.size/8))){
-     const options=[8,6,2].filter(n=>n!==a.floor)
+     // One draw per opportunity, never one draw per frame.
+     if(this.random()>=.35){a.wait=30+30*this.random();continue}
+     const options=[8,1,2].filter(n=>n!==a.floor)
      const to=this.random()<.7?a.floor:options[Math.floor(this.random()*options.length)]
      const taken=[...this.actors.values()].filter(b=>b!==a)
-     const spot=restPlaces[to]?.find(x=>!taken.some(b=>
+     const places=restPlaces[to]||[]
+     const offset=Math.floor(this.random()*places.length)
+     const spot=[...places.slice(offset),...places.slice(0,offset)].find(x=>!taken.some(b=>
       (b.to===to&&b.kind&&Math.abs(b.xGoal-x)<18)||
       (b.home.floor===to&&Math.abs(b.home.x-x)<18)||
       (b.floor===to&&Math.abs(b.x-x)<18)))
@@ -98,7 +102,12 @@ class OfficeLife {
     if((a.wait-=dt)<=0)this.send(a,a.home.floor,a.home.x,'back')
    }else if(a.phase==='walk'){
     if(a.kind==='back'){a.to=a.home.floor;a.xGoal=a.home.x}
-    const x=a.floor===a.to?a.xGoal:123
+    let x=a.xGoal
+    if(a.floor!==a.to){
+     x=156
+     const line=[this.lift.rider,...this.lift.queue].filter(b=>b&&b.floor===a.floor&&['wait','exit'].includes(b.phase))
+     while(line.some(b=>Math.abs(b.x-x)<16))x+=17
+    }
     a.x+=Math.sign(x-a.x)*Math.min(Math.abs(x-a.x),dt*44)
     if(a.x!==x)continue
     if(a.floor!==a.to){a.phase='wait';this.lift.request(a)}

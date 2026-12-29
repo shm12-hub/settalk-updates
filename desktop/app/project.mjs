@@ -13,7 +13,7 @@ import {promisify} from 'node:util'
 import {randomUUID} from 'node:crypto'
 import pc from './pc.cjs'
 import {compare,modelSpec} from './providers/index.mjs'
-import {catalog,discover,claudeConfig,selectTool,proposal,invoke} from './mcp.mjs'
+import {authenticated,setAuth,catalog,discover,claudeConfig,selectTool,proposal,invoke} from './mcp.mjs'
 import {preview} from './dev-preview.mjs'
 import {streamCheck,manualTerminal} from './check-terminal.mjs'
 import {reviewRequest} from './review-pr.mjs'
@@ -500,14 +500,23 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
   if(d.op==='busy')return toolsBusy||branching||['실행 중','반영 중','복구 중'].includes(job?.status)
   if(damaged)throw Error('프로젝트 기록을 읽지 못했어요. project-last.json을 보존하고 확인하세요.')
   check(!branching||['feed','status'].includes(d.op),'브랜치 생성 중입니다.')
-  if(['mcp-list','mcp-save','mcp-tools','mcp-plan','mcp-run','preview','compare'].includes(d.op)){
+  if(['mcp-list','mcp-auth','mcp-save','mcp-tools','mcp-plan','mcp-run','preview','compare'].includes(d.op)){
    const root=rootOf(d.root)
    if(d.op==='mcp-list')return {servers:catalog(home,root)}
    check(!toolsBusy&&d.consent===true,'진행 중인 도구와 실행 동의를 확인하세요.')
    toolsBusy=true
    try{
     if(d.op==='mcp-save')return {servers:catalog(home,root,d.servers)}
-    if(d.op==='mcp-tools')return {tools:await discover(catalog(home,root).find(x=>x.name===d.name),options.transport)}
+    if(d.op==='mcp-auth'||d.op==='mcp-tools'){
+     const entry=catalog(home,root).find(x=>x.name===d.name)
+     check(entry&&(!d.address||entry.address===d.address),'등록 주소를 다시 확인하세요.')
+     if(d.op==='mcp-auth'){
+      check(d.address===entry.address,'저장할 서버를 확인하세요.')
+      setAuth(home,root,entry,d.kind,d.token)
+      return {ok:true}
+     }
+     return {tools:await discover(entry,authenticated(home,root,entry,options.transport))}
+    }
     if(d.op==='mcp-plan'){
      plan={...proposal(home,root,d,d.args),root,nonce:randomUUID(),expires:Date.now()+90000}
      return {nonce:plan.nonce,summary:plan.summary}
@@ -593,7 +602,7 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
    const base=swarm?await gitBase(root):undefined
    check((job?.id||'')===d.previous&&!branching,'작업이 변경됐습니다.')
    const maxHealAttempts=Number.isInteger(d.maxHealAttempts)?Math.min(3,Math.max(0,d.maxHealAttempts)):2
-   const next={maxHealAttempts,healAttempts:0,mountReadonlyDeps:d.mountReadonlyDeps===true,policy:d.policy,reference:d.context===true?rules(root):[],mcp:d.mcp?selectTool(home,root,d.mcp):undefined,mode,runner,swarm,base,id:randomUUID(),roomId:randomUUID(),at:Date.now(),roomLog:[],members,strict,review:d.review===true&&staff.length>1,rounds:[],reviews:[],calls:0,limit:[6,12,18].includes(d.limit)?d.limit:12,maxRounds:d.deep===true?3:2,root,goal:d.goal,before,edit,test:!!d.test,fallback:!!d.fallback,status:'실행 중',events:[]}
+   const next={maxHealAttempts,healAttempts:0,mountReadonlyDeps:d.mountReadonlyDeps===true,policy:d.policy,reference:[...(d.context===true?rules(root):[]),...((text)=>text?[{name:'SKILL.md',text}]:[])(options.skillContext?.(d.goal))],mcp:d.mcp?selectTool(home,root,d.mcp):undefined,mode,runner,swarm,base,id:randomUUID(),roomId:randomUUID(),at:Date.now(),roomLog:[],members,strict,review:d.review===true&&staff.length>1,rounds:[],reviews:[],calls:0,limit:[6,12,18].includes(d.limit)?d.limit:12,maxRounds:d.deep===true?3:2,root,goal:d.goal,before,edit,test:!!d.test,fallback:!!d.fallback,status:'실행 중',events:[]}
    if(d.worktreeMode===true&&policy!=='plan')beginTree(home,next)
    if(seed){
     next.parent=seed.parent;next.roomLog=seed.roomLog||[]

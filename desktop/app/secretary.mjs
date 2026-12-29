@@ -11,7 +11,7 @@ import {createHash} from 'node:crypto'
 import {individualDesk} from './individual.mjs'
 import {automaticJob,chooseHeads,nextRun,routine} from './automation.mjs'
 import {guard} from './sensitive.mjs'
-import {library,editSkills,selectSkills} from './skills.mjs'
+import {library,editSkills,selectSkills,skillReferences} from './skills.mjs'
 import {rubric,reviewPrompt,inspect,eligible,correct,track,quality} from './quality.mjs'
 import {pending} from './worker/chat.js'
 import {snapshotTo} from './snapshots.mjs'
@@ -795,7 +795,9 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
      return
     }
     check(jobs.length<12,'업무 목록에서 완료한 결과를 먼저 확정하세요.')
-    jobs.push(automaticJob({source:'chat',scope:d.scope,id:d.id,goal:d.goal},people,heads(people),read('memo'),step,clean))
+    const intake=automaticJob({source:'chat',scope:d.scope,id:d.id,goal:d.goal},people,heads(people),read('memo'),step,clean)
+    intake.skills=skillReferences(library(read('skills')),d.goal)
+    jobs.push(intake)
    }else if(d.op==='routine-add'){
     const rows=routines(),r=routine(d,Date.now(),clean)
     check(rows.length<20,'반복 업무는 20개까지 저장할 수 있어요.')
@@ -885,6 +887,10 @@ export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=re
  function attach(env,i){
   if(!env)return
   env.DB.officeDesk={
+   skillContext(text){
+    if(!text?.includes('/['))return ''
+    return skillReferences(library(read('skills')),text).map(s=>'[스킬 '+s.name+'] '+s.method+'\n검수 기준 · '+s.criteria+'\n').join('')
+   },
    orderPath:path.join(main.dir,'orchestration.sqlite'),
    exportCards(cards){
     const out=[]

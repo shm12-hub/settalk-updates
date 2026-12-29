@@ -61,6 +61,32 @@ async function cli(name,args,prompt,cwd,signal,events){
   return output.split('\n').map(line=>{try{const v=JSON.parse(line);return v.type==='text'?v.part.text:''}catch{return ''}}).join('')
  }finally{signal.removeEventListener('abort',stop);stop()}
 }
+export async function visionCLI(input,prompt,images,paths,dir,run=cli){
+ const {provider,model}=modelSpec(input)
+ if(!['claude','gemini'].includes(provider))throw new ClientError('이미지 입력을 지원하지 않는 직원입니다.')
+ const args=adapters[provider](model)
+ let stdin=''
+ if(provider==='claude'){
+  args[args.indexOf('--output-format')+1]='stream-json'
+  args.push('--verbose','--input-format','stream-json')
+  const content=images.map(url=>({type:'image',source:{type:'base64',media_type:url.slice(5,url.indexOf(';')),data:url.split(',')[1]}}))
+  content.push({type:'text',text:prompt})
+  stdin=JSON.stringify({type:'user',message:{role:'user',content}})+'\n'
+ }else{
+  args[args.length-1]=paths.map(file=>'@'+path.basename(file)).join(' ')+' '+prompt
+ }
+ try{
+  let text=await run(provider,args,stdin,dir,AbortSignal.timeout(120000))
+  if(provider==='claude'){
+   const result=text.trim().split('\n').map(line=>{try{return JSON.parse(line)}catch{return null}}).findLast(v=>v?.type==='result')
+   if(!result||result.is_error)throw Error()
+   text=result.result
+  }
+  if(!text?.trim())throw Error()
+  return guard(text.trim())
+ }catch{throw Error('이미지 처리 실패 · 직원 로그인과 이미지 지원 모델, CLI 버전을 확인하세요.')}
+}
+
 async function requestModel(input,prompt,{run=cli,request=fetch,signal=AbortSignal.timeout(120000),mcp,onDelta,onStage,onUsage,images}={}){
  const {provider,model}=modelSpec(input),adapter=adapters[provider]
  if(typeof prompt!=='string'||!guard(prompt).trim()||prompt.length>120000)throw new ClientError('요청 범위를 확인하세요.')

@@ -104,7 +104,7 @@ function levelsView(){
  if(!bar.childElementCount){
   $('add').before(bar)
   put(bar,'button','협업실','projectLink').onclick=()=>window.openHuddle()
-  if(devMode&&isDesktopPC&&innerWidth<=1100)put(bar,'button','개발 작업실','codeLink').onclick=()=>openProjectDesk()
+
  }
  const p=state.pilot,active=p&&!p.archived,done=active?p.steps.filter(t=>t.status==='완료').length:0
  bar.firstChild.textContent=state.off?'출근하기':!active?'협업실 열기':p.posted?'게시 완료':p.approved?'게시 대기':done===6?'최종 승인':p.steps.some(t=>t.status==='확인 필요')?'확인 필요':'협업실 '+done+'/6'
@@ -117,7 +117,7 @@ function levelsView(){
  bar.firstChild.title=active?p.title:'프로젝트와 직원 간 대화'
  if(devMode&&!state.off){
   const task=state.development
-  bar.firstChild.textContent=!task?'개발실 열기':task.status==='진행 중'?task.steps[task.index].label+(task.lead||task.index>=4?' 중':' '+(task.index+1)+'/4'):task.status
+  bar.firstChild.textContent=!task?'팀 협업':task.status==='진행 중'?task.steps[task.index].label+(task.lead||task.index>=4?' 중':' '+(task.index+1)+'/4'):task.status
   bar.firstChild.title='개발 업무와 직원 간 대화'
  }
  const n=state.cards.filter(c=>c.stage==='approve').length

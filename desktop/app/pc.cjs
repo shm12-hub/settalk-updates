@@ -426,6 +426,11 @@ module.exports.projectAsk=async function(person,prompt,request,hooks){
  try{
   if(hooks)listeners.set(request,hooks)
   await testLogin(person.provider)
+  if(hooks?.imagePaths&&person.provider==='codex'){
+   const args=argsFor(catalog,person.config)
+   args.splice(-1,0,...hooks.imagePaths.flatMap(file=>['-i',file]))
+   return await run(args,prompt,dir,false,120000,request)
+  }
   if(hooks?.session&&person.provider==='codex'){
    const args=argsFor(catalog,person.config).filter(x=>x!=='--ephemeral')
    if(hooks.thread){

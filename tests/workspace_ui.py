@@ -32,8 +32,10 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.locator('#choices button').nth(1).click()
         page.wait_for_selector('.zoneLabel')
         assert 'space=development' in page.url
+        assert page.locator('#zones button').filter(has_text='라운지').count()==1
+        assert page.evaluate("signs.find(s=>s.plate.textContent==='라운지').f===1")
         page.click('#people')
-        page.locator('.hubTabs button').last.click()
+        page.locator('.hubTabs').get_by_role('button',name='자동화',exact=True).click()
         page.wait_for_selector('#assistant680')
         page.get_by_text('새 문서와 GitHub 소식', exact=True).click()
         page.get_by_text('모의 확인',exact=True).click()
@@ -45,13 +47,13 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
             page.wait_for_function("mode=>document.documentElement.dataset.mode===mode",arg=mode)
             assert page.locator('body>header').bounding_box()['height']==44
             assert page.locator('body>header nav').bounding_box()['width']==44
-        page.click('#toggleChat')
+        page.click('#chatTab')
         divider=page.locator('.splitter')
         before=page.locator('#chatSide').bounding_box()['width']
         divider.press('ArrowLeft')
         page.wait_for_function("w=>Math.abs(document.getElementById('chatSide').getBoundingClientRect().width-w)<0.5",arg=before+10)
         divider.press('ArrowRight')
-        page.click('#toggleChat')
+        page.click('#chatTab')
         page.select_option('#hqLight','22')
         page.select_option('#hqSeason','3')
         page.select_option('#teamZoom','floor:6')
@@ -121,6 +123,13 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
             page.press('#actionBox input','Enter')
             page.wait_for_selector('#msg:visible')
         jump('첫직원')
+        page.evaluate('''async()=>{
+         const skills=(await localAction('secretary',{op:'view'})).skills
+         await localAction('secretary',{op:'skill-save',skillsRevision:skills.revision,name:'간단요약',method:'x'.repeat(16384),criteria:'사실 확인'})
+        }''')
+        page.fill('#msg','앞부분 /간단')
+        page.locator('.suggest660 button').first.click()
+        assert page.input_value('#msg').startswith('앞부분 /[간단요약#') and len(page.input_value('#msg'))<50
         page.fill('#msg','첫 번째 초안')
         page.once('dialog',lambda dialog: dialog.accept())
         page.locator('#compose input[type=file]').set_input_files(dict(name='sample.txt',mimeType='text/plain',buffer=b'test'))
@@ -143,18 +152,18 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
               const intersects=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top
               const rail=[...document.querySelectorAll('header nav button')].filter(visible)
               const tags=[...document.querySelectorAll('#zones button,#seats button')].filter(visible).map(rect)
-              return screenX(89)>=0 && document.documentElement.scrollWidth<=innerWidth && devicePixelRatio>=1 &&
+              return !visible($('toggleChat')) && !$('room').querySelector('.codeLink') && $('openBoard').textContent==='업무' && (!visible($('quickRequest'))||!intersects(rect($('quickRequest')),rect($('tools3')))) && screenX(89)>=0 && document.documentElement.scrollWidth<=innerWidth && devicePixelRatio>=1 &&
                 rect(document.querySelector('body>header')).height===44 && rail.length===5 &&
                 rail.includes($('reportTab'))&&visible($('studioNav'))&&rail.every(n=>rect(n).left>=0&&rect(n).right<=innerWidth+1&&rect(n).bottom<=innerHeight+1)&&
                 tags.every((a,i)=>!intersects(a,rect($('tools3')))&&!tags.slice(i+1).some(b=>intersects(a,b)))
             }"""),(w,h,ratio)
             if w>=821:
                 map_width=page.locator('#room').evaluate('el=>el.clientWidth')
-                page.click('#toggleChat')
+                page.click('#chatTab')
                 page.wait_for_selector('#chatSide')
                 assert page.locator('.splitter').is_visible()==(w>=1040),w
                 if w<1040:
-                    assert page.locator('#room').evaluate('el=>el.clientWidth')==map_width,w
+                    assert page.locator('#room').evaluate('el=>el.clientWidth')<map_width,w
                 if w==1920:
                     divider=page.locator('.splitter')
                     divider.focus()

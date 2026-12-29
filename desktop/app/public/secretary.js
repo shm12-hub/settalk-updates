@@ -828,6 +828,7 @@ const secretaryUI=(()=>{
   }
   const search=el(box,'input');search.type='search';search.placeholder='업무, 담당자, 사무실 검색'
   const bar=el(box,'div','','jobFilters'),rows=el(box,'div')
+  el(box,'small','비서실 집계 · '+current.people.map(p=>p.name).join(' + '))
   const filters=['전체','확인 필요','결재 대기','진행 중','종료']
   let selectedFilter=filters.includes(initial)?initial:'전체'
   const paintList=()=>{
