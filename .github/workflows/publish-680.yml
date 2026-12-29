@@ -1,0 +1,36 @@
+name: Publish signed SetTalk 6.8.0
+on:
+  push:
+    branches: [release/settalk-680-signed]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f1cf5a2771fb9a116b3856c59be3e96e9066de87
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          node scripts/materialize-assets.mjs
+          cp desktop/signed.json settalk-signed.json
+          echo 'dbf81d0e5164819bcafe4dc531b509660675c9ee883fa81092bfe8bb31dae1c7  settalk-signed.json' | sha256sum -c -
+          node scripts/verify-release.mjs --bundle settalk-signed.json
+      - name: Publish only this verified bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/shm12-hub/settalk-updates/commits/main --jq .sha)" = "3d9791a098fc4d1abb7285938035a327e9e1a553"
+          gh release create v6.8.0 settalk-signed.json --target d518cbaa94f803cd95bfb6d75fecd2aab93a0da4 --title "셋톡 6.8.0" --notes "사옥 화면 개선, 업무 진행 스트리밍, 병렬 개발 작업실, 예약과 선택형 메신저 알림을 포함합니다. 메신저와 외부 서비스 연결은 기본적으로 꺼져 있습니다. 기존 설치 앱의 업데이트 메뉴를 이용하세요." --latest
+      - name: Verify public download
+        run: |
+          for i in 1 2 3 4 5; do
+            node scripts/verify-release.mjs --bundle settalk-signed.json --online && exit 0
+            sleep 10
+          done
+          exit 1
