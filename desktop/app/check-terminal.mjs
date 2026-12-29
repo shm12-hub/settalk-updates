@@ -76,3 +76,15 @@ export async function streamCheck(bin,args,options,control,runtime={platform:pro
   }finally{clearTimeout(timeout);control.signal.removeEventListener('abort',stop)}
  }
 }
+
+// The PC owner types directly into Windows Terminal. No HTTP endpoint accepts keystrokes.
+export async function manualTerminal(cwd){
+ if(process.platform!=='win32'||!process.env.LOCALAPPDATA)throw Error('Windows Terminal이 설치된 PC에서 열어 주세요.')
+ const wt=path.join(process.env.LOCALAPPDATA,'Microsoft','WindowsApps','wt.exe')
+ if(!fs.existsSync(wt)||/[;\r\n]/.test(cwd))throw Error('Windows Terminal과 작업 경로를 확인하세요.')
+ await new Promise((resolve,reject)=>{
+  const p=spawn(wt,['-w','new','new-tab','-d',cwd,path.join(process.env.SystemRoot,'System32','cmd.exe'),'/d'],{cwd,shell:false,stdio:'ignore'})
+  p.once('error',reject);p.once('close',code=>code===0?resolve():reject(Error('터미널 실행 실패')))
+ })
+ return {opened:true}
+}

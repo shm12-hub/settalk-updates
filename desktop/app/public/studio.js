@@ -447,7 +447,7 @@
 		if (modal.open) modal.close();
 		window.leaveLive?.();
 		const studio = mount(`<section id="desk">
- <select id="projectSession" aria-label="프로젝트 작업 전환"></select>
+ <div id="mission670" class="hubTabs"></div><select id="projectSession" aria-label="프로젝트 작업 전환"></select>
  <div id="projectTabs" class="workTabs"></div>
  <output role="alert"></output><div id="runInfo"></div>
  <details id="newWork"><summary>새 작업</summary>
@@ -468,6 +468,10 @@
  <label>업무당 AI 호출 한도<select id="callLimit"><option value="6">6회</option><option value="12" selected>12회</option><option value="18">18회</option></select></label>
  <label><input type="checkbox" id="allowAlternate">응답 실패 시 선택한 다른 직원에게 한 번 재배정</label>
  </details><h3>실행 설정</h3>
+ <details><summary>병렬 작업 및 검사</summary>
+ <label><input id="tree670" type="checkbox">별도 Git 브랜치와 작업 트리 사용</label>
+ <label><input id="deps670" type="checkbox">오프라인 Docker에서 node_modules 읽기 허용</label>
+ <label>검사 실패 시 보완 횟수<input type="number" min="0" max="3" value="2" id="heal670"></label></details>
  <label>이번 작업 승인<select id="approvalPolicy"><option value="ask">모두 승인 · 매번 확인</option><option value="plan">계획만</option><option value="safe">안전 자동 · 격리 검사</option></select></label>
  <label>실행 권한<select id="projectMode"><option value="safe">안전 모드 · 읽기 전용 AI</option><option value="edit">격리 작업 · 파일 수정만</option><option value="ask">격리 작업 · 검사 명령별 승인</option><option value="auto">격리 작업 · 선택한 검사 자동 반복</option></select></label>
  <small id="modeHint" hidden>선택한 파일과 검사만 허용합니다. Codex 세션은 이 PC에 남습니다. 원본 반영과 외부 전송은 별도 승인합니다.</small><label><input type="checkbox" id="swarmMode">직원별 Git 작업 트리 · 실무자별 로컬 브랜치를 만들고 선택한 검사 실행</label><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
@@ -726,6 +730,7 @@
 				for (const t of j.tasks || []) if (t.candidate) panel(info, t.author + " · 직원 변경 비교", t.candidate.branch + "\n" + t.candidate.report + "\n" + t.candidate.patch);
 			}
 			if (j.report) put(info, "pre", j.report);
+			const lineComments = [];
 			let feedback;
 			if (j.after && ["승인 대기", "반영 완료"].includes(j.status)) {
 				const check = put(info, "button", "원본 충돌 확인", "option"), note = put(info, "p");
@@ -750,7 +755,7 @@
 			}
 			if (j.status === "승인 대기" && j.checkpoints?.length > 1) {
 				const checkpoints = put(diffPane, "details");
-				put(checkpoints, "summary", "이전 수정안으로 분기");
+				put(checkpoints, "summary", "이전 수정안으로 되감기");
 				j.checkpoints.forEach((c, index) => activityButton(checkpoints, new Date(c.at).toLocaleString() + " · " + (c.summary || "수정안"), async () => {
 					if (!await inlineCheck("이 수정안에서 분기해 검사와 검토를 다시 실행할까요? 남은 호출 한도를 사용합니다.")) return;
 					try {
@@ -766,6 +771,36 @@
 					}
 				}));
 			}
+			if (j.slotTree && !j.slotTree.closed && j.status === "승인 대기") {
+				const picker = put(diffPane, "select");
+				for (const a of staff) picker.add(new Option(a.name + " · " + a.model, a.id));
+				for (const [index, c] of (j.checkpoints || []).entries()) activityButton(diffPane, index + 1 + "번째 변경에서 새 슬롯으로 분기", async () => {
+					if (!await inlineCheck("선택한 직원에게 코드와 수정안을 전송하고 별도 브랜치를 만들까요?")) return;
+					try {
+						openProjectDesk("", (await api({
+							op: "fork",
+							lead: picker.value,
+							id: j.id,
+							index,
+							consent: true
+						})).slot);
+					} catch (e) {
+						report(e);
+					}
+				});
+				activityButton(diffPane, "이 워크트리에서 셸 열기", async () => {
+					if (!await inlineCheck("Windows Terminal을 이 작업 폴더에서 열까요? 직접 입력한 명령은 현재 계정 권한으로 실행됩니다.")) return;
+					try {
+						await api({
+							op: "terminal",
+							id: j.id,
+							confirm: "manual-keyboard"
+						});
+					} catch (e) {
+						report(e);
+					}
+				});
+			}
 			if (j.after) for (const n of j.edit) {
 				if (j.before[n] === j.after[n]) continue;
 				const diff = reviewLines(j.before[n], j.after[n]), section = put(diffPane, "details");
@@ -780,11 +815,26 @@
 						put(part, "b", (line.sign === "+" ? "새 " : "이전 ") + line.row);
 						part.append(document.createTextNode(line.sign + " " + line.text.slice(line.text.indexOf("│ ") + 2)));
 						if (feedback) part.onclick = () => {
+							const value = (line.sign === "-" ? j.before : j.after)[n]?.split("\n")[line.row - 1];
+							if (value == null) return;
+							const field = put(section, "input");
+							field.placeholder = line.row + "행 수정 의견";
+							field.maxLength = 300;
+							const item = {
+								path: n,
+								line: line.row,
+								sign: line.sign,
+								snippet: value.slice(0, 200),
+								note: ""
+							};
+							lineComments.push(item);
+							field.oninput = () => item.note = field.value.trim();
+							field.focus();
 							const tag = n + " " + (line.sign === "-" ? "기존 " : "") + line.row + "행 · ";
 							if (feedback.value.length + tag.length + 1 > feedback.maxLength) return report(Error("추가 의견의 길이를 줄여 주세요."));
 							feedback.value += (feedback.value ? "\n" : "") + tag;
 							feedback.parentNode.open = true;
-							feedback.focus();
+							field.focus();
 						};
 					}
 				};
@@ -851,6 +901,7 @@
 					try {
 						await api({
 							op: "revise",
+							lineComments: lineComments.filter((x) => x.note),
 							handoff: target,
 							id: j.id,
 							comment: input.value,
@@ -876,6 +927,13 @@
 				throw error;
 			});
 			if (!desk.isConnected || seq !== refreshId) return;
+			const bar = $("mission670");
+			bar.replaceChildren();
+			for (const item of sessions.filter((x) => [
+				"실행 중",
+				"실패",
+				"승인 대기"
+			].includes(x.status))) put(bar, "button", item.status + " · " + item.goal.slice(0, 14)).onclick = () => openProjectDesk("", item.slot);
 			if (!picker.matches(":focus") || !picker.options.length) {
 				picker.replaceChildren();
 				if (!sessions.some((s) => s.slot === "main")) picker.add(new Option("기본 작업", "main"));
@@ -1021,6 +1079,9 @@
 				out.textContent = "";
 				const started = await api({
 					op: "start",
+					maxHealAttempts: +$("heal670").value,
+					worktreeMode: $("tree670").checked,
+					mountReadonlyDeps: $("deps670").checked,
 					policy: $("approvalPolicy").value,
 					context: !!$("useRules")?.checked,
 					mcp,

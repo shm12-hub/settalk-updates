@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
@@ -14,7 +16,7 @@ export function runnerName(name){
  return commands[name].join(' ')
 }
 // Only approved snapshots enter a disposable, offline container. No install or shell on the host.
-export async function isolatedCheck(name,cwd,control,execute=streamCheck,cleanup=exec){
+export async function isolatedCheck(name,cwd,control,execute=streamCheck,cleanup=exec,dependencyRoot=null){
  const label=runnerName(name)
  if(!label||cwd.includes(','))throw Error('검사 경로를 확인하세요.')
  await control.command('오프라인 Docker · '+label)
@@ -25,6 +27,20 @@ export async function isolatedCheck(name,cwd,control,execute=streamCheck,cleanup
   '--tmpfs','/tmp:rw,size=192m','--mount','type=bind,source='+cwd+',target=/source,readonly',
   '--env','HOME=/tmp','--workdir','/tmp','--entrypoint','/bin/sh','settalk-checks:local',
   '-c','mkdir project && cp -R /source/. project/ && cd project && exec "$@"','check',...commands[name]]
+ if(dependencyRoot){
+  const deps=path.join(dependencyRoot,'node_modules')
+  if(deps.includes(',')||!fs.lstatSync(deps).isDirectory()||fs.realpathSync(deps)!==deps)throw Error('의존성 경로 오류')
+  const walk=dir=>{for(const e of fs.readdirSync(dir,{withFileTypes:true})){
+   const p=path.join(dir,e.name)
+   if(e.isSymbolicLink()){
+    const link=fs.readlinkSync(p)
+    if(path.isAbsolute(link)||!fs.realpathSync(p).startsWith(deps+path.sep))throw Error('외부 의존성 링크 차단')
+   }else if(e.isDirectory())walk(p)
+  }}
+  walk(deps)
+  args.splice(args.indexOf('--env'),0,'--mount','type=bind,source='+deps+',target=/deps,readonly')
+  args[args.indexOf('-c')+1]='mkdir project && cp -R /source/. project/ && cd project && ln -s /deps node_modules && exec "$@"'
+ }
  const env={PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,HOME:process.env.HOME,USERPROFILE:process.env.USERPROFILE}
  try{
   const result=await execute('docker',args,{cwd,env,timeout:90000,maxBuffer:256000},control)

@@ -291,3 +291,6 @@ Node 24와 로컬 Chromium으로 npm test를 실행해 PASS 출력 93건을 확�
 
 ## 6.6.0 검증 브랜치
 6.5.3 Actions 52431441626 다섯 작업 통과 후 진행했습니다. Linux Chromium npm test, workspace_ui.py, navigation_ui.py, stream660 통과. 테스트는 모의 모델과 임시 사무실을 사용했습니다. 이미지 분석은 명시적으로 선택한 로컬 모델의 설명을 초안에 넣습니다. 실제 계정·모바일 및 외부 발송 시험은 하지 않았습니다.
+
+## 6.7.0 검증 브랜치
+6.6.0 Actions 52432554745 다섯 작업 통과. 임시 Git 저장소 동시 두 슬롯, 검사 오류 수정, 새 슬롯 분기, 원본 충돌 거부와 작업 트리 정리 통과. Linux npm test 136개 PASS 출력, build-studio --check 통과. Windows Terminal은 검토 대기 중 사용자 확인으로 외부 창을 여는 방식이며 직접 입력한 명령의 접근 범위는 Windows 사용자 권한입니다. 실제 Docker 의존성, 수동 터미널 및 외부 계정 미검증입니다.

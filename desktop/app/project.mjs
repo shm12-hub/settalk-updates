@@ -1,3 +1,4 @@
+import {beginTree,endTree,writeTurn,checkApply,treePath} from './slot-tree.mjs'
 import {rules} from './input-context.mjs'
 import {runnerName,isolatedCheck} from './project-checks.mjs'
 import {relevant,inspectFiles,materialize,contextFiles} from './project-files.mjs'
@@ -14,7 +15,7 @@ import pc from './pc.cjs'
 import {compare,modelSpec} from './providers/index.mjs'
 import {catalog,discover,claudeConfig,selectTool,proposal,invoke} from './mcp.mjs'
 import {preview} from './dev-preview.mjs'
-import {streamCheck} from './check-terminal.mjs'
+import {streamCheck,manualTerminal} from './check-terminal.mjs'
 import {reviewRequest} from './review-pr.mjs'
 import {permissions,controls,cleanLog} from './project-control.mjs'
 const exec=promisify(execFile)
@@ -162,7 +163,7 @@ export async function validate(map,test,control,runner='',project){
      fs.mkdirSync(path.dirname(file),{recursive:true})
      fs.writeFileSync(file,text,{flag:'wx'})
     }
-    lines.push(await isolatedCheck(runner,context,gate))
+    lines.push(await isolatedCheck(runner,context,gate,undefined,undefined,project.mountReadonlyDeps?project.root:null))
    }
    catch(e){
     if(e.denied||gate.signal.aborted)throw e
@@ -424,8 +425,9 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
     }
     check(j.edit.every(n=>after[n]!==null),'선택한 새 파일 내용이 누락됐습니다.')
     check(j.edit.some(n=>after[n]!==j.before[n]),'변경된 파일이 없습니다.')
-    const snapshot={after,by:r.by,at:Date.now(),summary:cleanLog(data.summary||'').slice(0,800)}
-    j.checkpoints=[...(j.checkpoints||[]),snapshot].slice(-4)
+    const sha=j.slotTree?writeTurn(home,j,after):null
+    const snapshot={after,sha,roomLog:[...j.roomLog],by:r.by,at:Date.now(),summary:cleanLog(data.summary||'').slice(0,800)}
+    j.checkpoints=[...(j.checkpoints||[]),snapshot].slice(-12)
     ctl.log('통합',j.edit.filter(n=>after[n]!==j.before[n]).join(', '))
     j.after=after;j.writer=r.by;j.writerName=r.name+' · '+(j.handoff?.model||staff.find(a=>a.id===r.by).config.model);j.summary=String(data.summary||'').slice(0,800);j.report='';j.roomLog?.push({name:r.name,text:j.summary||'수정안 제출',at:Date.now()});save()
    }catch(e){reject(e instanceof SyntaxError?'JSON 형식 오류':e.message)}
@@ -463,7 +465,13 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
      const v=await validate(j.after,j.test,ctl,j.runner,j)
      await ctl.ready();active();j.report=v.report
      if(v.runnerFailure)throw Error(v.report)
-     if(!v.pass&&!v.manual?.length){reject(v.report);continue}
+     if(!v.pass&&!v.manual?.length){
+      if((j.healAttempts||0)>=(j.maxHealAttempts??2)||j.calls>=j.limit)throw Error('자가수정 한도 · '+cleanLog(v.report).slice(-2000))
+      j.healAttempts=(j.healAttempts||0)+1
+      j.maxRounds=Math.max(j.maxRounds,j.rounds.length+2)
+      reject('자가수정 '+j.healAttempts+' · '+j.edit.filter(n=>j.after[n]!==j.before[n]).join(', ')+'\n'+cleanLog(v.report).slice(-2000))
+      continue
+     }
      j.manual=v.manual
      j.checked=true;save()
     }
@@ -471,6 +479,9 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
     active()
     await ctl.ready();active();verifySnapshot(j,j.before)
     j.rounds.push({pass:!j.manual?.length,manual:!!j.manual?.length,reason:j.report})
+    event('5F 검수 · '+(j.review?'교차 검토 완료':'검사 결과 정리'))
+    event('6F 비서실 · 검토 보고서 정리')
+    event('7F 결재 대기')
     j.status='승인 대기';event('검토 종료 · 원본 반영 전');return
    }
    throw Error('보완 한도에 도달했어요. 이전 검토 내역을 확인하세요.')
@@ -480,7 +491,7 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
    }
   }
  }
- return async d=>{
+ return async (d,seed)=>{
   if(d.op==='live')return job?.id?{
    id:job.id,at:job.at,goal:job.goal,status:job.paused?'일시 정지':job.pending?.length?'명령 승인 대기':job.status,summary:job.summary,stream:job.stream||[],pending:job.pending||[],
    times:job.times?.slice(-12),stages:(job.events||[]).slice(-12).map(line=>line.split(' · ')[0].slice(0,64)),
@@ -581,7 +592,14 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
    if(runnerName(runner))check(['ask','auto'].includes(mode),'확장 검사는 격리 작업에서만 가능합니다.')
    const base=swarm?await gitBase(root):undefined
    check((job?.id||'')===d.previous&&!branching,'작업이 변경됐습니다.')
-   job={policy:d.policy,reference:d.context===true?rules(root):[],mcp:d.mcp?selectTool(home,root,d.mcp):undefined,mode,runner,swarm,base,id:randomUUID(),roomId:randomUUID(),at:Date.now(),roomLog:[],members,strict,review:d.review===true&&staff.length>1,rounds:[],reviews:[],calls:0,limit:[6,12,18].includes(d.limit)?d.limit:12,maxRounds:d.deep===true?3:2,root,goal:d.goal,before,edit,test:!!d.test,fallback:!!d.fallback,status:'실행 중',events:[]}
+   const maxHealAttempts=Number.isInteger(d.maxHealAttempts)?Math.min(3,Math.max(0,d.maxHealAttempts)):2
+   const next={maxHealAttempts,healAttempts:0,mountReadonlyDeps:d.mountReadonlyDeps===true,policy:d.policy,reference:d.context===true?rules(root):[],mcp:d.mcp?selectTool(home,root,d.mcp):undefined,mode,runner,swarm,base,id:randomUUID(),roomId:randomUUID(),at:Date.now(),roomLog:[],members,strict,review:d.review===true&&staff.length>1,rounds:[],reviews:[],calls:0,limit:[6,12,18].includes(d.limit)?d.limit:12,maxRounds:d.deep===true?3:2,root,goal:d.goal,before,edit,test:!!d.test,fallback:!!d.fallback,status:'실행 중',events:[]}
+   if(d.worktreeMode===true&&policy!=='plan')beginTree(home,next)
+   if(seed){
+    next.parent=seed.parent;next.roomLog=seed.roomLog||[]
+    next.feedback={reason:'분기한 체크포인트에서 이어서 작업',previous:seed.after}
+   }
+   job=next
    save();void run(job,staff)
    return {job}
   }
@@ -596,11 +614,16 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
     return result
    }finally{branching=false}
   }
+  if(d.op==='terminal'){
+   check(d.confirm==='manual-keyboard'&&job.slotTree&&!job.slotTree.closed&&job.status==='승인 대기','격리된 검토 작업을 선택하세요.')
+   return manualTerminal(treePath(home,job))
+  }
   if(d.op==='checkpoint'){
    check(job.status==='승인 대기'&&d.consent===true&&Number.isInteger(d.index)&&job.checkpoints?.[d.index],'검토 대기 중인 체크포인트를 선택하세요.')
    const cp=job.checkpoints[d.index]
    verifySnapshot(job,job.before)
    check(job.calls<job.limit,'남은 호출 횟수가 없습니다.')
+   if(job.slotTree){writeTurn(home,job,cp.after);job.roomLog=cp.roomLog||[]}
    const prior={id:job.id,at:Date.now(),checkpoints:job.checkpoints,events:job.events}
    const snapshot=path.join(home,'fork-'+job.id+'.json')
    fs.writeFileSync(snapshot,JSON.stringify(prior),{mode:0o600,flag:'wx'})
@@ -666,6 +689,16 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
    check(old.members.every(a=>team.some(p=>p.id===a.id&&p.provider===a.provider&&p.config.model===a.config.model&&p.config.effort===a.config.effort)),'원래 직원의 출근과 모델 설정을 확인하세요.')
    check(old.calls<old.limit&&old.rounds.length<old.maxRounds,'한도에 도달해 새 작업이 필요합니다.')
    if(revise){
+    if(d.lineComments!==undefined){
+     check(Array.isArray(d.lineComments)&&d.lineComments.length<=16,'행 의견 개수 오류')
+     const notes=d.lineComments.map(c=>{
+      check(old.edit.includes(c.path)&&['+','-',' '].includes(c.sign)&&Number.isInteger(c.line)&&c.line>0&&typeof c.note==='string'&&c.note.trim()&&c.note.length<=300,'행 의견 오류')
+      const line=(c.sign==='-'?old.before:old.after)[c.path]?.split('\n')[c.line-1]
+      check(typeof line==='string'&&line.slice(0,200)===c.snippet,'변경된 줄입니다.')
+      return guard(c.path+' '+c.sign+c.line+' '+c.snippet+' · '+c.note)
+     })
+     if(notes.length)d.comment=[d.comment||'',...notes].join('\n')
+    }
     check(typeof d.comment==='string'&&d.comment.trim()&&d.comment.length<=1200,'수정 의견을 1200자 이내로 입력하세요.')
     check(old.calls+(old.review?2:1)<=old.limit,'재검토에 필요한 호출 횟수가 부족합니다.')
     const handoff=d.handoff?modelSpec(d.handoff):null
@@ -680,13 +713,15 @@ export function controller(home,roster,ask=pc.projectAsk,options={}){
    void run(job,job.members)
    return {job}
   }
-  if(d.op==='cancel'&&['실행 중','승인 대기'].includes(job.status)){control?.stop();job.status='취소';event('취소')}
+  if(d.op==='cancel'&&['실행 중','승인 대기'].includes(job.status)){control?.stop();job.status='취소';try{endTree(home,job)}finally{event('취소')}}
   else if(d.op==='apply'&&job.status==='승인 대기'||d.op==='undo'&&job.status==='반영 완료'){
    const apply=d.op==='apply',prior=job.status
    if(apply&&(job.manual?.length||job.report?.includes('자동 검사 미지원')))check(d.manualConfirmed===true,'자동 검사하지 못한 파일을 직접 확인하세요.')
+   if(apply&&job.slotTree)checkApply(home,job)
    job.status=apply?'반영 중':'복구 중';save()
    try{change(job,apply?job.before:job.after,apply?job.after:job.before)}
    catch(e){job.status=prior;save();throw e}
+   if(apply&&job.slotTree)try{endTree(home,job)}catch{event('작업 트리 정리 확인 필요')}
    job.status=apply?'반영 완료':'복구 완료';event(job.status)
   }else if(d.op==='recover'&&job.status==='복구 확인 필요'){
    const now={}
