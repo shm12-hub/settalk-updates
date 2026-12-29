@@ -26,6 +26,7 @@ function openProjectDesk(seed='',slot='main'){
  <label>업무당 AI 호출 한도<select id="callLimit"><option value="6">6회</option><option value="12" selected>12회</option><option value="18">18회</option></select></label>
  <label><input type="checkbox" id="allowAlternate">응답 실패 시 선택한 다른 직원에게 한 번 재배정</label>
  </details><h3>실행 설정</h3>
+ <label>이번 작업 승인<select id="approvalPolicy"><option value="ask">모두 승인 · 매번 확인</option><option value="plan">계획만</option><option value="safe">안전 자동 · 격리 검사</option></select></label>
  <label>실행 권한<select id="projectMode"><option value="safe">안전 모드 · 읽기 전용 AI</option><option value="edit">격리 작업 · 파일 수정만</option><option value="ask">격리 작업 · 검사 명령별 승인</option><option value="auto">격리 작업 · 선택한 검사 자동 반복</option></select></label>
  <small id="modeHint" hidden>선택한 파일과 검사만 허용합니다. Codex 세션은 이 PC에 남습니다. 원본 반영과 외부 전송은 별도 승인합니다.</small><label><input type="checkbox" id="swarmMode">직원별 Git 작업 트리 · 실무자별 로컬 브랜치를 만들고 선택한 검사 실행</label><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
  <label id="runnerLabel" hidden>추가 검사 · 오프라인 Docker 이미지 settalk-checks:local 필요<select id="extraRunner"><option value="">기본 검사만</option><option value="npm">npm test</option><option value="build">npm run build</option><option value="types">tsc --noEmit</option><option value="lint">ESLint</option><option value="vitest">Vitest</option><option value="pytest">pytest</option></select></label>
@@ -298,6 +299,11 @@ function openProjectDesk(seed='',slot='main'){
    $('suggestResult').textContent=''
    const area=$('scope');area.replaceChildren()
    put(area,'p',(v.git?'Git 작업 폴더 · ':'')+'최대 64개, 파일당 256KB 이하, 합계 768KB 미만 · 선택한 파일만 전송')
+   $('codeGoal').dataset.paths=JSON.stringify(v.tracked||[])
+   if(v.context?.length){
+    const banner=put(area,'label','참고 지침 포함 · '+v.context.join(', '))
+    const opt=put(banner,'input','');opt.id='useRules';opt.type='checkbox'
+   }
    const filter=put(area,'input','');filter.placeholder='파일명 검색'
    const list=put(area,'div','','files')
    try{localStorage.setItem(recentKey,JSON.stringify([root,...roots.filter(x=>x!==root)].slice(0,5)))}catch{}
@@ -344,7 +350,7 @@ function openProjectDesk(seed='',slot='main'){
   this.disabled=true
   try{
    out.textContent=''
-   const started=await api({op:'start',mcp,runner:$('extraRunner').value,mode:mode.value,swarm:$('swarmMode').checked,goal:$('codeGoal').value,root,names,fresh,ids,review,strict:$('strictModel').checked,limit,deep,consent:true,previous,test:$('doTest').checked,fallback:$('allowAlternate').checked})
+   const started=await api({op:'start',policy:$('approvalPolicy').value,context:!!$('useRules')?.checked,mcp,runner:$('extraRunner').value,mode:mode.value,swarm:$('swarmMode').checked,goal:$('codeGoal').value,root,names,fresh,ids,review,strict:$('strictModel').checked,limit,deep,consent:true,previous,test:$('doTest').checked,fallback:$('allowAlternate').checked})
    studio.submitted();slot=started?.slot||slot
    await refresh()
   }catch(e){report(e)}finally{this.disabled=false}

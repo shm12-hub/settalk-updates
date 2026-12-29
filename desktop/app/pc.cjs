@@ -1,3 +1,4 @@
+const {streamCall}=require('./providers/stream.mjs')
 const {extraSeats,extraSeat,pcSeat,extraCatalog}=require('./worker/staff-models.js')
 const {respond,executable,adapters,limitedStream}=require('./providers/index.mjs')
 async function adapterAnswer(provider,config,prompt,request,hooks={}){
@@ -5,8 +6,8 @@ async function adapterAnswer(provider,config,prompt,request,hooks={}){
  const signal=AbortSignal.any([AbortSignal.timeout(150000),...(hooks.signal?[hooks.signal]:[])])
  progress.set(request,'응답 대기')
  try{
-  const text=await respond({provider:extraSeats[provider],model:config.model},prompt,{signal,request:hooks.request,run:hooks.run})
-  hooks.log?.('답변',text)
+  const text=await respond({provider:extraSeats[provider],model:config.model},prompt,{signal,request:hooks.request,run:hooks.run,onDelta:hooks.onDelta,onStage:hooks.onStage})
+  if(!hooks.close)hooks.log?.('답변',text)
   return text
  }catch(e){throw Object.assign(e,{category:reason(e)})}
  finally{progress.delete(request)}
@@ -91,7 +92,7 @@ function run(args,input='',cwd=process.cwd(),google=false,timeout=150000,request
   const timer=setTimeout(()=>{expired=true;stopTree(child)},timeout)
   if(request)progress.set(request,'실행 중')
   const onEvent=request?(stage,v)=>{
-   progress.set(request,stage)
+   progress.set(request,stage);hooks?.onStage?.(stage)
    if(!hooks)return
    if(v.type==='thread.started'&&/^[a-f0-9-]{16,64}$/i.test(v.thread_id))hooks.session?.(v.thread_id)
    if(v.item?.type==='agent_message'&&v.type==='item.completed')hooks.log('답변',v.item.text)
@@ -122,10 +123,10 @@ function cleanup(dir){
  catch{console.warn('셋톡 임시 작업 폴더 정리 실패')}
 }
 async function work(api,execute=run){
- const {id:workerId,provider,task:t,role,name,questions=[],config,off}=await api('state')
+ const {officeCode,id:workerId,provider,task:t,role,name,questions=[],config,off}=await api('state')
  if(!pcSeat(provider))throw Error('구독 연결 링크를 확인하세요.')
  const custom=extraSeat(provider)
- if(custom)execute=(choice,text,dir,probe,timeout,key)=>adapterAnswer(provider,choice,text,key)
+ if(custom)execute=(choice,text,dir,probe,timeout,key)=>adapterAnswer(provider,choice,text,key,listeners.get(key))
  const cliArgs=c=>custom?c:provider==='agy'?geminiArgs(catalog,c):argsFor(catalog,c)
  if(off||!config)return
  const {model,effort}=config
@@ -138,6 +139,9 @@ async function work(api,execute=run){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-chat-'))
   try{
    const q=await api('chat-start',ref)
+   const live=streamCall(officeCode,ref.id,name)
+   live.onStage('답변 작성')
+   listeners.set(ref.id,{...live,log:(_,text)=>{if(text)live.onDelta(text)}})
    try{
     let args
     if(custom&&q.planConfig){extraCatalog(q.planConfig);args=q.planConfig}
@@ -154,7 +158,7 @@ async function work(api,execute=run){
     const text=clipped?response.slice(0,5000).toWellFormed():response
     await api('chat-end',{...ref,text,clipped})
    }catch(e){await api('chat-end',{...ref,failed:true,reason:e.category||reason(e)})}
-  }finally{cleanup(dir)}
+  }finally{listeners.get(ref.id)?.close();listeners.delete(ref.id);cleanup(dir)}
   return
  }
  if(!t?.canAct||!t.running)return

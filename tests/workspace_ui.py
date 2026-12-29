@@ -136,8 +136,8 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
               const rail=[...document.querySelectorAll('header nav button')].filter(visible)
               const tags=[...document.querySelectorAll('#zones button,#seats button')].filter(visible).map(rect)
               return screenX(89)>=0 && document.documentElement.scrollWidth<=innerWidth && devicePixelRatio>=1 &&
-                rect(document.querySelector('body>header')).height===44 && rail.length===6 &&
-                rail.includes($('studioNav'))&&rail.every(n=>rect(n).left>=0&&rect(n).right<=innerWidth+1&&rect(n).bottom<=innerHeight+1)&&
+                rect(document.querySelector('body>header')).height===44 && rail.length===5 &&
+                rail.includes($('reportTab'))&&visible($('studioNav'))&&rail.every(n=>rect(n).left>=0&&rect(n).right<=innerWidth+1&&rect(n).bottom<=innerHeight+1)&&
                 tags.every((a,i)=>!intersects(a,rect($('tools3')))&&!tags.slice(i+1).some(b=>intersects(a,b)))
             }"""),(w,h,ratio)
             if w>=821:

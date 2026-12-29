@@ -163,6 +163,10 @@ function render(){
  logEl.innerHTML=drawChat(list)||'<div class="empty"><h3>'+(a?esc(a.name)+' · 개인 채팅':'전체 채팅')+'</h3>첫 메시지를 보내세요.</div>'
  const entries=new Map(list.map(m=>[m.id,m]))
  for(const el of logEl.querySelectorAll('[data-chat-id]'))chatDocs.render(el,entries.get(el.dataset.chatId)?.text||'',el.dataset.chatId)
+ if(!list.length&&isDesktopPC)for(const title of ['버그 원인 찾고 테스트까지','코드 · PR 교차 검수 맡기기','스크린샷 보고 UI 수정하기','매일 아침 자동 브리핑 예약']){
+  const area=logEl.querySelector('.empty')
+  if(area)put(area,'button',title,'template660').onclick=()=>{msg.value=title+' ';msg.dispatchEvent(new Event('input'));msg.focus()}
+ }
  if(a?.busy&&a.kind!=='demo')logEl.innerHTML+='<p class="empty">답변 작성 중…</p>'
  chatStatus(list,a)
  if(bottom)logEl.scrollTop=logEl.scrollHeight
@@ -396,6 +400,11 @@ function updateApproval(){
  $('reportTab').dataset.pending=n||''
  $('openBoard').dataset.total=n||''
  $('reportTab').title=n?'받은함 · 결재 '+n+'건':'받은함'
+ for(const {plate,f} of signs){
+  const status=f===7&&n?'결재 대기':f===2&&state.cards?.some(c=>c.stage==='approve'||c.status==='실패')?'확인 필요':f===5&&state.jobs?.some(j=>/반려|보완/.test(j.status))?'보완 요청':''
+  plate.classList.toggle('needsReview',!!status)
+  if(status)plate.title=status
+ }
  if($('hqApproval'))$('hqApproval').textContent=n?'결재 '+n+'건':'대표실'
  drawKey=''
 }

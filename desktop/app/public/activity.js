@@ -57,6 +57,7 @@ async function liveWork(selected=''){
   tab.dataset.view=key
  }
  const filters=put(view,'div','','workFilters');root.before(filters)
+ if(devMode)put(filters,'button','개발 작업실').onclick=()=>$('studioNav').click()
  const search=put(filters,'input');search.type='search';search.placeholder='업무·담당자 검색';search.setAttribute('aria-label',search.placeholder)
  const filter=put(filters,'select');filter.setAttribute('aria-label','업무 상태')
  for(const label of ['','진행 중','결재 대기','완료'])filter.add(new Option(label||'전체',label))

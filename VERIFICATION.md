@@ -288,3 +288,6 @@ Node 24와 로컬 Chromium으로 npm test를 실행해 PASS 출력 93건을 확�
 
 - 저장소 루트에서 `node scripts/phase-check.mjs`를 실행합니다. 임시 프로필과 SETTALK_REQUIRE_CONPTY=1을 사용하며 12개 명령을 모두 실행하고 실패한 명령과 종료 코드를 JSON으로 남깁니다. Windows에서 전부 통과해야 종료 코드 0입니다.
 - Linux Node 24.24.0 재검사 결과 11/12, ready=false입니다. tests/conpty.mjs에서 Windows ConPTY required로 중단됐습니다. Windows 검증용 번들을 desktop/signed.json으로 읽는 경로와 --legacy 생성 경로는 임시 폴더에서 각각 191개 파일 복원 통과, 기존 6.5.2 수신기에서 손상 거부와 대기 파일 재사용 통과, 작업실 빌드 일치 확인입니다.
+
+## 6.6.0 검증 브랜치
+6.5.3 Actions 52431441626 다섯 작업 통과 후 진행했습니다. Linux Chromium npm test, workspace_ui.py, navigation_ui.py, stream660 통과. 테스트는 모의 모델과 임시 사무실을 사용했습니다. 이미지 분석은 명시적으로 선택한 로컬 모델의 설명을 초안에 넣습니다. 실제 계정·모바일 및 외부 발송 시험은 하지 않았습니다.

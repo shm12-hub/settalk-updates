@@ -114,3 +114,17 @@ body.hq :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
  body.workspace.hq #tools3 :is(#hqLight,#hqSeason){width:90px}
  body.workspace.hq #tools3 .zoom{order:1}
 }
+body.hq #deskNav{margin:0;order:0;font-size:0;padding:4px;flex:none}
+body.hq #deskNav svg{display:block;width:19px;height:19px}
+body.hq .missionShortcut{position:absolute;top:6px;left:6px;z-index:4;font-size:11px}
+.quick660{display:none}
+.wide .quick660{display:block;position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:min(380px,66%);z-index:4}
+.stream660,.hover660,.suggest660{background:var(--bg-surface);color:var(--ink);border:1px solid var(--border);padding:9px;overflow-wrap:anywhere}
+.stream660,.hover660{position:fixed;z-index:45;max-height:30vh;overflow:auto}
+.stream660{right:10px;bottom:76px;width:min(330px,92vw);font-size:12px}
+.hover660{width:218px;font-size:12px}
+.hubTabs,.suggest660{display:flex;gap:4px;flex-wrap:wrap}
+.template660{display:block;margin:5px auto}
+body.hq .inboxSwitch{display:flex}
+body.hq .inboxSwitch button{flex:1;padding:4px;font-size:11px}
+body.hq .zoneLabel.needsReview{box-shadow:inset 3px 0 #ed9a32}

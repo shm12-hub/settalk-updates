@@ -1,3 +1,4 @@
+import {readStream} from './stream.mjs'
 import {spawn} from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
@@ -41,35 +42,38 @@ export function executable(name){
 export function childEnv(){
  return Object.fromEntries(Object.entries(process.env).filter(([key])=>/^(PATH|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|SYSTEMROOT|TMP|TEMP|LANG)$/i.test(key)))
 }
-async function cli(name,args,prompt,cwd,signal){
+async function cli(name,args,prompt,cwd,signal,events){
  const exe=executable(name)
  const env=childEnv()
  if(name==='opencode')Object.assign(env,{OPENCODE_CONFIG_CONTENT:JSON.stringify({permission:{'*':'deny'},mcp:{},share:'disabled'}),OPENCODE_DISABLE_AUTOUPDATE:'1'})
  if(name==='gemini')fs.writeFileSync(path.join(cwd,'deny.toml'),'[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 999\n')
  const js=exe.endsWith('.js')
- const child=spawn(js?process.execPath:exe,js?[exe,...args]:args,{cwd,env,shell:false,windowsHide:true,stdio:['pipe','pipe','ignore']})
+ const child=spawn(js?process.execPath:exe,js?[exe,...args]:args,{cwd,env,shell:false,windowsHide:true,stdio:['pipe','pipe','pipe']})
+ let diagnostic=""
+ child.stderr.on("data",b=>{diagnostic=(diagnostic+b).slice(-2048)})
  const stop=()=>stopTree(child)
  signal.addEventListener('abort',stop,{once:true})
  try{
-  const closed=new Promise((yes,no)=>{child.once('error',no);child.once('close',n=>n===0?yes():no(Error('CLI 응답 실패')))})
+  const closed=new Promise((yes,no)=>{child.once('error',no);child.once('close',n=>n===0?yes():no(Error(/unknown option|unrecognized option|invalid choice/i.test(diagnostic)?'unsupported format':'CLI 응답 실패')))})
   child.stdin.on('error',()=>{});child.stdin.end(prompt)
-  const [output]=await Promise.all([limitedStream(child.stdout),closed])
-  if(name!=='opencode')return output
+  const [output]=await Promise.all([events?readStream(child.stdout,name,events):limitedStream(child.stdout),closed])
+  if(events||name!=='opencode')return output
   return output.split('\n').map(line=>{try{const v=JSON.parse(line);return v.type==='text'?v.part.text:''}catch{return ''}}).join('')
  }finally{signal.removeEventListener('abort',stop);stop()}
 }
-async function requestModel(input,prompt,{run=cli,request=fetch,signal=AbortSignal.timeout(120000),mcp}={}){
+async function requestModel(input,prompt,{run=cli,request=fetch,signal=AbortSignal.timeout(120000),mcp,onDelta,onStage,images}={}){
  const {provider,model}=modelSpec(input),adapter=adapters[provider]
  if(typeof prompt!=='string'||!guard(prompt).trim()||prompt.length>120000)throw new ClientError('요청 범위를 확인하세요.')
  signal.throwIfAborted()
+ onStage?.('응답 대기')
  let text
  if(typeof adapter==='number'){
-  const r=await request('http://127.0.0.1:'+adapter+'/v1/chat/completions',{method:'POST',body:JSON.stringify({model,messages:[{role:'user',content:prompt}],stream:false}),headers:{'Content-Type':'application/json'},redirect:'error',signal})
+  const r=await request('http://127.0.0.1:'+adapter+'/v1/chat/completions',{method:'POST',body:JSON.stringify({model,messages:[{role:'user',content:images?.length?[{type:'text',text:prompt},...images.map(url=>({type:'image_url',image_url:{url}}))]:prompt}],stream:!!onDelta}),headers:{'Content-Type':'application/json'},redirect:'error',signal})
   if(!r.ok){
    await r.body?.cancel().catch(()=>{})
    throw new ClientError(r.status===429?'로컬 모델 사용량 한도에 도달했습니다.':r.status===404?'모델 이름과 로컬 서버 경로를 확인하세요.':'로컬 모델 연결 실패')
   }
-  try{text=JSON.parse(await limitedStream(r.body)).choices?.[0]?.message?.content}
+  try{text=onDelta?await readStream(r.body,"local",{onDelta,onStage}):JSON.parse(await limitedStream(r.body)).choices?.[0]?.message?.content}
   catch(e){if(e instanceof SyntaxError)throw new ClientError('로컬 모델의 JSON 응답을 확인하세요.');throw e}
  }else{
   const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'settalk-provider-'))
@@ -80,7 +84,18 @@ async function requestModel(input,prompt,{run=cli,request=fetch,signal=AbortSign
     fs.writeFileSync(config,JSON.stringify(mcp),{mode:0o600,flag:'wx'})
     args.push('--mcp-config',config,'--permission-mode','dontAsk','--disallowedTools','mcp__*')
    }
-   text=await run(provider,args,prompt,cwd,signal)
+   if(images?.length)throw new ClientError('이미지는 비전 지원 로컬 모델을 선택하세요.')
+   let sent=false
+   const events=onDelta?{onDelta:s=>{sent=true;onDelta(s)},onStage}:undefined
+   const stream=provider==='claude'&&events
+   const flags=stream?[...args,'--verbose','--include-partial-messages']:args
+   if(stream)flags[flags.indexOf('--output-format')+1]='stream-json'
+   try{text=await run(provider,flags,prompt,cwd,signal,events)}
+   catch(e){
+    if(!stream||sent||signal.aborted||e.message!=='unsupported format')throw e
+    text=await run(provider,args,prompt,cwd,signal)
+    onDelta(guard(text))
+   }
   }finally{fs.rmSync(cwd,{recursive:true,force:true,maxRetries:3})}
  }
  if(typeof text!=='string'||!text.trim())throw new ClientError('빈 응답')

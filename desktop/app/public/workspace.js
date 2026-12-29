@@ -19,7 +19,21 @@
   auto.id=devMode?'studioNav':'automationNav'
   if(devMode){auto.textContent='개발 작업실';auto.onclick=()=>openProjectDesk()}
   else auto.onclick=showWorkAutomation
-  $('deskNav').before(auto)
+  const nav=$('home').parentElement
+  nav.before($('deskNav'))
+  $('deskNav').title='새 업무';$('deskNav').setAttribute('aria-label','새 업무')
+  nav.append($('openBoard'),$('reportTab'),$('people'))
+  $('openBoard').innerHTML=icon('board')+'미션'
+  $('openBoard').title='미션 · 작업실'
+  $('room').append(auto)
+  auto.classList.add('missionShortcut')
+  $('people').onclick=()=>{
+   directory()
+   const bar=put(modal,'div','','hubTabs')
+   modal.querySelector('h2')?.after(bar)
+   for(const [name,action] of [['직원·모델',directory],['스킬',async()=>secretaryUI.manage(await localAction('secretary',{op:'view'}))],['MCP 도구',()=>{modal.close();if(devMode)openProjectDesk();else officeNotice('개발 사무실에서 프로젝트를 선택하세요.')}],['예약·자동화·기기',showWorkAutomation]])
+    put(bar,'button',name).onclick=action
+  }
   $('people').title='직원·연결'
  }
  $('reportTab').append(document.createTextNode('받은함'))
@@ -138,7 +152,21 @@
   more.onclick=()=>{expanded=!expanded;more.textContent=expanded?'자주 쓰는 기능만 보기':'전체 기능 보기';input.oninput()}
   const empty=put($('actionBox'),'p','검색 결과가 없어요.','searchEmpty')
   const visible=()=>items.filter(x=>!x.b.hidden)
+  const results=put($('actionBox'),'section','','historyResults')
+  let debounce,revision=0
   input.oninput=()=>{
+   const seq=++revision
+   clearTimeout(debounce);results.replaceChildren()
+   if(isDesktopPC&&input.value.trim())debounce=setTimeout(async()=>{
+    try{
+     const {rows}=await localAction('search',{q:input.value})
+     if(seq!==revision||!results.isConnected)return
+     if(rows.length)empty.hidden=true
+     for(const r of rows)put(results,'button',r.kind+' · '+r.title+' '+r.body.slice(0,80),'option').onclick=()=>{
+      show(r.title,'<pre></pre>');modal.querySelector('pre').textContent=r.body
+     }
+    }catch{}
+   },220)
    const q=input.value.trim().toLowerCase().replace(/\s/g,'')
    more.hidden=!!q
    more.setAttribute('aria-expanded',String(expanded))
@@ -203,4 +231,120 @@
  split.onkeydown=e=>{
   if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();set(+split.getAttribute('aria-valuenow')+(e.key==='ArrowLeft'?10:-10))}
  }
+})()
+
+;(()=>{
+ if(!isDesktopPC)return
+ const quick=put($('room'),'input','','quick660')
+ quick.placeholder='비서에게 요청할 내용 입력 후 Enter'
+ quick.onkeydown=e=>{
+  if(e.key!=='Enter'||e.isComposing)return
+  const text=quick.value.trim()
+  if(!text)return
+  newWorkEntry()
+  const input=$('deskText')||document.querySelector('#deskPane textarea:last-of-type')
+  if(input&&!input.value){input.value=text;input.dispatchEvent(new Event('input'));quick.value=''}
+ }
+ const stream=put(document.body,'section','','stream660')
+ stream.hidden=true
+ const live=new Map()
+ window.addEventListener('settalk-stream',e=>{
+  const rows=e.detail
+  stream.hidden=!rows.length
+  for(const [key,node] of live)if(!rows.some(r=>r.id===key)){node.remove();live.delete(key)}
+  for(const r of rows){
+   let card=live.get(r.id)
+   if(!card){
+    card=put(stream,'article')
+    live.set(r.id,card)
+    const steps=put(card,'details','','streamSteps')
+    put(steps,'summary');put(steps,'small');put(card,'p')
+   }
+   card.querySelector('summary').textContent=r.name+' · '+(r.steps.at(-1)||'응답 작성 중')
+   card.querySelector('small').textContent=r.steps.join(' → ')
+   card.querySelector('p').textContent=r.text.slice(-330)||'…'
+  }
+ })
+ let timer,popup
+ $('seats').addEventListener('mouseover',e=>{
+  const seat=e.target.closest('.seat')
+  if(!seat)return
+  clearTimeout(timer)
+  timer=setTimeout(()=>{
+   const a=visibleTeam[seat.dataset.i]
+   if(!a||!seat.isConnected)return
+   popup?.remove()
+   popup=put(document.body,'aside','','hover660')
+   const r=seat.getBoundingClientRect(),job=state.jobs?.find(j=>j.owner===a.id||j.worker===a.id)
+   popup.style.left=Math.max(0,Math.min(innerWidth-230,r.left))+'px'
+   popup.style.top=Math.max(0,Math.min(innerHeight-150,r.bottom-3))+'px'
+   put(popup,'strong',a.name+' · '+(a.config?.model||'기본'))
+   put(popup,'p',(a.busy?'작업 중':connected(a)?'접속 중':'오프라인')+(job?' · '+(job.goal||'업무')+' · '+Math.max(0,Math.floor((Date.now()-(job.at||Date.now()))/60000))+'분':''))
+   put(popup,'button','1:1 채팅').onclick=()=>{popup.remove();openChat(a.id)}
+   put(popup,'button','작업 보기').onclick=()=>{popup.remove();liveWork(job?.id)}
+   popup.onmouseenter=()=>clearTimeout(timer);popup.onmouseleave=()=>popup.remove()
+  },150)
+ })
+ $('seats').addEventListener('mouseout',()=>{clearTimeout(timer);timer=setTimeout(()=>popup?.remove(),180)})
+ const input=e=>e.target===msg||e.target.id==='codeGoal'
+ async function picture(e){
+  if(!input(e))return
+  const files=Array.from((e.clipboardData||e.dataTransfer).files)
+  if(!files.length)return
+  e.preventDefault();e.stopImmediatePropagation()
+  const field=e.target
+  try{
+   if(files.length>4||files.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>5242880))throw Error('PNG, JPEG, WebP만 장당 5MB까지 4장 가능합니다.')
+   const model=team.find(a=>['ollama','studio'].includes(a.provider)&&a.config&&(!dm||field!==msg||a.id===dm))
+   if(!model)throw Error('비전 지원 Ollama 또는 LM Studio 직원을 연결하세요.')
+   if(!await inlineCheck(model.name+' · '+model.config.model+'로 이미지 '+files.length+'장을 분석하고 설명을 초안에 추가할까요? 비전 지원 모델이 필요합니다.'))return
+   const images=await Promise.all(files.map(f=>new Promise((yes,no)=>{const r=new FileReader();r.onload=()=>yes(r.result);r.onerror=no;r.readAsDataURL(f)})))
+   const before=field.value,owner=dm
+   const v=await localAction('vision',{images,id:model.id,confirm:'vision'})
+   if(!field.isConnected||field.value!==before||field===msg&&owner!==dm)throw Error('대화나 초안이 변경되어 추가하지 않았습니다.')
+   field.value+='\n[이미지 설명] '+v.text;field.dispatchEvent(new Event('input'))
+  }catch(error){err(error)}
+ }
+ for(const type of ['paste','drop'])document.addEventListener(type,picture,true)
+ document.addEventListener('dragover',e=>{if(input(e))e.preventDefault()})
+ let suggestions,seq=0
+ document.addEventListener('input',async e=>{
+  if(!input(e))return
+  const field=e.target,id=++seq
+  suggestions?.remove()
+  const m=field.value.match(/(?:^|\s)([@/])([^\s]*)$/)
+  if(!m)return
+  try{
+   const list=m[1]==='/'?(await localAction('secretary',{op:'view'})).skills.items.map(s=>[s.name,s.method+' '+s.criteria]):
+    [...team.map(a=>[a.name,'@'+a.name]),...JSON.parse(field.dataset.paths||'[]').map(n=>[n,'@'+n])]
+   if(id!==seq)return
+   suggestions=put(field.parentElement,'div','','suggest660')
+   for(const [name,value] of list.filter(([n])=>n.includes(m[2])).slice(0,6)){
+    const b=put(suggestions,'button',name);b.type='button'
+    b.onclick=()=>{field.value=field.value.slice(0,-1-m[2].length)+value+' ';suggestions.remove();field.focus();field.dispatchEvent(new Event('input'))}
+   }
+  }catch{}
+ })
+})()
+;(()=>{
+ if(!isDesktopPC)return
+ let controller
+ async function watch(){
+  if(controller||document.hidden)return
+  controller=new AbortController()
+  try{
+   const r=await fetch('/local/chat-stream',{method:'POST',body:'{}',signal:controller.signal})
+   if(!r.ok)return
+   const reader=r.body.pipeThrough(new TextDecoderStream()).getReader()
+   let buf=''
+   while(true){
+    const {value,done}=await reader.read()
+    if(done)break
+    const lines=(buf+value).split('\n\n');buf=lines.pop()
+    for(const line of lines)if(line.startsWith('data: '))window.dispatchEvent(new CustomEvent('settalk-stream',{detail:JSON.parse(line.slice(6))}))
+   }
+  }catch{}finally{controller=null;window.dispatchEvent(new CustomEvent('settalk-stream',{detail:[]}));setTimeout(watch,5000)}
+ }
+ document.addEventListener('visibilitychange',()=>document.hidden?controller?.abort():watch())
+ watch()
 })()

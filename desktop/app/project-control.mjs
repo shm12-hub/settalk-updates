@@ -35,6 +35,8 @@ export function controls(job,save,notify){
   pending.clear();job.pending=[]
  }
  async function command(name,onceOnly=false){
+  if(job.policy==='plan')throw Error('계획만 모드입니다.')
+  if(job.policy==='ask'||job.policy==='safe'&&!(/^(?:오프라인 Docker · (?:tsc --noEmit|eslint .|vitest run)|node(?:.exe)? .*--(?:check|test)b)/.test(name)))onceOnly=true
   await ready()
   if(onceOnly||['ask','edit'].includes(job.mode)&&!granted.has(name)){
    const id=randomUUID()

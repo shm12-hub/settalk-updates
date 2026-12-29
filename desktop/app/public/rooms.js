@@ -425,11 +425,15 @@ const conversations=(()=>{
    const caret=focused?document.activeElement.selectionStart:0
    bar.replaceChildren()
    const switcher=put(bar,'div','','inboxSwitch')
-   for(const [staff,title] of [[false,'채팅방'],[true,'1:1 대화']]){
+   for(const [staff,title] of [[false,'전체'],[true,'1:1'],['meet','회의/라운지']]){
     const b=put(switcher,'button',title)
     b.setAttribute('aria-pressed',String(staffView===staff))
-    if(staff&&unread.size)b.classList.add('hasUnread')
+    if(staff===true&&unread.size)b.classList.add('hasUnread')
     b.onclick=()=>{if(staff===staffView)return;staffView=staff;bar.scrollTop=0;paint();officeMotion.cascade(bar,'.talkItem')}
+   }
+   if(staffView==='meet'){
+    for(const name of ['회의실','라운지'])put(bar,'button',name,'talkItem').onclick=()=>listRooms(name)
+    return
    }
    const search=put(bar,'input','','roomSearch');search.type='search';search.id='roomSearch'
    search.placeholder=staffView?'직원 이름 검색':'채팅방 이름 검색'
