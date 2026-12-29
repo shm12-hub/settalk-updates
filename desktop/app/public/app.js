@@ -422,12 +422,13 @@ function scene(list){
   })
   const indices=list.map((a,i)=>i).filter(i=>floorFor(list[i].level)===f)
   const {pods}=planSeats(list,indices)
+  const row=deskRow(f,indices.length)
   let k=0
   for(const pod of pods){
    const managed=pod.lead!==null,group=managed?[pod.lead,...pod.members]:pod.members
-   const step=248/indices.length,start=215+k*step
+   const step=row.step,start=row.start+(k-.5)*step
    for(const i of group){
-    const x=f===7?450:Math.round(215+(k++ + .5)*step)
+    const x=f===7?450:Math.round(row.start+k++*step)
     hqSeats.set(list[i].id,{x,floor:f,step})
     if(managed)teamSeats[i]=pod
    }
@@ -463,7 +464,7 @@ function frame(now){
  if(!width||!height)return
  // Fit the building first, then reveal the river if the window has room.
  const dpr=window.devicePixelRatio||1
- const scale=Math.max(.72,Math.min(width/466,(height-76)/344))
+ const scale=Math.min(width/466,Math.max(.72,(height-76)/344))
  unit=Math.round(scale*zoom*dpr*640)/(640*dpr)
  const pos=[width,height,zoom,panX,panY,dpr].join()
  if(pos!==viewKey)drawKey=''

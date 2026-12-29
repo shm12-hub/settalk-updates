@@ -3,7 +3,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {gzipSync,gunzipSync} from 'node:zlib'
 const sha=b=>createHash('sha256').update(b).digest('hex')
-export function pack(dir,base='build-tools/baseline-4.0.3'){
+function signingKey(){
+ return fs.readFileSync(process.env.SETTALK_LOCAL_KEY||'.settalk-signing/release.pem')
+}
+export function pack(dir,base='build-tools/baseline-4.0.3',key=signingKey()){
  const files={}
  for(const name of fs.readdirSync(dir,{recursive:true}).sort()){
   const file=path.join(dir,name)
@@ -23,11 +26,26 @@ export function pack(dir,base='build-tools/baseline-4.0.3'){
  }
  const tag='v'+JSON.parse(fs.readFileSync(path.join(dir,'package.json'))).version
  const data=gzipSync(JSON.stringify({repo:'shm12-hub/settalk-updates',base:'4.0.3',tag,files}))
- const signature=sign(null,data,fs.readFileSync('.settalk-signing/release.pem'))
+ const signature=sign(null,data,key)
  if(!verify(null,data,fs.readFileSync(path.join(base,'official.pem')),signature))throw Error('key mismatch')
  return JSON.stringify({payload:data.toString('base64'),signature:signature.toString('base64')})+'\n'
 }
-if(process.argv[1]===import.meta.filename)fs.writeFileSync('stable.json',pack(process.argv[2]))
+if(process.argv[1]===import.meta.filename){
+ const args=process.argv.slice(2)
+ const legacy=args.includes('--legacy')
+ const paths=args.filter(x=>x!=='--legacy')
+ if(paths.length>1||paths.some(x=>x.startsWith('-')))throw Error('Expected [app-directory] [--legacy]')
+ const key=signingKey()
+ const bundle=Buffer.from(pack(paths[0]||'desktop/app',undefined,key))
+ if(legacy)fs.writeFileSync('stable.json',bundle)
+ else{
+  const {index}=releaseAssets(bundle,key,fs.readFileSync('build-tools/baseline-4.0.3/official.pem'))
+  fs.mkdirSync('dist',{recursive:true})
+  fs.writeFileSync('dist/settalk-signed.json',bundle)
+  fs.writeFileSync('stable.json',index)
+  console.log('Signed release index',index.length,'bytes, bundle',bundle.length,'bytes')
+ }
+}
 
 // Offline only. The caller chooses where to stage the two files after legacy migration.
 export function releaseAssets(bundle,privateKey,publicKey){

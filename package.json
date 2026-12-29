@@ -1,6 +1,6 @@
 {
   "name": "settalk-source",
-  "version": "6.5.2",
+  "version": "6.5.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,7 +14,7 @@
     "build:windows": "python build-tools/installer463.py",
     "sync:shared": "node scripts/shared-source.mjs --sync",
     "setup": "node scripts/shared-source.mjs && node scripts/materialize-assets.mjs",
-    "pretest": "npm run setup",
+    "pretest": "node -e \"if(process.platform==='win32'&&process.env.SETTALK_REQUIRE_CONPTY==='1')require('child_process').execFileSync(process.execPath,['scripts/phase-check.mjs'],{stdio:'inherit'})\"",
     "prebuild:web": "npm run setup",
     "prebuild:windows": "npm run setup"
   }

@@ -8,6 +8,7 @@
  --ink:light-dark(#202329,#f0f1f3);
  --muted:light-dark(#5e646f,#b9bec6);
  --accent:light-dark(#1559bb,#91c0ff);
+ --action-hover:color-mix(in srgb,var(--action-bg) 88%,black);
  --action-bg:light-dark(#1559bb,#285ba3);
  --highlight:light-dark(#eaedf0,#383c41);
  --danger:light-dark(#b72436,#ff98a4);

@@ -1,13 +1,12 @@
-import {releaseAssets} from '../build-tools/make-stable.mjs'
+import {pack,releaseAssets} from '../build-tools/make-stable.mjs'
 // Offline rehearsal only. No repository manifests or installation files are changed.
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import assert from 'node:assert/strict'
-import {createHash,createPrivateKey,createPublicKey,sign} from 'node:crypto'
-import {gzipSync} from 'node:zlib'
+import {createHash,createPrivateKey,createPublicKey} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
-import {verifyStage,repo,readRelease} from '../desktop/app/stable.mjs'
+import {verifyStage,readRelease} from '../desktop/app/stable.mjs'
 const input=process.env.SETTALK_LOCAL_KEY
 if(!input)throw Error('로컬 서명 키 경로가 없습니다.')
 const key=createPrivateKey(fs.readFileSync(input))
@@ -20,25 +19,7 @@ try{
  for(const name of ['desktop/app','package.json','build-tools/baseline-4.0.3'])fs.cpSync(name,path.join(dir,name),{recursive:true})
  const app=path.join(dir,'desktop/app')
  const tag='v'+JSON.parse(fs.readFileSync(path.join(app,'package.json'))).version
- const files={}
- for(const n of fs.readdirSync(app,{recursive:true}).sort()){
-  const full=path.join(app,n),stat=fs.lstatSync(full)
-  if(stat.isDirectory())continue
-  assert(stat.isFile())
-  const source=fs.readFileSync(full)
-  const base=path.join(dir,'build-tools/baseline-4.0.3',n)
-  const old=fs.existsSync(base)?fs.readFileSync(base):Buffer.alloc(0)
-  const entry=files[n.split(path.sep).join('/')]={sha:sha(source)}
-  if(!old.equals(source)){
-   let prefix=0,suffix=0
-   const len=Math.min(old.length,source.length)
-   while(prefix<len&&old[prefix]===source[prefix])prefix++
-   while(prefix+suffix<len&&old[old.length-suffix-1]===source[source.length-suffix-1])suffix++
-   Object.assign(entry,{prefix,suffix,data:source.subarray(prefix,source.length-suffix).toString('base64')})
-  }
- }
- const payload=gzipSync(JSON.stringify({repo,base:'4.0.3',tag,files}))
- const envelope=JSON.stringify({payload:payload.toString('base64'),signature:sign(null,payload,key).toString('base64')})
+ const envelope=pack(app,path.join(dir,'build-tools/baseline-4.0.3'),key)
  for(const name of ['stable.json','desktop/signed.json'])fs.writeFileSync(path.join(dir,name),envelope,{mode:0o600})
  const result=execFileSync(process.execPath,[path.resolve('scripts/verify-release.mjs')],{cwd:dir,encoding:'utf8'})
  const bundle=Buffer.from(envelope)

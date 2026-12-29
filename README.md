@@ -1,6 +1,6 @@
 # 셋톡 · SetTalk
 
-개인용 AI 사무실의 PC 프로그램과 초대 링크 웹 서비스 전체 소스입니다. 현재 기준 버전은 **6.5.1**입니다.
+개인용 AI 사무실의 PC 프로그램과 초대 링크 웹 서비스 전체 소스입니다. 현재 기준 버전은 **6.5.3**입니다.
 
 Node.js 24 이상을 사용합니다. PC 실행 대상은 Windows x64이며, 자동 테스트와 웹 빌드는 Linux에서도 실행할 수 있습니다.
 
@@ -334,8 +334,13 @@ Docker가 있는 PC에서 저장소 루트를 기준으로 `docker build -f dock
 - 데스크톱은 Canvas 2D와 저장소의 PNG 두 개를 사용합니다. 원본 픽셀 도안은 scripts/hq-sprites.py에 있으며 선택적으로 Pillow로 다시 생성할 수 있습니다. 웹과 옛 설치 기준본에 필요한 기존 에셋은 assets/art.js.gz에서 복원합니다.
 - 로컬 검증과 실제 배포 범위는 VERIFICATION.md에 기록했습니다. 기존 설치본이 새 인덱스 형식을 모르므로 구형 사용자의 업그레이드 경로를 먼저 확보해야 합니다.
 
-### 6.5.1 오프라인 검사 범위
+### 6.5.3 오프라인 검사 범위
 
 Docker 검사 이미지는 TypeScript, ESLint, Vitest, pytest를 포함합니다. 네트워크를 끄고 호스트의 node_modules와 비밀 파일을 제외합니다. 외부 라이브러리가 필요한 프로젝트는 의존성 누락으로 npm test 또는 npm run build가 실패할 수 있습니다. 해당 프로젝트의 검증 통과로 처리하지 않습니다.
 
-서명 권한이 있는 환경에서 SETTALK_LOCAL_KEY에 키 경로를 지정하고 `node scripts/check-local-signature.mjs --stage-index ../stage-651`을 실행하면 새 경로에 stable.json과 settalk-signed.json을 만듭니다. 이 명령은 게시하지 않습니다. 경량 인덱스 전환 시 6.5.0 미만 설치본의 별도 복구 경로와 대상 태그의 번들 다운로드 및 해시 검증을 먼저 확인합니다. 검증 스크립트는 경량 형식에서 동일 번들의 로컬 사본 desktop/signed.json을 사용합니다.
+### 6.5.3 업데이트 준비
+
+1. 저장소 루트에서 SETTALK_LOCAL_KEY에 소유자가 보관한 개인 키 경로를 지정합니다. `node build-tools/make-stable.mjs`는 로컬 stable.json과 dist/settalk-signed.json을 생성합니다. 기존 형식은 별도의 복구 시험에서만 `--legacy`로 생성합니다. 두 명령 모두 루트 stable.json을 바꾸므로 별도로 시험할 때는 `node scripts/check-local-signature.mjs --stage-index build-tools/out/653-test`로 새 폴더에 출력합니다.
+2. `node scripts/verify-release.mjs --bundle dist/settalk-signed.json`으로 인덱스와 번들, 소스 191개를 비교합니다. 별도 폴더를 사용했다면 `node scripts/verify-release.mjs --stage build-tools/out/653-test`를 실행합니다. 이전 버전 복원은 `node tests/upgrade653.mjs 3d9791a build-tools/out/653-test`로 확인합니다. 로컬 이력이 다르면 같은 6.5.2 소스의 커밋을 사용합니다.
+3. 배포 전 Windows 검증에는 아직 게시하지 않은 번들을 사용합니다. 검증용 브랜치에서만 desktop/signed.json에 동일한 번들을 두면 CI가 이를 읽습니다. 해당 사본은 main에 포함하지 않습니다. 6.5.0 미만 설치본은 6.5.2 복구 경로를 먼저 확보합니다.
+4. 배포 승인 후 GitHub Releases의 v6.5.3에 settalk-signed.json을 먼저 올립니다. `node scripts/verify-release.mjs --bundle dist/settalk-signed.json --online`으로 실제 다운로드가 로컬 번들과 일치한 후에만 인덱스를 공식 채널로 전환합니다. 게시 전 인덱스만 main에 반영하면 사용자가 번들을 받을 수 없습니다.

@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -51,7 +52,7 @@ for(const [asset,w,h] of [['staff',384,384],['furniture',768,48],['river',640,10
  const data=fs.readFileSync('desktop/app/public/'+asset+'.png')
  assert.deepEqual([data.readUInt32BE(16),data.readUInt32BE(20)],[w,h])
 }
-for(const sheet of ['tokens','shell','panels','hq'])assert(!/Malgun Gothic|#7054ea|#f6f6fc|#ddeafa88|border-radius:\s*(?:1[7-9]|2[0-4])px/i.test(read(sheet+'.css')),sheet)
+for(const sheet of ['tokens','shell','panels','hq'])assert(!/Malgun Gothic|#583fd2|#7054ea|#f6f6fc|#ddeafa88|border-radius:\s*(?:1[7-9]|2[0-4])px/i.test(read(sheet+'.css')),sheet)
 assert(['staff.png','furniture.png','river.png','tower.png','garden.png','hq-sim.js','hq-canvas.js'].reduce((n,k)=>n+fs.statSync('desktop/app/public/'+k).size,0)<400*1024)
 console.log('PASS HQ desktop Canvas assets under 400 KiB, four stylesheets and in-app mobile decisions')
 for(const floor of [2,6,8]){
@@ -70,3 +71,28 @@ for(const floor of [2,6,8]){
  }
 }
 console.log('PASS separate rest reservations on floors 2, 6 and rooftop, lift reaches roof')
+const {deskRow,headquarters}=vm.runInNewContext(read('hq-canvas.js')+'\n({deskRow,headquarters})',{
+ Image:class{naturalWidth=1},document:{createElement:()=>({getContext:()=>background})}
+})
+for(const [floor,right] of [[2,436],[3,478],[4,437],[5,478],[6,418]]){
+ for(let count=1;count<=48;count++){
+  const row=deskRow(floor,count),shared=deskRow(floor,count,true)
+  assert(row.start-26>=247 && row.start+row.step*(count-1)+8<=right)
+  assert(shared.step>=32 && shared.start+shared.step*(row.desks-1)+6<=right)
+ }
+}
+const four=deskRow(2,4)
+for(let i=0;i<4;i++){
+ const x=Math.round(four.start+four.step*i)
+ assert(x>=252&&x<=418&&x-26>247&&x-26+32<436)
+}
+const background={scale(){},createLinearGradient:()=>({addColorStop(){}}),drawImage(){},fillRect(){}}
+const layers=[]
+const output={setTransform(){},fillRect(){},drawImage(){layers.push(this.imageSmoothingEnabled)}}
+const paint=headquarters({width:720,height:405,getContext:()=>output},()=>{})
+paint({minute:1,day:1},1,true,false,new Map(),{lift:{floor:1,door:0},actors:new Map([['a',{id:'a',x:300,floor:2}]])},1,new Set(),1)
+// Reviewed atlas with all seven floor plates baked in.
+assert.equal(createHash('sha256').update(fs.readFileSync('desktop/app/public/tower.png')).digest('hex'),
+ '27abdb28449d179191e6e244a285872ebce2a13e53a74c3976a783a5044adfb1')
+assert.deepEqual(layers,[true,false])
+console.log('PASS desk bounds, seven floor markers and sharp staff rendering')

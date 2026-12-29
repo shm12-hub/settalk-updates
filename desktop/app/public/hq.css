@@ -86,12 +86,11 @@ body.hq #room #seats .seat:is(:hover,:focus-visible) span{width:max-content;max-
 body.hq [hidden],body.workspace.hq>header nav :is(#launchers,#taskNav,[hidden]),body.workspace.hq #tools3 [hidden]{display:none}
 body.hq>header #profile{width:30px;height:30px;min-width:30px;margin:0;padding:0;font-size:12px}
 body.hq>header #settings[hidden]~#profile{display:grid}
-body.hq #zones button[data-floor]::before{content:attr(data-floor);font:600 10px monospace;color:#ffd799}
-body.hq #room.compactMap #zones button[data-floor]::before{display:none}
 body.hq #roomBar,body.hq #deskPane .deskCard,body.hq #modal .crewCard,body.hq .bubbleRow p{border-radius:var(--panel);border:1px solid var(--border);background:var(--bg-surface);color:var(--ink)}
 body.hq .bubbleRow.mine p,body.hq #log .mine p{background:var(--highlight);color:var(--ink)}
 body.hq #modal,body.hq #chatSide{background:var(--bg-surface);color:var(--ink)}
 body.hq :is(.primary,#send){background:var(--action-bg);color:white}
+body.hq :is(.primary,#send):enabled:hover{background:var(--action-hover)}
 body.hq :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 @media(max-width:820px){
  body.workspace.hq>header{gap:3px;padding:0 7px}

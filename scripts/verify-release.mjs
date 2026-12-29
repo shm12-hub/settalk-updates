@@ -5,16 +5,32 @@ import {verify,createHash} from 'node:crypto'
 import {gunzipSync} from 'node:zlib'
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const key=fs.readFileSync('build-tools/baseline-4.0.3/official.pem')
-const env=JSON.parse(fs.readFileSync('stable.json'))
+const args=process.argv.slice(2)
+const online=args.at(-1)==='--online'
+if(online)args.pop()
+assert(!args.length||(args.length===2&&['--stage','--bundle'].includes(args[0])&&args[1]),'Expected [--stage directory | --bundle file] [--online]')
+const manifest=fs.readFileSync(path.join(args[0]==='--stage'?args[1]:'.','stable.json'))
+const env=JSON.parse(manifest)
 const body=Buffer.from(env.payload,'base64')
 assert(verify(null,body,key,Buffer.from(env.signature,'base64')))
 let v=JSON.parse(gunzipSync(body,{maxOutputLength:90000000}))
+if(args.length||online)assert.equal(v.format,'release-index-v1')
 if(v.format==='release-index-v1'){
- assert(fs.statSync('stable.json').size<=50000)
+ assert(manifest.length<=50000)
+ assert(/^v[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$/.test(v.tag))
  assert.equal(v.repo,'shm12-hub/settalk-updates')
  assert.equal(v.base,'4.0.3')
  assert.equal(v.url,'https://github.com/'+v.repo+'/releases/download/'+v.tag+'/settalk-signed.json')
- const asset=fs.readFileSync('desktop/signed.json')
+ const local=args[0]==='--bundle'?args[1]:args[0]==='--stage'?path.join(args[1],'settalk-signed.json'):
+  fs.existsSync('dist/settalk-signed.json')?'dist/settalk-signed.json':'desktop/signed.json'
+ let asset
+ if(online||(!args.length&&process.env.GITHUB_ACTIONS==='true'&&!fs.existsSync(local))){
+  // Use the desktop verifier and its restricted redirect policy for the published asset.
+  const {readRelease}=await import('../desktop/app/stable.mjs')
+  asset=(await readRelease(manifest)).raw
+  if(args.length)assert.equal(sha(asset),sha(fs.readFileSync(local)))
+  console.log('PASS published release asset',v.tag)
+ }else asset=fs.readFileSync(local)
  assert.equal(sha(asset),v.sha256)
  const signed=JSON.parse(asset),raw=Buffer.from(signed.payload,'base64')
  assert(verify(null,raw,key,Buffer.from(signed.signature,'base64')))

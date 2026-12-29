@@ -1,5 +1,14 @@
 // Coordinates are native pixels in a 640 × 360 cutaway. Cache all stationary layers.
 const hqY=f=>337-(f-1)*39
+// Keep the entire 32px desk and 16px actor between fixed furniture.
+function deskRow(floor,count,shared=false){
+ const left=252,right=418
+ const span=right-left,desks=Math.min(count,Math.floor(span/34))
+ if(shared)count=desks
+ const step=(span-34)/Math.max(1,count-1)
+ const start=left+26+(count===1?(span-34)/2:0)
+ return {start,step:count===1?span:step,desks}
+}
 function headquarters(canvas,invalidate){
  const base=document.createElement('canvas')
  base.width=1280;base.height=720
@@ -36,8 +45,13 @@ function headquarters(canvas,invalidate){
     tile(f===6?2:f===2||f===7?7:dev?0:1,478,y-3)
     if(f===6||f===7)tile(2,f===6?418:267,y-2)
     if(f===2)tile(8,436,y)
-    if(f===4||f===7)tile(9,f===7?437:305,y)
-    for(const h of seats.values())if(h.floor===f&&f!==7)tile(dev&&f===2?0:1,h.x-26,y)
+    if(f===4||f===7)tile(9,437,y)
+    if(f!==7){
+     const count=Array.from(seats.values()).filter(h=>h.floor===f).length
+     // Large teams share desks without stacking identical tiles.
+     const row=deskRow(f,count,true)
+     for(let i=0;i<row.desks;i++)tile(dev&&f===2?0:1,Math.round(row.start+i*row.step)-26,y)
+    }
    }
    if(off&&f!==7)rect(149,y-34,388,34,'#11192dc9')
   }
@@ -54,6 +68,7 @@ function headquarters(canvas,invalidate){
   out.setTransform(canvas.width/640,0,0,canvas.height/360,0,0)
   out.imageSmoothingEnabled=canvas.width<base.width
   out.drawImage(base,0,0,640,360)
+  out.imageSmoothingEnabled=false
   const box=(...args)=>rect(...args,out),lift=sim.lift,y=Math.round(hqY(lift.floor))
   box(106,y-33,34,33,'#223448');box(108,y-31,30,30,'#89ccd4')
   for(const a of sim.actors.values()){

@@ -128,6 +128,15 @@ for x in [510,542,802,834]:rect(x,47,5,58,ink);rect(x,48,1,57,gold)
 for x in range(504,846,12):rect(x,40,7,11,'825039')
 rect(496,47,360,6,ink);rect(496,51,360,2,gold)
 for x in range(530,832,52):line(x,53,x,62,ink);oval(x-3,61,7,5,'fff7bf')
+# Shaft plates, centered 16 logical pixels above each floor.
+origin(0,0)
+digits=['','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001010010010']
+for floor in range(1,8):
+    y=2*(337-(floor-1)*39-16)
+    rect(178,y-14,34,28,'132637')
+    for i,bits in enumerate((digits[floor],'111100110100100')):
+        for j,bit in enumerate(bits):
+            if bit=='1':rect(180+i*16+j%3*4,y-10+j//3*4,4,4,'fce6bb')
 save('tower')
 # Leaf clusters, branching trunks and snow caps.
 sheet(88*4,102)

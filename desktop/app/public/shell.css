@@ -31,7 +31,6 @@ i{width:9px;height:9px;background:#25bc82;display:inline-block;border-radius:50%
 .idle{background:#ffb639}
 .off{background:#a8acba}
 .primary{background:var(--accent);color:white;font-size:14px;padding:11px 16px}
-.primary:hover{background:#583fd2;color:white}
 .map{flex:1;min-height:0;display:flex;overflow:auto;container-type:size;scrollbar-width:thin}
 #room{margin:auto;position:relative;flex:none;width:100%;aspect-ratio:480/344;max-width:calc(139.53cqh * var(--z,1));container-type:inline-size}
 canvas{width:100%;filter:drop-shadow(0 6px 1px #50305612)}
@@ -411,7 +410,7 @@ nav button svg{display:none}
 .toolbar #add{background:var(--bg-sidebar);color:#1566d1}
 .toolbar #add:hover,#levels button:hover,.toolbar #floorActions:hover{background:var(--highlight);color:#1260c7}
 .primary,#boardBar .primary,#compose #send{background:var(--accent);border:0;color:white;font-weight:650;border-radius:var(--control)}
-.primary:hover,#compose #send:hover{background:#1162d4}
+.primary:hover,#compose #send:hover{background:var(--action-hover)}
 #delegate{font-size:15px;padding:0 18px}
 #zones .zoneLabel{font-family:inherit;font-weight:650;border:1px solid var(--border);padding:5px 10px;border-radius:var(--control)}
 #zones .zoneLabel:hover{color:white;filter:brightness(1.13)}
