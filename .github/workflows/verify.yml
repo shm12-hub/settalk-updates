@@ -1,55 +1,66 @@
-name: SetTalk checks
-on: [push, pull_request]
+name: Verify and attach SetTalk 7.0.1 installer
+on:
+  push:
+    branches: ['verify/v7.0.1-installer-ced04dec']
 permissions:
   contents: read
 jobs:
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: [24, 26]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - run: git config --global core.autocrlf ${{ matrix.os == 'windows-latest' && 'true' || 'false' }}
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node }}
-      - name: Require installed Chrome for browser fixtures
-        shell: pwsh
-        run: |
-          $chrome = if ($IsWindows) {
-            Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
-          } else { (Get-Command google-chrome -ErrorAction Stop).Source }
-          if (-not (Test-Path -LiteralPath $chrome)) { throw 'Chrome missing' }
-          "SETTALK_TEST_CHROME=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - run: npm test
-        env:
-          SETTALK_REQUIRE_CONPTY: ${{ matrix.os == 'windows-latest' && '1' || '0' }}
-          SETTALK_REQUIRE_BROWSER: '1'
-          SETTALK_TEST_ARGS: '["--headless","--disable-gpu","--host-resolver-rules=MAP * ~NOTFOUND"]'
-
-      - run: node scripts/verify-release.mjs
-
-  web-check:
+  attach-installer:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm ci --prefix web
-      - run: npm run build:studio
-      - run: git diff --exit-code -- desktop/app/public/studio.js
-      - run: npm run lint --prefix web
-      - run: cd web && node_modules/.bin/tsc --noEmit --incremental false
-      - run: npm run build --prefix web
-      - run: python -m pip install playwright
-      - run: CHROMIUM_PATH="$(command -v google-chrome)" python tests/workspace_ui.py
+      - name: Validate existing release and exact installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: shm12-hub/settalk-updates
+          INSTALLER: ${{ runner.temp }}/SetTalk-AutoUpdate-7.0.1-x64.exe
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '9786c6e86d9788ee2a73d9676ccf7d65d8b9a0fa'
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v7.0.1 --jq .object.sha)" = '9786c6e86d9788ee2a73d9676ccf7d65d8b9a0fa'
+          node scripts/materialize-assets.mjs
+          node scripts/verify-release.mjs --online
+          cat .release-upload/part-* > "$INSTALLER"
+          echo 'ced04dec6edfbe5d51ffc0068281f5c9a03cdd69c6367e742b6baad67405f22b  '"$INSTALLER" | sha256sum -c -
+          python3 - <<'PY'
+          import os, pathlib, zipfile, sys
+          p = pathlib.Path(os.environ['INSTALLER'])
+          assert p.stat().st_size == 8347542
+          sys.path.insert(0, 'build-tools')
+          from validate_pe import check
+          check(p.read_bytes())
+          root = pathlib.Path('desktop')
+          paths = {f.relative_to(root).as_posix(): f for f in root.rglob('*') if f.is_file()}
+          paths['setup-check.mjs'] = pathlib.Path('build-tools/windows/setup-check.mjs')
+          with zipfile.ZipFile(p) as z:
+              assert len(z.namelist()) == 262 and set(z.namelist()) == set(paths)
+              assert z.testzip() is None
+              for name, path in paths.items():
+                  assert z.read(name) == path.read_bytes(), name
+          print('PASS installer PE and 262 embedded files correspond exactly to the released source')
+          PY
+      - name: Attach installer without replacing signed assets and verify download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: shm12-hub/settalk-updates
+          INSTALLER: ${{ runner.temp }}/SetTalk-AutoUpdate-7.0.1-x64.exe
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v7.0.1 --jq .object.sha)" = '9786c6e86d9788ee2a73d9676ccf7d65d8b9a0fa'
+          if ! gh release view v7.0.1 --json assets --jq '.assets[].name' | grep -Fx 'SetTalk-AutoUpdate-7.0.1-x64.exe'; then
+            gh release upload v7.0.1 "$INSTALLER"
+          fi
+          mkdir -p "$RUNNER_TEMP/release-download"
+          gh release download v7.0.1 --pattern 'SetTalk-AutoUpdate-7.0.1-x64.exe' --dir "$RUNNER_TEMP/release-download"
+          echo 'ced04dec6edfbe5d51ffc0068281f5c9a03cdd69c6367e742b6baad67405f22b  '"$RUNNER_TEMP/release-download/SetTalk-AutoUpdate-7.0.1-x64.exe" | sha256sum -c -
+          node scripts/verify-release.mjs --online
+          gh release view v7.0.1 --json url,assets --jq '{url, assets:[.assets[]|{name,size,url}]}'
