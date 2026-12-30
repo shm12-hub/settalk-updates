@@ -4,7 +4,7 @@ import csv
 import secrets
 import subprocess
 import tempfile
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 server = """
 import {launchCodes} from './desktop/app/launch-access.mjs'
@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         root.get_by_text('표 가져오기').click()
         root.locator('textarea').fill('new\t새 활동\t2026-12-04\t10:00\t20\t완료\n001\t도시락\t2026-12-03\t09:00\t90\t완료')
         root.get_by_text('미리보기',exact=True).click()
-        page.wait_for_function("document.querySelector('#error')?.textContent.includes('데이터 2행: 기존 기록과')")
+        expect(page.locator('#error')).to_contain_text('데이터 2행: 기존 기록과')
         assert '도시락' not in page.locator('#error').inner_text()
         assert root.locator('tbody tr').count()==2
         root.get_by_text('합계 90분',exact=False).click()

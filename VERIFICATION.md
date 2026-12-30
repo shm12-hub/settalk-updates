@@ -396,3 +396,5 @@ $LASTEXITCODE
 - 960~1199px에서 업무 요약을 명시적으로 여닫는 겹침 서랍을 제공한다. 넓은 창의 기존 접기 저장값은 별도로 유지하며 채팅 분할 폭과 별개다. Chrome 자동 검사에 4개 창 폭, 채팅/사옥 전환, Escape와 접기, 빈 표 열 변경, 추가 열 및 중복 안내를 추가했다.
 - 로컬 Linux Node 24.24.0 npm test 최종 2회 종료 코드 0, 각 PASS 출력 159줄. Windows DPAPI 실측은 이 환경에서 SKIP. 공유 소스 및 작업실 번들 검사 통과. Windows x64 설치기 빌드, PE 리소스, ZIP 262개 항목 일치 검사 통과.
 - 로컬 Chrome 본체가 설치되지 않아 Playwright 시작 실패(미검증). GitHub Actions web-check에서 미니앱 UI 시험을 자동 실행하도록 추가했다. Windows 실기기 설치/업데이트, Codex·Claude Level 1 실제 격리 및 사용량 실측, HWPX/XLSX 직접 읽기는 이번 패치 범위 또는 검증 범위 밖이다.
+
+- 1차 원격 미니앱 시험은 CSP 문자열 평가 금지로 테스트 도구에서 중단(업무 요약 4개 폭 및 빈 표·추가 열 시험 단계는 통과). 제품 CSP 변경 없이 Playwright locator assertion으로 변경해 재검증한다.
