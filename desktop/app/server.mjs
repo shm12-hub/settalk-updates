@@ -1,3 +1,4 @@
+import {ledgerBackup} from './ledger-backup.mjs'
 import {ledgerBoard} from './ledger-board.mjs'
 import {miniapp,retryOutbox} from './miniapp-store.mjs'
 import {streamCall,snapshot as chatSnapshot} from './providers/stream.mjs'
@@ -252,7 +253,7 @@ function appBrowser(){
   if(!browser)throw Error('Edge, Chrome 또는 Whale이 필요합니다.')
   return browser
 }
-export function create(main,session,open=()=>{},dev=null,windowState={}){
+export function create(main,session,open=()=>{},dev=null,windowState={},verifiedHost=null){
  const seats=(env,id)=>async()=>{
   const s=await office(env.DB,id,'state',{})
   return s.off?[]:s.team.filter(a=>a.config&&a.kind==='guest'&&pcSeat(a.provider)&&s.now-a.last<=60000&&pc.activeSeats.get(a.id)?.room===s.officeCode)
@@ -264,8 +265,9 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
  main.parallel=()=>pc.concurrency
  const desk=secretary(main,dev)
  const liveCalls=new Map()
+ const projectPrompt=(env,ledger)=>(person,text,hooks)=>hooks?.external||hooks?.stage==='교차 검토'?text:ledger.forStaff(env,person.id)+text
  const model=(env,channel,ledger=desk)=>async(person,text,probe=false,hooks)=>{
-  const prompt=probe||hooks?.external?text:ledger.forStaff(env,person.id)+text
+  const prompt=probe||hooks?.preparedPrompt?text:projectPrompt(env,ledger)(person,text,hooks)
   if(hooks?.external)person={...person,config:{model:hooks.external.model}}
   try{ledger.direct(env===main?0:1,person,channel)}
   catch(e){if(e.message.includes('하루 배정 한도'))e.category='deskLimit';throw e}
@@ -292,13 +294,18 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     hooks.log?.('답변',result)
     return measure(result)
    }
+   if(hooks.isolated){
+    const copy=await hooks.isolated(prompt,onUsage)
+    end(copy.disconnected?'failed':'success',copy.summary)
+    return copy
+   }
    return measure(await pc.projectAsk(person,prompt,key,hooks))
    }catch(e){
    end(hooks.signal?.aborted?'canceled':e.category==='timeout'||e.name==='TimeoutError'?'timeout':'failed')
    throw e
   }finally{live.close();liveCalls.delete(key);env.notify?.()}
  }
- const projects=controller(devDir,seats(dev,devUid),model(dev,'프로젝트'),{notify:dev?.notify,skillContext:text=>dev?.DB.officeDesk?.skillContext(text)})
+ const projects=controller(devDir,seats(dev,devUid),model(dev,'프로젝트'),{strictRevision:true,host:verifiedHost,preparePrompt:projectPrompt(dev,desk),notify:dev?.notify,skillContext:text=>dev?.DB.officeDesk?.skillContext(text)})
  const mainChat=dialogue(home,seats(main,uid),model(main,'토론')),devChat=dialogue(devDir,seats(dev,devUid),model(dev,'토론'))
  const health=main.health=diagnostics(main.dir)
  const upkeep=dev&&maintenance({home:devDir,roster:async()=>{
@@ -346,7 +353,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
   dev.DB.pcModels=main.DB.pcModels
   const desk=secretary({dir,health,parallel:main.parallel,DB:{},readOffice:()=>({title:'사용 안 함',team:[],off:true})},dev,undefined,primary.desk)
   const members=seats(dev,devUid)
-  return {id,dev,devKey,devUid,desk,projects:controller(dir,members,model(dev,'프로젝트',desk),{notify:dev.notify,skillContext:text=>dev.DB.officeDesk?.skillContext(text)}),devChat:dialogue(dir,members,model(dev,'토론',desk))}
+  return {id,dev,devKey,devUid,desk,projects:controller(dir,members,model(dev,'프로젝트',desk),{strictRevision:true,host:verifiedHost,preparePrompt:projectPrompt(dev,desk),notify:dev.notify,skillContext:text=>dev.DB.officeDesk?.skillContext(text)}),devChat:dialogue(dir,members,model(dev,'토론',desk))}
  }
  if(dev&&fs.existsSync(directory))for(const entry of fs.readdirSync(directory,{withFileTypes:true})){
   if(!entry.isDirectory()||!/^[a-f0-9]{24}$/.test(entry.name)||!fs.existsSync(path.join(directory,entry.name,'ready')))continue
@@ -439,7 +446,7 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
     res.setHeader('Content-Type',type);return fs.createReadStream(f).once('error',()=>{if(res.headersSent)res.destroy();else json({},404)}).pipe(res)
    }
    const chunks=[];let size=0
-   for await(const b of req){size+=b.length;if(size>(p==='/local/miniapps'&&admin?1000000:p==='/local/vision'&&admin?28000000:p==='/api/submit-cards'?27000000:p==='/local/import'&&admin?96000000:p==='/api/board'&&admin?400000:40000))return json({},413);chunks.push(b)}
+   for await(const b of req){size+=b.length;if(size>(p==='/local/ledger-backup'&&admin&&!req.headers['x-remote-device']?34000000:p==='/local/miniapps'&&admin?1000000:p==='/local/vision'&&admin?28000000:p==='/api/submit-cards'?27000000:p==='/local/import'&&admin?96000000:p==='/api/board'&&admin?400000:40000))return json({},413);chunks.push(b)}
    const body=Buffer.concat(chunks)
    const ticket=p.startsWith('/api/')&&p!=='/api/submit-cards'&&body.length?JSON.parse(body).ticket:null
    await recovering
@@ -469,8 +476,16 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
    const env=isDev?dev:main
    if(p.startsWith('/local/')){
     if(managed&&!['/local/secretary','/local/room-feed'].includes(p))return json({},403)
-    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/miniapps','/local/tools680','/local/search','/local/vision','/local/chat-stream','/local/live','/local/changes','/local/parallel','/local/staff-browser','/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
+    if(isDev&&!p.startsWith('/local/pc/')&&!['/local/ledger-backup','/local/miniapps','/local/tools680','/local/search','/local/vision','/local/chat-stream','/local/live','/local/changes','/local/parallel','/local/staff-browser','/local/ui-event','/local/maintenance','/local/sync','/local/publish','/local/offices','/local/update','/local/configure-update','/local/restart-update','/local/import','/local/export','/local/quit','/local/devices','/local/usage','/local/project','/local/dialogue','/local/room-feed','/local/secretary'].includes(p))return json({error:'수익 사무실에서 관리하세요.'},403)
     if(!admin||req.method!=='POST')return json({},403)
+    if(p==='/local/ledger-backup'){
+     if(req.headers.origin!==base||req.headers['x-remote-device'])return json({},403)
+     if(restarting||main.checking)return json({error:'업데이트 후 다시 시도하세요.'},409)
+     const data=JSON.parse(body)
+     if(data.officeId!==undefined)return json({},403)
+     res.setHeader('Cache-Control','no-store')
+     return json(ledgerBackup(env,data))
+    }
     if(p==='/local/miniapps'){
      if(req.headers.origin!==base||req.headers['x-remote-device'])return json({},403)
      const d=JSON.parse(body)
@@ -679,7 +694,13 @@ export function create(main,session,open=()=>{},dev=null,windowState={}){
      if(!isDev||requested||req.headers['x-remote-device']||req.headers.origin!==base||restarting)return json({},403)
      return json(await upkeep.command(JSON.parse(body)))
     }
-    if(p==='/local/project')return isDev&&!req.headers['x-remote-device']&&req.headers.origin===base?json(await projects(JSON.parse(body))):json({},403)
+    if(p==='/local/project'){
+     if(!isDev||req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
+     const result=await projects(JSON.parse(body))
+     if(!result?.job)return json(result)
+     const {threads,...job}=result.job
+     return json({...result,job})
+    }
     if(p==='/local/publish'){
      if(req.headers['x-remote-device']||req.headers.origin!==base)return json({},403)
      if(main.publishing)throw Error('이미 배포 중입니다.')

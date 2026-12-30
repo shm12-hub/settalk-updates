@@ -1,3 +1,4 @@
+import {recoverLedger} from './ledger-recovery.mjs'
 import {usageMetrics,routeTier} from './usage-metrics.mjs'
 import {pcSeat} from './worker/staff-models.js'
 import {saveOffice} from './office-store.mjs'
@@ -259,6 +260,7 @@ function update(j,d,people){
  }
 }
 export function secretary(main,dev,ig=instagram(main.dir),shared=null,collect=research){
+ for(const env of [main,dev])if(env?.officeKey)recoverLedger(env,path.join(main.dir,'orchestration.sqlite'))
  const db=new DatabaseSync(path.join(main.dir,'orchestration.sqlite'))
  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, body TEXT NOT NULL, closed INTEGER);CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)')
  db.exec('CREATE INDEX IF NOT EXISTS orders_open ON orders(closed)')

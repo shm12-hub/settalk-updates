@@ -1,4 +1,4 @@
-"""Optional browser smoke test. Run from the repo root with Python Playwright and port 39178 free."""
+"""Optional browser smoke test. Run from the repo root with Python Playwright and ports 39178 and 39179 free."""
 import os
 import csv
 import secrets
@@ -13,7 +13,7 @@ import path from 'node:path'
 const dir=process.env.HOME
 const dev=storage(path.join(dir,'development'),'settalk-development')
 const codes=launchCodes()
-create(storage(dir),process.env.UI_TOKEN,()=>{},dev,{codes}).listen(39178,'127.0.0.1',()=>console.log('ready'))
+create(storage(dir),process.env.UI_TOKEN,()=>{},dev,{codes,dynamicPort:true}).listen(39178,'127.0.0.1',()=>console.log('ready'))
 process.stdin.once('data',()=>console.log(codes.issue()))
 """
 with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
@@ -78,6 +78,46 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
             else:
                 full=download('전체 6열 내보내기')
                 assert full[0][1]=='프로그램' and '도시락' in [r[1] for r in full[1:]]
+        root.get_by_text('대장 백업·복원',exact=True).click()
+        secret=secrets.token_hex(12)
+        root.locator('input[type=password]').fill(secret)
+        with page.expect_download() as archive:
+            root.get_by_text('전체 백업 저장',exact=True).click()
+        assert archive.value.suggested_filename.endswith('.stledger')
+        archive_path=archive.value.path()
+        assert '도시락'.encode() not in archive_path.read_bytes()
+        with tempfile.TemporaryDirectory() as dest:
+            receiver=subprocess.Popen(['node','--input-type=module','-e',server.replace('39178','39179')],
+                stdin=subprocess.PIPE,stdout=subprocess.PIPE,env=dict(os.environ,HOME=dest,USERPROFILE=dest,UI_TOKEN=secrets.token_hex(32)))
+            try:
+                assert receiver.stdout.readline().strip()==b'ready'
+                target=browser.new_page()
+                target.set_default_timeout(10000)
+                target.on('pageerror', lambda error: errors.append(str(error)))
+                target.add_init_script("localStorage.personalStarted='yes'")
+                receiver.stdin.write(b'issue');receiver.stdin.flush()
+                target.goto('http://127.0.0.1:39179/choose.html#launch='+receiver.stdout.readline().decode().strip())
+                target.locator('#choices button').nth(1).click()
+                target.wait_for_selector('.zoneLabel')
+                target.click('#apps720')
+                view=target.locator('#ledger720')
+                for attempt in range(2):
+                    view.get_by_text('대장 백업·복원',exact=True).click()
+                    view.locator('input[type=password]').fill(secret)
+                    view.locator('input[type=file]').set_input_files(archive_path)
+                    if attempt==0:
+                        view.get_by_text('복원 확정',exact=True).click()
+                        view.get_by_text('관리대장 복원 완료').wait_for()
+                        assert view.locator('tbody tr').count()==2
+                        view.get_by_text('표시된 5열 CSV').wait_for()
+                        view.get_by_text('업무 열기',exact=True).wait_for()
+                    else:
+                        view.get_by_text('이미 복원한 백업입니다.').wait_for()
+                target.close()
+                print('PASS backup download, fresh profile restore, hidden columns, card link and duplicate import')
+            finally:
+                receiver.terminate()
+                receiver.wait()
         for width in [320,390,768,960,1280,1920]:
             page.set_viewport_size(dict(width=width,height=810))
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")

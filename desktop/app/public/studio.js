@@ -457,6 +457,8 @@
 				...plan,
 				op: "pr-create",
 				id: job.id,
+				expectedRevision: job.revision || 0,
+				artifact: job.approvedVersion,
 				consent: true
 			});
 			await refresh();
@@ -507,21 +509,22 @@
  <details class="studioAdvanced"><summary>검토 · 실행 설정</summary><details><summary>총괄에게 파일 추천받기 · 선택 사항</summary>
  <p>검색으로 경로를 좁히면 표시된 목록 중 앞 150개까지 총괄에게 보냅니다. 요청문과 파일명만 전달하며 추천은 별도 1회 호출입니다.</p>
  <button class="option" id="suggestCode">보낼 경로 확인</button><p id="suggestResult"></p></details>
- <details><summary>검토 방식과 호출 한도</summary><label><input type="checkbox" id="peerReview" checked>통합안 교차 검토 · 실무 후보가 있을 때</label>
+ <details><summary>검토 방식과 호출 한도</summary><label><input type="checkbox" id="peerReview">간단한 변경도 별도 직원에게 검토 요청</label>
  <label><input type="checkbox" id="strictModel">작성 모델과 다른 모델의 검토 필수</label>
  <label><input type="checkbox" id="extraRound"  checked>두 번째 보완까지 허용</label>
  <label>업무당 AI 호출 한도<select id="callLimit"><option value="6" selected>6회</option><option value="12">12회</option><option value="18">18회</option></select></label>
  <label>예상 토큰 한도<input type="number" min="0" max="1000000" id="tokenLimit" placeholder="미지정"></label>
+ <label id="level1Choice" hidden><input type="checkbox" id="native700">검증된 격리 사본에서 편집 · Git 단일 담당자 전용</label>
  <label><input type="checkbox" id="singleOwner" checked>담당자 한 명이 작성하고 필요할 때 검토 요청 (병렬 작업 제외)</label>
  <label><input type="checkbox" id="allowAlternate">응답 실패 시 선택한 다른 직원에게 한 번 재배정</label>
  </details><h3>실행 설정</h3>
  <details><summary>병렬 작업 및 검사</summary>
  <label><input id="tree670" type="checkbox">별도 Git 브랜치와 작업 트리 사용</label>
  <label><input id="deps670" type="checkbox">오프라인 Docker에서 node_modules 읽기 허용</label>
- <label>검사 실패 시 보완 횟수<input type="number" min="0" max="3" value="2" id="heal670"></label></details>
+ <label>검사 실패 시 보완 횟수<input type="number" min="0" max="2" value="2" id="heal670"></label></details>
  <label>이번 작업 승인<select id="approvalPolicy"><option value="ask">모두 승인 · 매번 확인</option><option value="plan">계획만</option><option value="safe">안전 자동 · 격리 검사</option></select></label>
  <label>실행 권한<select id="projectMode"><option value="safe">안전 모드 · 읽기 전용 AI</option><option value="edit">격리 작업 · 파일 수정만</option><option value="ask">격리 작업 · 검사 명령별 승인</option><option value="auto">격리 작업 · 선택한 검사 자동 반복</option></select></label>
- <small id="modeHint" hidden>선택한 파일과 검사만 허용합니다. Codex 세션은 이 PC에 남습니다. 원본 반영과 외부 전송은 별도 승인합니다.</small><label><input type="checkbox" id="swarmMode">직원별 Git 작업 트리 · 실무자별 로컬 브랜치를 만들고 선택한 검사 실행</label><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
+ <small id="modeHint" hidden>선택한 파일과 검사만 허용합니다. 검증되지 않은 CLI 세션은 재사용하지 않습니다. 원본 반영과 외부 전송은 별도 승인합니다.</small><label><input type="checkbox" id="swarmMode">직원별 Git 작업 트리 · 실무자별 로컬 브랜치를 만들고 선택한 검사 실행</label><label><input type="checkbox" id="doTest">신뢰하는 코드만 선택했으며 임시 폴더에서 Node 테스트 실행에 동의함</label>
  <label id="runnerLabel" hidden>추가 검사 · 오프라인 Docker 이미지 settalk-checks:local 필요<select id="extraRunner"><option value="">기본 검사만</option><option value="npm">npm test</option><option value="build">npm run build</option><option value="types">tsc --noEmit</option><option value="lint">ESLint</option><option value="vitest">Vitest</option><option value="pytest">pytest</option></select></label>
  <p>JS·TS 문법과 JSON 형식을 확인합니다. Python 3과 JDK가 설치되면 Python 문법과 Java 컴파일도 검사합니다. 외부 의존성은 포함되지 않습니다. 기본 테스트에는 선택한 파일만 쓰며 외부 패키지는 설치하지 않습니다. 테스트는 이 PC에서 실행되며 완전히 격리되지 않습니다.</p>
  </details><div class="projectFooter"><button class="primary full" id="launchCode">전송 범위 확인 후 시작</button></div></details><button class="option" id="getDiagnostics">프로젝트 진단 저장</button></section>`, slot, openProjectDesk);
@@ -583,6 +586,8 @@
 		function choose() {
 			const c = $("crewPick");
 			c.replaceChildren();
+			$("level1Choice").hidden = !staff.some((a) => a.id === lead.value && a.level1);
+			if ($("level1Choice").hidden) $("native700").checked = false;
 			for (const id of picked) if (id === lead.value || !staff.some((a) => a.id === id)) picked.delete(id);
 			put(c, "strong", "실무 후보");
 			if (!staff.length) {
@@ -657,6 +662,7 @@
 				interrupt.dataset.rev = "";
 				return;
 			}
+			interrupt.dataset.revision = String(j.revision || 0);
 			const rev = JSON.stringify([
 				j.id,
 				j.paused,
@@ -670,6 +676,7 @@
 					await api({
 						id: j.id,
 						op,
+						expectedRevision: Number(interrupt.dataset.revision),
 						...extra
 					});
 					clearTimeout(timer);
@@ -714,6 +721,7 @@
 			form.hidden = [
 				"실행 중",
 				"승인 대기",
+				"확인 대기",
 				"복구 확인 필요"
 			].includes(j?.status);
 			const tabs = $("projectTabs");
@@ -755,6 +763,12 @@
 			if (seed && form.hidden) put(info, "p", "기존 코드 작업을 먼저 마쳐 주세요. 승인안은 개발 기록에서 다시 열 수 있어요.");
 			put(info, "strong", j.status + " · " + j.goal);
 			put(info, "p", j.root);
+			if (j.engine === 7) {
+				put(info, "small", j.policy === "plan" ? "계획만 작성 · 원본 변경 없음" : (j.single ? "단일 담당자" : "팀 작업") + " · " + (j.mandatory ? "독립 검토 필수" : j.review ? "독립 검토 요청" : "자동 검사") + (j.execution === "level1" ? " · 격리 사본 편집" : " · 제한 편집"));
+				if (j.problem) put(info, "p", (j.verdict === "판정 불가" ? "판정 불가 · " : "") + j.problem);
+				if (j.approvedVersion) put(info, "small", "검토본 " + j.approvedVersion.slice(0, 10) + " · 승인 시 이 버전만 반영");
+				if (j.status === "확인 대기" && j.lastCall) put(info, "small", j.lastCall.stage + " · 마지막 호출 " + new Date(j.lastCall.at).toLocaleString());
+			}
 			if (j.members) {
 				if (j.budget) put(info, "p", "토큰 · 실측 " + j.budget.measured + " / 추정 " + j.budget.estimated + " / 미확인 " + j.budget.unknown + "건" + (j.budget.limit ? " · 다음 호출 전 한도 " + j.budget.limit : ""));
 				put(info, "p", "AI 호출 " + j.calls + " / " + j.limit + "회 · " + (j.review ? "교차 검토 켜짐" : "교차 검토 없음") + " · 최대 " + (j.maxRounds - 1) + "회 보완");
@@ -768,7 +782,7 @@
 				if (j.instructions?.length) panel(info, "대표 수정 의견", j.instructions.join("\n"));
 				if (j.writerName) put(info, "p", "통합 담당 · " + j.writerName);
 				for (const r of j.reviews) put(info, "pre", r.by + (r.model ? " · " + r.model : "") + " · " + (r.pass ? "검토 통과" : "보완 요청") + "\n" + r.reason);
-				if (j.status === "실패" && (j.calls >= j.limit || j.rounds.length >= j.maxRounds)) put(info, "p", "보완 또는 호출 한도에 도달했습니다. 원본은 그대로 유지되며 새 작업으로 시작할 수 있습니다.");
+				if (j.retryBlock) put(info, "p", j.retryBlock);
 				if (j.rounds.length) panel(info, "검증 및 보완 내역", j.rounds.map((r, i) => i + 1 + "차 · " + (r.manual ? "직접 확인" : r.pass ? "완료" : "보완") + "\n" + r.reason).join("\n"));
 				panel(info, "전체 실행 기록", j.events.join("\n"));
 			} else put(info, "pre", [...j.events, ...j.plan || []].join("\n"));
@@ -810,6 +824,7 @@
 						await api({
 							op: "checkpoint",
 							id: j.id,
+							expectedRevision: j.revision || 0,
 							index,
 							consent: true
 						});
@@ -829,6 +844,7 @@
 							op: "fork",
 							lead: picker.value,
 							id: j.id,
+							expectedRevision: j.revision || 0,
 							index,
 							consent: true
 						})).slot);
@@ -899,6 +915,8 @@
 						await api({
 							op,
 							id: j.id,
+							expectedRevision: j.revision || 0,
+							artifact: j.approvedVersion,
 							consent: true,
 							manualConfirmed: ["branch", "apply"].includes(op) && manual
 						});
@@ -908,7 +926,11 @@
 					}
 				};
 			}
-			if (["실패", "중단됨"].includes(j.status) && j.members && j.calls < j.limit && j.rounds.length < j.maxRounds) action("중단된 단계부터 재시도", "retry", "기존 요청과 선택 파일을 같은 직원에게 다시 전송할 수 있습니다. 남은 한도 내에서 계속할까요?");
+			if ([
+				"실패",
+				"중단됨",
+				"확인 대기"
+			].includes(j.status) && j.members && !j.retryBlock) action(j.retryCalls === 0 && j.checked ? "저장된 결과 이어서 확인 · AI 호출 없음" : j.checked && j.review ? "검토만 다시 요청" : j.after ? "검증부터 이어서 진행" : "중단된 단계부터 재시도", "retry", j.retryCalls === 0 && j.checked ? "저장된 결과를 정리할까요? AI 호출이 필요하지 않습니다." : j.status === "확인 대기" ? "이전 호출에 사용량이 발생했을 수 있습니다. 저장된 단계부터 이어서 진행할까요?" : "기존 요청과 선택 파일을 같은 직원에게 다시 전송할 수 있습니다. 남은 한도 내에서 계속할까요?");
 			if (["승인 대기", "반영 완료"].includes(j.status)) put(info, "button", "Git 패치 저장 · 원본 변경 없음", "option").onclick = async () => {
 				try {
 					const { patch } = await api({
@@ -952,6 +974,7 @@
 							lineComments: lineComments.filter((x) => x.note),
 							handoff: target,
 							id: j.id,
+							expectedRevision: j.revision || 0,
 							comment: input.value,
 							consent: true
 						});
@@ -964,7 +987,7 @@
 			}
 			if (j.status === "반영 완료") action("직전 변경 되돌리기", "undo", "새로 만든 파일은 제거하고 기존 파일을 복구합니다.");
 			if (j.status === "복구 확인 필요") action("중단된 변경 복구", "recover", "변경 전 파일로 복원할까요?");
-			if (tabs.firstChild.disabled && j.status !== "복구 확인 필요") action("작업 취소", "cancel", "진행 중인 AI 호출은 사용량이 발생할 수 있습니다. 결과를 폐기할까요?");
+			if (j.status === "확인 대기" || tabs.firstChild.disabled && j.status !== "복구 확인 필요") action("작업 취소", "cancel", "진행 중인 AI 호출은 사용량이 발생할 수 있습니다. 결과를 폐기할까요?");
 		}
 		let refreshId = 0, running = false;
 		async function refresh() {
@@ -980,6 +1003,8 @@
 			for (const item of sessions.filter((x) => [
 				"실행 중",
 				"실패",
+				"중단됨",
+				"확인 대기",
 				"승인 대기"
 			].includes(x.status))) put(bar, "button", item.status + " · " + item.goal.slice(0, 14)).onclick = () => openProjectDesk("", item.slot);
 			if (!picker.matches(":focus") || !picker.options.length) {
@@ -1118,7 +1143,10 @@
 			names.push(...fresh);
 			const ids = [lead.value, ...checked("crewPick")];
 			if (!lead.value || !names.length || !$("codeGoal").value.trim()) return report(Error("수정 요청, 파일, 총괄을 확인하세요."));
-			const limit = Number($("callLimit").value), review = $("peerReview").checked && ids.length > 1, deep = $("extraRound").checked;
+			const editable = names.filter((n) => !/[.](test|spec)[.][cm]?js$|(^|\/)package[.]json$/i.test(n));
+			const risk = editable.length >= 4 || editable.some((n) => /auth|permission|security|migration|schema|billing|payment|publish|credential|session|database|sqlite|(?:^|[/_.-])db(?:[/_.-]|$)|mailer|webhook|notification|smtp|dispatch|checkout|oauth|권한|결제|발송|[.]sql$/i.test(n));
+			if ((risk || $("peerReview").checked || $("strictModel").checked) && ids.length === 1 && $("approvalPolicy").value !== "plan") return report(Error("독립 검토를 위해 직원 한 명을 더 선택하세요."));
+			const limit = Number($("callLimit").value), review = (risk || $("peerReview").checked || $("strictModel").checked) && ids.length > 1 && $("approvalPolicy").value !== "plan", deep = $("extraRound").checked;
 			const mcp = $("projectMcp").value ? JSON.parse($("projectMcp").value) : null;
 			if (mcp && mcp.folder !== root) return report(Error("폴더가 바뀌었습니다. MCP 도구를 다시 선택하세요."));
 			if (!await inlineCheck((mcp ? "MCP · " + mcp.name + " / " + mcp.tool + " · 실행마다 승인 필요\n" : "") + ($("extraRunner").value ? "추가 검사 · " + $("extraRunner").selectedOptions[0].text + " (Git 추적 소스와 설정을 임시 복사해 검사)\n" : "") + "선택 직원의 AI 서비스에 요청과 아래 파일의 내용이 전달됩니다. 긴 파일은 필요한 구간부터 조회합니다. 비밀 정보가 없는지 확인하세요. 보완 최대 " + (deep ? 2 : 1) + "회 · AI 호출 최대 " + limit + "회. 새 작업은 직전 되돌리기 기록을 대체합니다.\n" + staff.filter((a) => ids.includes(a.id)).map((a) => a.name + " / " + a.model).join(", ") + "\n" + names.join("\n"))) return;
@@ -1127,6 +1155,7 @@
 				out.textContent = "";
 				const started = await api({
 					op: "start",
+					native: $("native700").checked,
 					single: $("singleOwner").checked,
 					tokenLimit: Number($("tokenLimit").value),
 					maxHealAttempts: +$("heal670").value,

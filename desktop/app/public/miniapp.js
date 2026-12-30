@@ -132,6 +132,50 @@
    a.download=t.title+'-'+(month||'전체')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   }
   button(bar,'표시된 '+v.columns.length+'열 CSV',()=>download(v.columns,visibleRows()))
+  button(bar,'대장 백업·복원',()=>{
+   editor.replaceChildren()
+   put(editor,'strong',state.title+' · 관리대장 3종 전체')
+   put(editor,'p','숨긴 열, 삭제·변경 이력, 전달 대기와 수신 기록, 연결 카드가 포함됩니다. CSV는 표 공유용입니다. 비밀번호를 잊으면 복원할 수 없습니다.')
+   const fields=put(editor,'div','','ledgerBar')
+   const password=put(fields,'input')
+   password.type='password';password.autocomplete='new-password';password.maxLength=128
+   password.placeholder='백업 비밀번호 10자 이상'
+   const send=(op,data={})=>localAction('ledger-backup',{op,password:password.value,...data})
+   const message=put(editor,'div')
+   button(fields,'전체 백업 저장',async()=>{
+    const result=await send('backup')
+    if(!fields.isConnected)return
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([result.file],{type:'application/octet-stream'}))
+    a.download='SetTalk-'+new Date().toISOString().slice(0,10)+'.stledger'
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+    password.value='';message.textContent='백업 다운로드 요청 · '+result.rows+'행 · 연결 카드 '+result.cards+'개'
+   })
+   const file=put(fields,'input');file.type='file';file.accept='.stledger';file.hidden=true
+   button(fields,'백업 파일 열기',()=>{file.value='';file.click()})
+   password.oninput=()=>message.replaceChildren()
+   file.onchange=()=>run(async()=>{
+    message.replaceChildren()
+    const selected=file.files[0]
+    if(!selected)return
+    if(selected.size>33600000)throw Error('백업 파일 크기를 확인하세요.')
+    const contents=await selected.text()
+    const v=await send('inspect',{file:contents})
+    if(!fields.isConnected||file.files[0]!==selected)return
+    if(v.duplicate){message.textContent='이미 복원한 백업입니다.';password.value='';return}
+    put(message,'p',v.rows+'행 · 변경 '+v.events+'건 · 전달 대기 '+v.pending+'건 · 연결 카드 '+v.cards+'개. 현재 사무실의 빈 대장에 복원합니다.')
+    button(message,'취소',()=>editor.replaceChildren())
+    button(message,'복원 확정',async()=>{
+     const result=await send('restore',{file:contents,confirmation:v.confirmation})
+     password.value=''
+     await syncBoard()
+     if(!fields.isConnected)return
+     month=''
+     await refresh()
+     if(root.isConnected)put(root,'p',result.duplicate?'이미 복원한 백업입니다.':'관리대장 복원 완료')
+    },'primary')
+   })
+  })
   button(bar,'열·복원',()=>{
    editor.replaceChildren()
    const fields=put(editor,'div','','ledgerBar')
@@ -156,7 +200,7 @@
    button(editor,'문자 열 추가',()=>preview({extras:[...v.extras,extra.value.trim()]}))
    for(const h of v.history)button(editor,h.rev+'차 변경 전 · '+(h.extras?'항목 구성 복원':h.columns?'열 복원':h.before.slice(0,3).join(' · ')),()=>preview(h.extras?{extras:h.extras}:h.columns?{columns:h.columns}:{restore:h.id,index:h.index}))
   })
-  put(root,'small','이 PC의 현재 사무실에 저장됩니다. 숨긴 열도 편집 화면에는 표시됩니다. 합계는 선택 기간 전체 기준입니다. CSV는 화면에 보이는 행과 열만 저장합니다. 숨긴 열은 열·복원에서 포함할 수 있습니다. PC 이전 시 각 표를 별도로 내보내세요. 민감한 개인정보는 입력하지 마세요.')
+  put(root,'small','이 PC의 현재 사무실에 저장됩니다. 숨긴 열도 편집 화면에는 표시됩니다. 합계는 선택 기간 전체 기준입니다. CSV는 화면에 보이는 행과 열만 저장합니다. 숨긴 열은 열·복원에서 포함할 수 있습니다. CSV에는 변경 이력과 카드 연결이 없습니다. 이전할 때는 대장 백업·복원을 사용하세요. 민감한 개인정보는 입력하지 마세요.')
  }
  window.openMiniApps=()=>run(open)
  apps.onclick=window.openMiniApps

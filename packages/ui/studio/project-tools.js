@@ -138,7 +138,7 @@ function reviewTools(info,job,api,report,refresh){
  else run('GitHub 초안 PR 만들기',async()=>{
   const plan=await api({op:'pr-plan',id:job.id})
   if(!await inlineCheck(plan.repo+'에 '+plan.branch+' ('+plan.commit.slice(0,10)+')와 해당 Git 이력을 올리고 초안 PR을 만듭니다. 원격 CI나 배포가 실행될 수 있습니다. 계속할까요?','푸시 및 PR 생성'))return
-  await api({...plan,op:'pr-create',id:job.id,consent:true});await refresh()
+  await api({...plan,op:'pr-create',id:job.id,expectedRevision:job.revision||0,artifact:job.approvedVersion,consent:true});await refresh()
  })
  if(job.pr)run('실패한 CI 확인',async()=>{
   const plan=await api({op:'pr-plan',id:job.id})

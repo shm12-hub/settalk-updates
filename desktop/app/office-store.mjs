@@ -69,7 +69,11 @@ export function saveOffice(db,prefix,id,json,expected,revision){
   }
   db.exec('RELEASE office_write')
   return result
- }catch(e){db.exec('ROLLBACK TO office_write; RELEASE office_write');throw e}
+ }catch(e){
+  // SQLITE_FULL can roll back the entire transaction, including this savepoint.
+  if(db.isTransaction)db.exec('ROLLBACK TO office_write; RELEASE office_write')
+  throw e
+ }
 }
 
 // Search only the current office's visible records. Replace the index when the revision changes.

@@ -61,7 +61,8 @@ try{
  assert.deepEqual((await api(selection)).names,['logic.mjs'])
  await assert.rejects(api({...selection,names:['.env']}))
  await assert.rejects(api({...selection,consent:false}))
- await api(base)
+ // Nine calls through recovery plus two for the owner's revision.
+ await api({...base,limit:12})
  const failed=await finish()
  assert.equal(failed.status,'실패')
  assert.equal(failed.tasks[0].state,'완료')
@@ -94,19 +95,32 @@ try{
  assert.notEqual(hold.reviews[0].by,hold.writerName)
  api=open('hold');await api(base)
  const stopped=await finish()
- assert.equal(stopped.status,'실패')
+ assert.equal(stopped.status,'확인 대기')
+ assert.equal(stopped.verdict,'판정 불가')
+ assert.equal(stopped.calls,5)
+ assert.equal(stopped.retryBlock,'')
  await assert.rejects(api({op:'apply',id:stopped.id}))
  const before=merge
  reviewDown=false
  await api({op:'retry',id:stopped.id,consent:true})
- assert.equal((await finish()).status,'승인 대기')
+ const reviewed=await finish()
+ assert.equal(reviewed.status,'승인 대기')
+ assert.equal(reviewed.calls,6)
  assert.equal(merge,before)
  console.log('PASS fallback reviewer independent from writer, blocked approval on failure, retry review only')
  api=open('budget');pass=false
  await api({...base,limit:6})
  const capped=await finish()
- assert.equal(capped.calls,6);assert.equal(capped.status,'실패')
- await assert.rejects(api({op:'retry',id:capped.id,consent:true}))
+ assert.equal(capped.calls,5);assert.equal(capped.status,'실패')
+ assert.match(capped.problem,/검수 호출/)
+ assert.match(capped.retryBlock,/최소 3회.*1회 남았습니다/)
+ const counters=[assign,a,b,merge,qa]
+ api=open('budget')
+ for(let i=0;i<2;i++){
+  await assert.rejects(api({op:'retry',id:capped.id,consent:true}),e=>e.message===capped.retryBlock)
+  assert.deepEqual((await api({op:'status'})).job,JSON.parse(JSON.stringify(capped)))
+ }
+ assert.deepEqual([assign,a,b,merge,qa],counters)
  cycle=true
  api=open('cyclic');await api(base)
  const invalid=await finish()

@@ -218,6 +218,9 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         page.select_option('#projectSession','main')
         page.locator('#projectTabs [aria-pressed=true]').wait_for()
         assert page.locator('#projectMode').input_value()=='safe'
+        assert page.is_checked('#singleOwner') and not page.is_checked('#peerReview')
+        assert page.input_value('#callLimit')=='6'
+        assert not page.is_visible('#level1Choice')
         assert page.input_value('#codeGoal')=='초안 보존 확인'
         page.locator('.studioAdvanced > summary').click()
         page.select_option('#projectMode','ask')
@@ -232,6 +235,31 @@ with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
                 assert page.locator('#launchCode').is_visible()
                 assert page.locator('#projectSession').is_visible()
         page.keyboard.press('Escape')
+        # Identical remaining call count, different next steps. No provider calls.
+        project_url='http://127.0.0.1:39178/local/project'
+        job=dict(id='retry-test',goal='한도 확인',root='/synthetic',engine=7,members=[],tasks=[],
+                 rounds=[],reviews=[],events=[],limit=6,calls=5,maxRounds=3,review=True)
+        def project_status(route):
+            route.fulfill(json=dict(job=job,staff=[],sessions=[]))
+        page.route(project_url,project_status)
+        retry=page.locator('#runInfo [data-project-op="retry"]')
+        job.update(status='실패',retryBlock='수정과 독립 검토에 최소 2회가 필요하지만 1회 남았습니다.')
+        page.click('#studioNav')
+        page.locator('#runInfo').get_by_text(job['retryBlock'],exact=True).wait_for()
+        assert retry.count()==0
+        page.keyboard.press('Escape')
+        job.update(status='확인 대기',retryBlock='',checked=True,edit=['a.js'],before={'a.js':'const a=1'},after={'a.js':'const a=2'})
+        page.click('#studioNav')
+        retry.wait_for()
+        assert retry.inner_text()=='검토만 다시 요청'
+        page.keyboard.press('Escape')
+        job.update(status='중단됨',calls=6,retryCalls=0)
+        page.click('#studioNav')
+        retry.wait_for()
+        assert retry.inner_text()=='저장된 결과 이어서 확인 · AI 호출 없음'
+        page.keyboard.press('Escape')
+        page.unroute(project_url,project_status)
+        print('PASS retry notice and final review action with one call left')
         page.click('#openBoard')
         page.locator('#liveTools summary').click()
         page.locator('#liveTools').get_by_text('자동화',exact=True).click()

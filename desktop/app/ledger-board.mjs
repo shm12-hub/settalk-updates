@@ -49,5 +49,5 @@ export function ledgerBoard(db,key,current,notify,development){
   }catch(e){db.exec('ROLLBACK');throw e}
   if(changed)notify()
  }
- return {link,receive}
+ return {link,receive,initial:development?{devOffice:true,title:'개발 사무실'}:{title:'우리 사무실'}}
 }

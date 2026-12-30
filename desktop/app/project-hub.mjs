@@ -96,6 +96,7 @@ export function projectHub(home,roster,ask,options={}){
   if(d.op==='fork'){
    const j=slots.get(d.slot||'main')?.job,c=j?.checkpoints?.[d.index]
    if(!j?.slotTree||j.status!=='승인 대기'||!c||d.consent!==true||j.id!==d.id)throw Error('분기할 체크포인트를 확인하세요.')
+   if(options.strictRevision&&d.expectedRevision!==(j.revision||0))throw Error('최신 작업을 다시 확인하세요.')
    const copy={op:'start',slot:'new',previous:'',ids:[d.lead||j.members[0].id],goal:j.goal,root:j.root,names:Object.keys(j.before),consent:true,worktreeMode:true,policy:'ask'}
    return execute(copy,{after:c.after,roomLog:c.roomLog,parent:j.id})
   }
@@ -142,6 +143,9 @@ export function projectHub(home,roster,ask,options={}){
  }
  dispatch.close=()=>{
   if(closed)return
+  for(const s of slots.values()){
+   try{s.run.close()}catch{console.error('프로젝트 중단 상태 저장 실패 · 다음 실행에서 저장된 상태를 복구합니다.')}
+  }
   closed=true
   if(connection&&!--connection.users){connection.db.close();databases.delete(file)}
  }

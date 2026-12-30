@@ -2,7 +2,7 @@ import {lstatSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {randomUUID} from 'node:crypto'
 import path from 'node:path'
-const templates={
+export const templates={
  volunteer:{title:'봉사활동 관리',headers:['봉사자 ID','프로그램','활동일','시작','시간(분)','상태'],states:['완료','예정','취소'],unit:'분',people:'실인원',count:'연인원'},
  content:{title:'콘텐츠 일정',headers:['채널','콘텐츠','게시일','시각','조회수','상태'],states:['게시','예정','취소'],unit:'회',people:'채널',count:'게시 건수'},
  issue:{title:'오류 관리',headers:['프로젝트','항목','등록일','시각','소요(분)','상태'],states:['해결','진행 중','보류'],unit:'분',people:'프로젝트',count:'해결 건수'}
@@ -29,7 +29,7 @@ export function tableText(raw){
  check(!quoted,'닫히지 않은 따옴표가 있습니다.')
  return result
 }
-function validate(values,t){
+export function validate(values,t){
  check(Array.isArray(values)&&values.length===6&&values.every(v=>typeof v==='string'&&v.trim()&&v.length<=120&&!/[\0-\x08]/.test(v)))
  const [person,topic,date,time,amount,state]=values.map(v=>v.trim())
  check(/^\d{4}-\d\d-\d\d$/.test(date)&&Number.isFinite(Date.parse(date))&&new Date(date).toISOString().startsWith(date),'날짜를 확인하세요.')
@@ -54,15 +54,7 @@ export function miniapp(dir,d,deliver,board){
  const app=d.app
  const db=new DatabaseSync(path.join(dir,'miniapps.sqlite'))
  try{
-  db.exec(`PRAGMA busy_timeout=3000;PRAGMA journal_mode=WAL;
-   CREATE TABLE IF NOT EXISTS ledger(app TEXT,id TEXT PRIMARY KEY,person TEXT,topic TEXT,day TEXT,time TEXT,amount INTEGER,status TEXT,deleted INTEGER DEFAULT 0);
-   CREATE INDEX IF NOT EXISTS ledger_day ON ledger(app,day);
-   CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,app TEXT,rev INTEGER,body TEXT,sent INTEGER DEFAULT 0,UNIQUE(app,rev));
-   CREATE INDEX IF NOT EXISTS pending_events ON events(sent) WHERE sent=0;
-   CREATE TABLE IF NOT EXISTS previews(id TEXT PRIMARY KEY,app TEXT,rev INTEGER,expires INTEGER,body TEXT);
-   CREATE TABLE IF NOT EXISTS shapes(app TEXT PRIMARY KEY,extras TEXT);
-   CREATE TABLE IF NOT EXISTS extra_values(row_id TEXT PRIMARY KEY,body TEXT);
-   CREATE TABLE IF NOT EXISTS views(app TEXT PRIMARY KEY,cols TEXT);`)
+  initLedger(db)
   db.exec('BEGIN IMMEDIATE')
   const rev=db.prepare('SELECT coalesce(max(rev),0) n FROM events WHERE app=?').get(app).n
   const extras=JSON.parse(db.prepare('SELECT extras FROM shapes WHERE app=?').get(app)?.extras||'[]')
@@ -165,4 +157,16 @@ export function miniapp(dir,d,deliver,board){
   try{flushEvents(db,deliver)}catch{result.pending=true}
   return result
  }finally{db.close()}
+}
+
+export function initLedger(db){
+  db.exec(`PRAGMA busy_timeout=3000;PRAGMA journal_mode=WAL;
+   CREATE TABLE IF NOT EXISTS ledger(app TEXT,id TEXT PRIMARY KEY,person TEXT,topic TEXT,day TEXT,time TEXT,amount INTEGER,status TEXT,deleted INTEGER DEFAULT 0);
+   CREATE INDEX IF NOT EXISTS ledger_day ON ledger(app,day);
+   CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,app TEXT,rev INTEGER,body TEXT,sent INTEGER DEFAULT 0,UNIQUE(app,rev));
+   CREATE INDEX IF NOT EXISTS pending_events ON events(sent) WHERE sent=0;
+   CREATE TABLE IF NOT EXISTS previews(id TEXT PRIMARY KEY,app TEXT,rev INTEGER,expires INTEGER,body TEXT);
+   CREATE TABLE IF NOT EXISTS shapes(app TEXT PRIMARY KEY,extras TEXT);
+   CREATE TABLE IF NOT EXISTS extra_values(row_id TEXT PRIMARY KEY,body TEXT);
+   CREATE TABLE IF NOT EXISTS views(app TEXT PRIMARY KEY,cols TEXT);`)
 }
