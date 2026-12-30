@@ -78,6 +78,7 @@ jobs:
           test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = 'e343f0e16c4f5fa4fb8611414e3d2621d48225ac'
           git merge-base --is-ancestor '9786c6e86d9788ee2a73d9676ccf7d65d8b9a0fa' HEAD
           test "$(git diff --name-only '9786c6e86d9788ee2a73d9676ccf7d65d8b9a0fa' HEAD | sort | paste -sd, -)" = '.github/workflows/verify.yml,desktop/signed.json'
+          node scripts/materialize-assets.mjs
           node scripts/verify-release.mjs --bundle desktop/signed.json
           cp desktop/signed.json "$RUNNER_TEMP/settalk-signed.json"
           gh release create v7.0.1 "$RUNNER_TEMP/settalk-signed.json" --target '9786c6e86d9788ee2a73d9676ccf7d65d8b9a0fa' --title 'SetTalk 7.0.1' --notes '7.0.1 안정화: 프로젝트 실행 재개, 호출 예산, 관리대장 백업 및 복원. Windows 실제 설치 및 네이티브 CLI 격리 실측은 별도 검증 필요.'
