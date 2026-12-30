@@ -23,7 +23,12 @@ try{
   const v=read()
   assert.deepEqual({...v.stats},{people:2,count:3,total:270})
   assert.equal(v.evidence.length,3)
-  assert.throws(()=>preview({raw}))
+  assert.throws(()=>preview({raw}),/데이터 1행: 기존 기록과/)
+  const synthetic=['private-person','private-topic','2026-12-09','10:15','30',state]
+  const batch=[read().templates[app].headers,synthetic,synthetic].map(a=>a.join('\t')).join('\n')
+  assert.throws(()=>preview({raw:batch}),e=>/데이터 2행: 붙여넣은 데이터 1행과/.test(e.message)&&e.message.includes('2026-12-09 10:15')&&!e.message.includes('private-'))
+  assert.throws(()=>preview({raw:[synthetic,row].map(a=>a.join('\t')).join('\n')}),/데이터 2행: 기존 기록과/)
+  assert.equal(read().rev,v.rev);assert.equal(read().rows.length,4)
   save(preview({columns:[1,2]}))
   const first=v.rows[0]
   save(preview({row:first.id,remove:true}))

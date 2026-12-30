@@ -105,12 +105,17 @@ export function miniapp(dir,d,deliver,board){
     const before=d.row?read(d.row):null
     check(!d.row||before||d.restore,'변경할 행을 확인하세요.')
     const used=new Set(db.prepare('SELECT person,topic,day,time FROM ledger WHERE app=? AND deleted=0 AND id<>?').all(app,d.row||'').map(x=>key(values(x))))
-    for(const r of rows){
+    const entered=new Map()
+    for(const [index,r] of rows.entries()){
      check(d.remove&&before||Array.isArray(r)&&r.length===t.headers.length&&r.slice(6).every(x=>typeof x==='string'&&x.length<=120),'열 개수와 항목 길이를 확인하세요.')
      const after=d.remove&&before?null:[...validate(r.slice(0,6),t),...r.slice(6)]
      if(after){
-      check(!used.has(key(after)),'같은 ID·항목·날짜·시각의 기록이 있습니다. 기존 행을 확인하세요.')
-      used.add(key(after))
+      const identity=key(after),number=index+1
+      // Never include raw IDs or topics in errors. Numbers refer to nonempty data rows, excluding the header.
+      const where=after[2]+' '+after[3]
+      check(!used.has(identity),'데이터 '+number+'행: 기존 기록과 ID·항목·날짜·시각이 중복됩니다 ('+where+').')
+      check(!entered.has(identity),'데이터 '+number+'행: 붙여넣은 데이터 '+entered.get(identity)+'행과 ID·항목·날짜·시각이 중복됩니다 ('+where+').')
+      entered.set(identity,number)
      }
      items.push({id:d.row||randomUUID(),before:before?values(before,d.row):null,after,fields:extras})
     }

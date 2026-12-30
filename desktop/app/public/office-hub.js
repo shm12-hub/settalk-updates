@@ -28,7 +28,7 @@ function presetEditor(form,fields){
  function line(label,action){
   const button=put(recent,'button','')
   put(button,'span',label)
-  button.onclick=action
+  button.onclick=()=>{if(narrow.matches)drawer(false);action()}
   return put(button,'strong','')
  }
  const todo=line('남은 업무',()=>liveWork())
@@ -36,18 +36,37 @@ function presetEditor(form,fields){
  const last=line('최근 앱',()=>window.openMiniApps?.())
  last.parentElement.hidden=true
  const actions=put(panel,'div','','summaryActions')
- put(actions,'button','비서에게 요청','primary').onclick=()=>newWorkEntry()
- put(actions,'button','부서 구성').onclick=()=>editAreaNames()
+ put(actions,'button','비서에게 요청','primary').onclick=()=>{if(narrow.matches)drawer(false);newWorkEntry()}
+ put(actions,'button','부서 구성').onclick=()=>{if(narrow.matches)drawer(false);editAreaNames()}
  const key='settalk.summary.folded'
  const open=put(document.querySelector('.toolbar'),'button','업무 요약','option summaryToggle')
+ open.type='button';open.setAttribute('aria-controls',panel.id)
+ const narrow=matchMedia('(min-width: 960px) and (width < 1200px)')
+ function indicate(){
+  open.setAttribute('aria-expanded',String(narrow.matches?document.body.classList.contains('summaryDrawerOpen'):!document.body.classList.contains('summaryFolded')))
+ }
+ function drawer(show,restoreFocus=false){
+  document.body.classList.toggle('summaryDrawerOpen',show)
+  indicate()
+  if(show)close.focus()
+  else if(restoreFocus&&open.getClientRects().length)open.focus()
+ }
  function toggle(fold){
   document.body.classList.toggle('summaryFolded',fold)
   try{localStorage.setItem(key,fold?'1':'0')}catch{}
+  indicate()
   window.dispatchEvent(new Event('resize'))
  }
- close.onclick=()=>toggle(true)
- open.onclick=()=>toggle(false)
+ close.onclick=()=>{if(narrow.matches)drawer(false,true);else{toggle(true);open.focus()}}
+ open.onclick=()=>narrow.matches?drawer(!document.body.classList.contains('summaryDrawerOpen')):toggle(false)
  try{if(localStorage.getItem(key)==='1')document.body.classList.add('summaryFolded')}catch{}
+ narrow.addEventListener('change',()=>drawer(false))
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&narrow.matches&&document.body.classList.contains('summaryDrawerOpen')&&!document.querySelector('dialog[open]')){
+   drawer(false,true)
+  }
+ })
+ indicate()
  window.refreshSummary=()=>{
   if(!state)return
   const cards=state.cards||[]

@@ -55,7 +55,8 @@
   const evidence=new Set(v.evidence)
   const stats=put(root,'div','','ledgerBar ledgerStats')
   let focus=false
-  const number=button(stats,t.states[0]+' 기준 · '+t.people+' '+v.stats.people+' · '+t.count+' '+v.stats.count+' · 합계 '+v.stats.total+t.unit,()=>{
+  const amount=v.stats.total+t.unit+(t.unit==='분'&&v.stats.total>=60?' ('+Math.floor(v.stats.total/60)+'시간'+(v.stats.total%60?' '+v.stats.total%60+'분':'')+')':'')
+  const number=button(stats,t.states[0]+' 기준 · '+t.people+' '+v.stats.people+' · '+t.count+' '+v.stats.count+' · 합계 '+amount,()=>{
    focus=!focus;number.setAttribute('aria-pressed',String(focus));draw()
   })
   number.title='집계에 포함된 행만 보기'
@@ -78,7 +79,7 @@
     for(const i of v.columns)put(line,'td',r.values[i])
     button(put(line,'td',''),'편집',()=>edit(r))
    }
-   if(!body.children.length)put(put(body,'tr',''),'td',v.rows.length?'검색 결과가 없습니다.':'등록된 자료가 없습니다.').colSpan=7
+   if(!body.children.length)put(put(body,'tr',''),'td',v.rows.length?'검색 결과가 없습니다.':'등록된 자료가 없습니다.').colSpan=v.columns.length+1
   }
   draw()
   async function preview(data){
@@ -100,7 +101,7 @@
    const inputs=t.headers.map((title,i)=>{
     const el=put(put(fields,'label',title),i===5?'select':'input')
     if(i===5)for(const x of t.states)el.add(new Option(x,x))
-    else el.type=['text','text','date','time','number'][i]
+    else el.type=['text','text','date','time','number'][i]||'text'
     if(row)el.value=row.values[i]
     return el
    })
@@ -112,7 +113,7 @@
   button(bar,'＋ 등록',()=>edit(),'primary')
   button(bar,'표 가져오기',()=>{
    editor.replaceChildren()
-   put(editor,'p','아래 순서대로 엑셀에서 복사한 표를 붙여넣거나 CSV 파일을 선택하세요. 같은 이름은 서로 다른 ID로 구분하세요.')
+   put(editor,'p','아래 순서대로 엑셀에서 복사한 표를 붙여넣거나 CSV 파일을 선택하세요. 같은 이름은 서로 다른 ID로 구분하세요. 중복 안내의 행 번호는 제목 행과 빈 행을 제외한 데이터 기준입니다.')
    put(editor,'strong',t.headers.join(' · '))
    const area=put(editor,'textarea');area.rows=4;area.placeholder='날짜 YYYY-MM-DD · 시각 HH:MM · 상태 '+t.states.join('/')
    const file=put(editor,'input');file.type='file';file.accept='.csv,.tsv'

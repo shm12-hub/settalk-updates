@@ -172,13 +172,17 @@ body.workspace.hq #liveWork.emptyWork button{width:auto}
  body.workspace.hq.wide:not(.summaryFolded):has(.officeSummary)>main{grid-template-columns:minmax(0,1fr) clamp(240px,21vw,330px)}
  body.workspace.hq.wide:not(.summaryFolded) .officeSummary{display:block;grid-column:2;grid-row:1;background:var(--bg-surface);border-left:1px solid var(--border);padding:18px;min-width:0;overflow:auto}
  .wide.summaryFolded .summaryToggle{display:inline-flex}
- .summaryHead{display:flex;justify-content:space-between;align-items:center;font-size:15px;padding-bottom:12px}
- .summaryHead button,.summaryItems button{background:transparent;color:var(--ink);border:0;box-shadow:none}
- .summaryHead button,.summaryItems span{color:var(--muted);font-size:12px}
- .summaryItems button{display:grid;text-align:left;gap:5px;width:100%;height:auto;padding:15px 4px;border-top:1px solid var(--border)}
- .summaryItems button:hover{background:var(--bg-sidebar)}
- .summaryItems strong{font-size:15px;overflow-wrap:anywhere}
- .summaryActions{display:grid;gap:8px;padding-top:12px}
+}
+.summaryHead{display:flex;justify-content:space-between;align-items:center;font-size:15px;padding-bottom:12px}
+.summaryHead button,.summaryItems button{background:transparent;color:var(--ink);border:0;box-shadow:none}
+.summaryHead button,.summaryItems span{color:var(--muted);font-size:12px}
+.summaryItems button{display:grid;text-align:left;gap:5px;width:100%;height:auto;padding:15px 4px;border-top:1px solid var(--border)}
+.summaryItems button:hover{background:var(--bg-sidebar)}
+.summaryItems strong{font-size:15px;overflow-wrap:anywhere}
+.summaryActions{display:grid;gap:8px;padding-top:12px}
+@media(min-width:960px) and (width < 1200px){
+ body.workspace.hq .summaryToggle{display:inline-flex}
+ body.workspace.hq.summaryDrawerOpen .officeSummary{display:block;position:absolute;inset:44px 0 0 auto;width:min(330px,100%);z-index:9;background:var(--bg-surface);border:1px solid var(--border);padding:18px;overflow:auto;box-shadow:0 4px 16px #08162626}
 }
 body.hq #modal:has(#ledger720){width:min(1100px,96vw);max-width:96vw;max-height:92dvh}
 #ledger720{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);color:var(--ink);padding:4px 0}
